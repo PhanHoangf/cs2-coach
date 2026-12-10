@@ -1,0 +1,178 @@
+// Shared data model. The frontend keeps a copy in frontend/src/app/types.ts.
+
+export type Side = 'T' | 'CT';
+
+export interface PlayerInfo {
+  steamId: string;
+  name: string;
+  /** 'A' = team that started on CT, 'B' = team that started on T. */
+  team: 'A' | 'B';
+}
+
+export interface PlayerRoundState {
+  steamId: string;
+  side: Side;
+  equipValue: number;
+  balance: number;
+}
+
+export interface Round {
+  number: number; // 1-based
+  startTick: number; // freeze end (action starts)
+  endTick: number;
+  winnerSide: Side | null;
+  winnerTeam: 'A' | 'B' | null;
+  reason: string;
+  bombPlantTick: number | null;
+  bombSite: string | null;
+  players: PlayerRoundState[]; // state at freeze end
+  scoreA: number; // score after this round
+  scoreB: number;
+}
+
+export interface Pos {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface PlayerSnapshot extends Pos {
+  steamId: string;
+  name: string;
+  side: Side;
+  alive: boolean;
+  health: number;
+  yaw: number;
+  place: string;
+  weapon: string;
+}
+
+export interface Kill {
+  tick: number;
+  round: number;
+  attacker: string | null; // steamId (null = world / bomb / fall)
+  victim: string;
+  assister: string | null;
+  weapon: string;
+  headshot: boolean;
+  wallbang: boolean;
+  throughSmoke: boolean;
+  attackerBlind: boolean;
+  noscope: boolean;
+  distance: number;
+  victimSide: Side;
+  attackerSide: Side | null;
+  victimPlace: string;
+  /** State of the victim a couple of ticks before death. */
+  victimSpeed: number;
+  victimFlashDuration: number;
+  victimEquipValue: number;
+  victimGrenades: string[];
+  attackerSpeed: number | null;
+  attackerEquipValue: number | null;
+  attackerHealth: number | null;
+  /** Everyone's position at the moment of death. */
+  snapshot: PlayerSnapshot[];
+}
+
+export interface Hurt {
+  tick: number;
+  round: number;
+  attacker: string | null;
+  victim: string;
+  damage: number;
+  weapon: string;
+}
+
+export interface Blind {
+  tick: number;
+  round: number;
+  attacker: string | null;
+  victim: string;
+  duration: number;
+}
+
+export type UtilityType = 'smoke' | 'flash' | 'he' | 'molotov' | 'decoy';
+
+export interface UtilityEvent {
+  tick: number;
+  round: number;
+  thrower: string;
+  type: UtilityType;
+  x: number;
+  y: number;
+}
+
+export interface MatchData {
+  version: number;
+  demoId: string;
+  map: string;
+  tickRate: number;
+  players: PlayerInfo[];
+  rounds: Round[];
+  kills: Kill[];
+  hurts: Hurt[];
+  blinds: Blind[];
+  utility: UtilityEvent[];
+  /** Quantized walkable area [x, y] pairs, used to draw a rough map outline. */
+  walkable: [number, number][];
+  bounds: { minX: number; maxX: number; minY: number; maxY: number };
+}
+
+// ---- Analysis output ----
+
+export type DeathTag =
+  | 'untraded'
+  | 'isolated'
+  | 'crossfire'
+  | 'flashed'
+  | 'team_flashed'
+  | 'opening'
+  | 'early'
+  | 'late'
+  | 'moving'
+  | 'unused_util'
+  | 'eco_loss';
+
+export interface AnalyzedDeath {
+  round: number;
+  tick: number;
+  side: Side;
+  timeIntoRound: number; // seconds since freeze end
+  place: string;
+  killerName: string;
+  killerWeapon: string;
+  myWeapon: string;
+  tags: DeathTag[];
+  flags: string[]; // headshot, wallbang, through_smoke, killer_blind
+  teammatesAlive: number; // excluding me, at death
+  enemiesAlive: number;
+  nearestTeammateDist: number | null;
+  attackersLast3s: string[];
+  tradedBy: string | null;
+  snapshot: PlayerSnapshot[];
+  victimSteamId: string;
+}
+
+export interface PlayerStats {
+  steamId: string;
+  name: string;
+  team: 'A' | 'B';
+  kills: number;
+  deaths: number;
+  assists: number;
+  adr: number;
+  hsPct: number;
+  openingKills: number;
+  openingDeaths: number;
+  tradedDeathPct: number; // % of deaths that got traded
+  utilityThrown: number;
+}
+
+export interface DeathSummary {
+  totalDeaths: number;
+  tagCounts: Record<DeathTag, number>;
+  byPlace: { place: string; deaths: number }[];
+  bySide: Record<Side, number>;
+  byTime: { bucket: string; deaths: number }[];
+}

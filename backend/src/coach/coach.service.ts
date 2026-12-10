@@ -1,0 +1,173 @@
+import { Injectable } from '@nestjs/common';
+import Anthropic from '@anthropic-ai/sdk';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { DIRS, readJson, writeJson } from '../storage';
+import { DemosService } from '../demos/demos.service';
+import { buildDigest } from './digest';
+
+const MODEL = 'claude-opus-5-5';
+
+const SYSTEM_PROMPT = `You are an experienced Counter-Strike 2 coach reviewing one of your player's matches from demo data. Your goal is to improve their game sense: trading and spacing, timing, information gathering, rotations, utility usage, economy decisions, and positioning. Mechanics (aim) matter less here unless the data clearly points at it.
+
+Ground rules:
+- Only use facts from the match data below. Cite round numbers (e.g. "R7") for every claim. If something cannot be known from the data (like what the player saw, heard or said), say so rather than guessing.
+- The death tags are heuristics computed automatically; treat them as evidence, not as truth, and look at the kill feed context.
+- Be direct and specific like a real coach talking to a player who wants to improve. No filler, no generic advice that would apply to anyone.
+- Use concrete CS2 terminology (trade, refrag, crossfire, swing, jiggle, default, lurk, retake, save, force buy, anti-eco).`;
+
+const REPORT_REQUEST = `Write my match review in Markdown with these sections:
+## Summary
+Two or three sentences on how I played and the single biggest issue.
+## Death patterns
+What my deaths have in common, with round numbers. Separate bad habits from unlucky/acceptable deaths.
+## Key rounds
+3–5 rounds that mattered most (round swings, eco losses, lost advantages, clutches). For each: what happened, what I should have done instead.
+## What went well
+Short.
+## Focus for next games
+Exactly 3 concrete, practicable habits, each with how to practice or remember it in-game.`;
+
+type StoredBlock = Anthropic.Beta.BetaContentBlockParam;
+interface ChatTurn {
+  role: 'user' | 'assistant';
+  content: string | StoredBlock[];
+}
+interface CoachState {
+  steamId: string;
+  report: string;
+  /** Full assistant content of the report (thinking blocks included) so later turns replay it unchanged. */
+  reportContent: StoredBlock[];
+  chat: ChatTurn[];
+}
+
+export interface StreamSink {
+  text(delta: string): void;
+  done(info: Record<string, unknown>): void;
+  error(message: string): void;
+}
+
+@Injectable()
+export class CoachService {
+  private client: Anthropic | null = null;
+
+  constructor(private readonly demos: DemosService) {}
+
+  configured(): boolean {
+    return !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN || fs.existsSync(path.join(os.homedir(), '.config', 'anthropic')));
+  }
+
+  state(id: string): CoachState | null {
+    return readJson<CoachState | null>(this.file(id), null);
+  }
+
+  /** Visible chat transcript for the UI (text only). */
+  view(id: string) {
+    const s = this.state(id);
+    if (!s) return { report: null, chat: [] };
+    return {
+      steamId: s.steamId,
+      report: s.report,
+      chat: s.chat.map((t) => ({ role: t.role, text: textOf(t.content) })),
+    };
+  }
+
+  async report(id: string, steamId: string, sink: StreamSink) {
+    const system = this.system(id, steamId);
+    const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: 'user', content: REPORT_REQUEST }];
+    const msg = await this.run(system, messages, 'high', sink);
+    if (!msg) return;
+    const report = textOf(msg.content as StoredBlock[]);
+    writeJson(this.file(id), { steamId, report, reportContent: msg.content as StoredBlock[], chat: [] } satisfies CoachState);
+    fs.writeFileSync(path.join(DIRS.reports, `${id}.md`), report);
+  }
+
+  async chat(id: string, message: string, sink: StreamSink) {
+    const s = this.state(id);
+    if (!s) return sink.error('Generate the review first.');
+    const system = this.system(id, s.steamId);
+    const messages: Anthropic.Beta.BetaMessageParam[] = [
+      { role: 'user', content: REPORT_REQUEST },
+      { role: 'assistant', content: s.reportContent },
+      ...s.chat.map((t) => ({ role: t.role, content: t.content }) as Anthropic.Beta.BetaMessageParam),
+      { role: 'user', content: message },
+    ];
+    const msg = await this.run(system, messages, 'medium', sink);
+    if (!msg) return;
+    s.chat.push({ role: 'user', content: message }, { role: 'assistant', content: msg.content as StoredBlock[] });
+    writeJson(this.file(id), s);
+  }
+
+  private system(id: string, steamId: string): Anthropic.Beta.BetaTextBlockParam[] {
+    const digest = buildDigest(this.demos.match(id), steamId);
+    return [
+      { type: 'text', text: SYSTEM_PROMPT },
+      { type: 'text', text: `<match_data>\n${digest}\n</match_data>`, cache_control: { type: 'ephemeral' } },
+    ];
+  }
+
+  private async run(
+    system: Anthropic.Beta.BetaTextBlockParam[],
+    messages: Anthropic.Beta.BetaMessageParam[],
+    effort: 'medium' | 'high',
+    sink: StreamSink,
+  ): Promise<Anthropic.Beta.BetaMessage | null> {
+    try {
+      this.client ??= new Anthropic();
+      const stream = this.client.beta.messages.stream({
+        model: MODEL,
+        max_tokens: 32000,
+        thinking: { type: 'adaptive' },
+        output_config: { effort },
+        // Server-side fallback if the primary model declines.
+        betas: ['server-side-fallback-2026-07-01'],
+        fallbacks: 'default',
+        system,
+        messages,
+      });
+      stream.on('text', (delta) => sink.text(delta));
+      const msg = await stream.finalMessage();
+      if (msg.stop_reason === 'refusal') {
+        sink.error('The model declined to answer this one. Try rephrasing.');
+        return null;
+      }
+      sink.done({
+        stopReason: msg.stop_reason,
+        truncated: msg.stop_reason === 'max_tokens',
+        model: msg.model,
+        usage: {
+          input: msg.usage.input_tokens,
+          output: msg.usage.output_tokens,
+          cacheRead: msg.usage.cache_read_input_tokens ?? 0,
+          cacheWrite: msg.usage.cache_creation_input_tokens ?? 0,
+        },
+      });
+      return msg;
+    } catch (e) {
+      sink.error(describeError(e));
+      return null;
+    }
+  }
+
+  private file(id: string) {
+    return path.join(DIRS.reports, `${id}.chat.json`);
+  }
+}
+
+function textOf(content: string | StoredBlock[]): string {
+  if (typeof content === 'string') return content;
+  return content
+    .filter((b): b is Anthropic.Beta.BetaTextBlockParam => b.type === 'text')
+    .map((b) => b.text)
+    .join('');
+}
+
+function describeError(e: unknown): string {
+  if (e instanceof Anthropic.AuthenticationError) return 'Claude API credentials were rejected. Check ANTHROPIC_API_KEY in backend/.env.';
+  if (e instanceof Anthropic.RateLimitError) return 'Rate limited by the Claude API. Wait a moment and try again.';
+  if (e instanceof Anthropic.APIError) return `Claude API error ${e.status ?? ''}: ${e.message}`;
+  const msg = String((e as Error)?.message ?? e);
+  if (/api.?key|auth|credential/i.test(msg)) return 'No Claude API credentials found. Put ANTHROPIC_API_KEY=... in backend/.env (or run `ant auth login`) and restart the backend.';
+  return msg;
+}
