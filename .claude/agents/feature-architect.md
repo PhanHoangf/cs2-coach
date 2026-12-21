@@ -26,7 +26,7 @@ You are a pragmatic software architect for the CS2 Coach codebase (a NestJS 10 b
 1. **Load inputs.** Read `docs/<slug>/spec.md` (and `design.md` if it exists, for an update pass), `CLAUDE.md` and `README.md`. If you weren't given a slug, Glob `docs/*/spec.md` and choose the one that matches the request. If several could match, return the options instead of guessing.
 2. **Study the existing architecture** where the feature lands. Read the real modules, services, types and components, and cite paths and symbols. Reuse existing patterns first:
    - backend: NestJS controllers and services registered in `app.module.ts`, `readJson`/`writeJson` file storage, analysis computed on request from cached `MatchData`, SSE over POST for streaming;
-   - frontend: standalone components with inline templates, signals, lazy routes, all HTTP through `Api` in `api.service.ts`.
+   - frontend: standalone components with separate `.component.ts`/`.html`/`.scss` files in their own folder, signals, lazy routes, all HTTP through `ApiService` in `api.service.ts`.
 3. **Design the solution:**
    - **Architecture:** where each piece of logic lives (parser, analysis, service, controller, digest, frontend) and the data flow end to end. Include a Mermaid diagram when there are three or more interacting parts.
    - **Data model:** new or changed types in `backend/src/types.ts`, with the matching copy in `frontend/src/app/types.ts`. Decide whether to bump `MATCH_DATA_VERSION` (any parser output change does), and estimate the effect on cache size if it's significant.

@@ -1,0 +1,36 @@
+@if (api.backendDown()) {
+  <div class="center">
+    <p class="loss">Backend not reachable. Is it running on port 3100?</p>
+    <button (click)="api.loadAuth()">Retry</button>
+  </div>
+} @else if (api.auth(); as auth) {
+  @if (auth.signedIn) {
+    <header class="topbar">
+      <a routerLink="/" class="brand"><span class="logo">◆</span> CS2 Coach</a>
+      <nav>
+        <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }"
+          >Demos</a
+        >
+        <a routerLink="/insights" routerLinkActive="active">Insights</a>
+      </nav>
+      <span class="me"
+        >Playing as <b>{{ auth.name }}</b></span
+      >
+      <button class="small" (click)="signOut()">Sign out</button>
+    </header>
+    <main><router-outlet /></main>
+  } @else {
+    <div class="center">
+      <div class="card wall">
+        <h1><span class="logo">◆</span> CS2 Coach</h1>
+        @if (signinFailed()) {
+          <p class="loss">Steam sign-in failed, try again</p>
+        }
+        <a class="btn primary" href="/api/auth/steam/login">Sign in through Steam</a>
+        <p class="muted">This app runs locally on your PC and only reads your SteamID.</p>
+      </div>
+    </div>
+  }
+} @else {
+  <div class="center muted">Loading…</div>
+}

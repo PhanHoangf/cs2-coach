@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { marked } from 'marked';
-import { Api, StreamEvent } from '../api.service';
+import { ApiService, StreamEvent } from '../../api.service';
 
 interface Turn {
   role: 'user' | 'assistant';
@@ -11,75 +11,11 @@ interface Turn {
 @Component({
   selector: 'app-coach-tab',
   imports: [FormsModule],
-  template: `
-    @if (configured() === false) {
-      <div class="card warn">
-        <h2>Connect Claude to use the AI coach</h2>
-        <p>Create <code>backend/.env</code> with your Claude API key and restart the backend:</p>
-        <pre>ANTHROPIC_API_KEY=sk-ant-...</pre>
-        <p class="muted">Get a key at console.anthropic.com. The death analyzer works without it. Only the match summary (rounds, kills, positions as text) is sent to Claude, never the demo file.</p>
-      </div>
-    }
-
-    @if (!report() && !streaming()) {
-      <div class="card intro">
-        <h2>AI match review</h2>
-        <p class="muted">Claude reads the whole match from {{ whose() }} point of view (every round, {{ whose() }} deaths and their tags, economy, utility, trades) and writes a review focused on game sense, citing round numbers. Then you can ask follow-up questions.</p>
-        <button class="primary" (click)="generate()">Generate review</button>
-      </div>
-    }
-
-    @if (report() || streaming() === 'report') {
-      <div class="card">
-        <div class="row" style="justify-content: space-between; margin-bottom: 4px">
-          <h2 style="margin: 0">Coach review</h2>
-          @if (!streaming()) { <button class="small" (click)="generate()">Regenerate</button> }
-        </div>
-        @if (streaming() === 'report' && !report()) { <p class="muted">Watching {{ viewedName() ? 'the' : 'your' }} match… this takes a minute.</p> }
-        <div class="markdown" [innerHTML]="html(report())"></div>
-      </div>
-    }
-
-    @if (report()) {
-      <div class="chat">
-        @for (t of chat(); track $index) {
-          <div class="msg" [class.user]="t.role === 'user'">
-            @if (t.role === 'user') { {{ t.text }} } @else { <div class="markdown" [innerHTML]="html(t.text)"></div> }
-          </div>
-        }
-        @if (streaming() === 'chat' && !lastAssistantText()) { <div class="msg muted">Thinking…</div> }
-      </div>
-      @if (!streaming()) {
-        <div class="ask">
-          <div class="sugg">
-            @for (s of suggestions(); track s) { <button class="small" (click)="send(s)">{{ s }}</button> }
-          </div>
-          <form class="row" (ngSubmit)="send(question)">
-            <input [(ngModel)]="question" name="q" [placeholder]="'Ask the coach, e.g. what should ' + (viewedName() ?? 'I') + ' have done in round 14?'" style="flex: 1" />
-            <button class="primary" [disabled]="!question.trim()">Ask</button>
-          </form>
-        </div>
-      }
-    }
-
-    @if (error()) { <p class="loss">{{ error() }}</p> }
-    @if (usage()) { <p class="muted small">{{ usage() }}</p> }
-  `,
-  styles: `
-    .warn { border-color: #6b4a2a; margin-bottom: 16px; }
-    pre { background: var(--bg); padding: 10px; border-radius: 6px; }
-    code { background: var(--bg-3); padding: 1px 5px; border-radius: 4px; }
-    .intro button { margin-top: 6px; }
-    .chat { display: grid; gap: 10px; margin-top: 16px; }
-    .msg { background: var(--bg-2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; max-width: 90%; }
-    .msg.user { justify-self: end; background: #221d14; border-color: #4a3b22; }
-    .ask { margin-top: 14px; display: grid; gap: 10px; }
-    .sugg { display: flex; flex-wrap: wrap; gap: 6px; }
-    .small { font-size: 12px; }
-  `,
+  templateUrl: './coach-tab.component.html',
+  styleUrl: './coach-tab.component.scss',
 })
-export class CoachTab {
-  private api = inject(Api);
+export class CoachTabComponent {
+  private api = inject(ApiService);
   demoId = input.required<string>();
   steamId = input.required<string>();
   /** Name of the viewed player, or null when the match is the signed-in user's own. */

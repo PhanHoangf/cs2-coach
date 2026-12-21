@@ -1,0 +1,68 @@
+<div
+  class="drop"
+  [class.over]="dragOver()"
+  (dragover)="$event.preventDefault(); dragOver.set(true)"
+  (dragleave)="dragOver.set(false)"
+  (drop)="onDrop($event)"
+  (click)="picker.click()"
+>
+  <input #picker type="file" multiple hidden (change)="onPick(picker)" />
+  @if (uploading() !== null) {
+    <div class="big">Uploading… {{ uploading() }}%</div>
+  } @else {
+    <div class="big">Drop CS2 demos here</div>
+    <div class="muted">
+      or click to choose .dem files. In CS2: Watch → Your Matches → download, then find them in
+      <code>game\csgo\replays</code>.
+    </div>
+  }
+</div>
+@if (error()) {
+  <p class="loss">{{ error() }}</p>
+}
+
+<h2 style="margin-top: 28px">Your demos</h2>
+@if (!demos().length) {
+  <p class="muted">No demos yet.</p>
+}
+<div class="list">
+  @for (d of demos(); track d.id) {
+    <div class="item card">
+      <div class="map">{{ prettyMap(d.map) }}</div>
+      <div class="info">
+        <div class="name">{{ d.fileName }}</div>
+        <div class="muted small">
+          {{ d.uploadedAt | date: 'MMM d, HH:mm' }} · {{ d.size / 1048576 | number: '1.0-0' }} MB
+          @if (d.parseMs) {
+            · parsed in {{ d.parseMs / 1000 | number: '1.1-1' }}s
+          }
+        </div>
+      </div>
+      <div class="status">
+        @switch (d.status) {
+          @case ('ready') {
+            @let s = score(d);
+            <span class="score" [class.win]="s.result === 'W'" [class.loss]="s.result === 'L'">{{
+              s.text
+            }}</span>
+          }
+          @case ('error') {
+            <span class="loss" [title]="d.error ?? ''">Parse failed</span>
+          }
+          @default {
+            <span class="muted">{{ d.status === 'queued' ? 'Queued' : 'Parsing…' }}</span>
+          }
+        }
+      </div>
+      <div class="actions">
+        @if (d.status === 'ready') {
+          <a class="btn primary small" [routerLink]="['/match', d.id]">Open</a>
+        }
+        <button class="small danger" (click)="remove(d)">Delete</button>
+      </div>
+      @if (d.status === 'error') {
+        <div class="err muted small">{{ d.error }}</div>
+      }
+    </div>
+  }
+</div>

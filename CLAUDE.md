@@ -35,12 +35,12 @@ Environment: the AI coach needs `ANTHROPIC_API_KEY` in `backend/.env`, loaded by
   - `digest.ts` turns a match into a text summary from one player's point of view. It is the only match data Claude sees, so the system prompt's rule to "only use facts from the match data" depends on it. If you add a new death tag, also update the tag-definitions line in the digest.
   - `coach.service.ts` streams from `claude-opus-5-5` through the beta Messages API, with adaptive thinking, an `effort` setting (high for the report, medium for chat) and server-side fallback. The digest is the cached (`cache_control`) system block.
   - Chat replays the original report request plus the full stored assistant content, thinking blocks included (`reportContent`), so later turns hit the prompt cache and keep the thinking blocks valid.
-  - The responses are sent as SSE over POST (`data: {type: 'text'|'done'|'error'}`). The frontend reads them with `fetch` in `Api.stream()`, not `EventSource`.
+  - The responses are sent as SSE over POST (`data: {type: 'text'|'done'|'error'}`). The frontend reads them with `fetch` in `ApiService.stream()`, not `EventSource`.
 - **"Me" resolution:** `deaths`, `insights` and the coach endpoints take an optional `steamId` and otherwise fall back to `settings.json`. They return 400 "Pick your player first" if neither is set.
 
 **Shared types are duplicated by hand.** `backend/src/types.ts` is the source of truth, and `frontend/src/app/types.ts` is a manual copy. Update both together.
 
-**Frontend conventions:** standalone components with inline templates. The app uses zoneless change detection (`provideZonelessChangeDetection`), so state must live in signals for the UI to update. Routes are lazy (`pages/library`, `pages/match`, `pages/insights`). `withComponentInputBinding` binds route params to component `input()`s. All HTTP calls go through `api.service.ts` (`Api`). Markdown from the coach is rendered with `marked`.
+**Frontend conventions:** standalone components, each in its own folder with separate `x.component.ts`, `x.component.html` and `x.component.scss` files (never inline templates or styles). Naming is the classic Angular style: `XComponent`, `x.service.ts` with `XService`, `x.interceptor.ts`. `angular.json` sets `ng generate` to match. The app uses zoneless change detection (`provideZonelessChangeDetection`), so state must live in signals for the UI to update. Routes are lazy (`pages/library/`, `pages/match/`, `pages/insights/`), and shared components are in `components/`. `withComponentInputBinding` binds route params to component `input()`s. All HTTP calls go through `api.service.ts` (`ApiService`). Markdown from the coach is rendered with `marked`.
 
 ## Testing approach
 

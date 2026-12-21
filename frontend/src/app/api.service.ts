@@ -11,7 +11,7 @@ export interface StreamEvent {
 }
 
 @Injectable({ providedIn: 'root' })
-export class Api {
+export class ApiService {
   private http = inject(HttpClient);
   /** null while the first status request is running. */
   readonly auth = signal<AuthStatus | null>(null);
