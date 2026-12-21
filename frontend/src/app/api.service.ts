@@ -1,7 +1,7 @@
 import { HttpClient, HttpEventType } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { AuthStatus, CoachView, DeathsResponse, DemoMeta, InsightsResponse, MatchOverview } from './types';
+import { AuthStatus, CoachView, ConnectStatus, DeathsResponse, DemoMeta, InsightsResponse, MatchOverview, ValveStatus } from './types';
 
 export interface StreamEvent {
   type: 'text' | 'done' | 'error';
@@ -58,6 +58,28 @@ export class ApiService {
   }
   coach(id: string) {
     return firstValueFrom(this.http.get<CoachView>(`/api/demos/${id}/coach`));
+  }
+
+  valveStatus() {
+    return firstValueFrom(this.http.get<ValveStatus>('/api/valve/status'));
+  }
+  saveValveConfig(authCode: string, shareCode: string) {
+    return firstValueFrom(this.http.put<ValveStatus>('/api/valve/config', { authCode, shareCode }));
+  }
+  startConnect() {
+    return firstValueFrom(this.http.post<ConnectStatus>('/api/valve/connect', { acknowledgedRisks: true }));
+  }
+  connectStatus(flowId: string) {
+    return firstValueFrom(this.http.get<ConnectStatus>(`/api/valve/connect/${flowId}`));
+  }
+  cancelConnect(flowId: string) {
+    return firstValueFrom(this.http.delete<ConnectStatus>(`/api/valve/connect/${flowId}`));
+  }
+  checkNow() {
+    return firstValueFrom(this.http.post<ValveStatus>('/api/valve/check', null));
+  }
+  downloadMatch(shareCode: string) {
+    return firstValueFrom(this.http.post<ValveStatus>(`/api/valve/matches/${shareCode}/download`, null));
   }
 
   upload(files: File[], onProgress: (pct: number) => void): Promise<DemoMeta[]> {

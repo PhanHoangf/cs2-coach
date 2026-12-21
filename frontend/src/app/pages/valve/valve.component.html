@@ -1,0 +1,209 @@
+<h1>Valve matches</h1>
+@if (loadError()) {
+  <div class="row">
+    <span class="loss" role="alert">Could not load the Valve setup: {{ loadError() }}</span>
+    <button class="small" (click)="load()">Retry</button>
+  </div>
+} @else if (status(); as s) {
+  <p class="muted">Set this up once to fetch your Premier and Competitive matches from Valve.</p>
+  @if (s.lastError && !setupDone()) {
+    <p class="loss" role="alert">{{ s.lastError }}</p>
+  }
+  <div class="grid">
+    <section class="card" aria-labelledby="step-key">
+      <div class="row head">
+        <h2 id="step-key">1. Steam Web API key</h2>
+        <span class="chip" [class.done]="s.setup.apiKey">{{
+          s.setup.apiKey ? '✓ Done' : 'Missing'
+        }}</span>
+      </div>
+      @if (!s.setup.apiKey) {
+        <p>
+          Get a key at
+          <a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noopener"
+            >steamcommunity.com/dev/apikey</a
+          >
+          and add this line to <code>backend/.env</code>:
+        </p>
+        <pre>STEAM_API_KEY=...</pre>
+        <p class="muted">Restart the backend after editing .env, then reload this page.</p>
+      }
+    </section>
+
+    <section class="card" aria-labelledby="step-codes">
+      <div class="row head">
+        <h2 id="step-codes">2. Match history codes</h2>
+        <span class="chip" [class.done]="s.setup.matchHistory">{{
+          s.setup.matchHistory ? '✓ Done' : 'Missing'
+        }}</span>
+      </div>
+      @if (s.setup.matchHistory && !editing()) {
+        <div class="row">
+          <span
+            >Match-history code: <code>{{ s.authCodeMasked }}</code></span
+          >
+          <button class="small" (click)="change()">Change</button>
+        </div>
+      } @else {
+        <p>
+          Create the match-history code on
+          <a
+            href="https://help.steampowered.com/en/wizard/HelpWithGameIssue/?appid=730&issueid=128"
+            target="_blank"
+            rel="noopener"
+            >Steam's authentication code page</a
+          >. For the share code, pick an older match in CS2 under Watch → Your Matches and copy its
+          share link. The app finds that match and every later one, but none before it. Paste only
+          the part that starts with CSGO-.
+        </p>
+        <form (ngSubmit)="save()">
+          <label for="auth-code">Match-history code</label>
+          <input
+            id="auth-code"
+            name="authCode"
+            placeholder="XXXX-XXXXX-XXXX"
+            autocomplete="off"
+            spellcheck="false"
+            [(ngModel)]="authCode"
+            [attr.aria-invalid]="!!authCodeError()"
+            aria-describedby="auth-code-error"
+          />
+          <p class="loss error" id="auth-code-error" role="alert">{{ authCodeError() }}</p>
+
+          <label for="share-code">Share code of the oldest match you want</label>
+          <input
+            id="share-code"
+            name="shareCode"
+            placeholder="CSGO-xxxxx-xxxxx-xxxxx-xxxxx-xxxxx"
+            autocomplete="off"
+            spellcheck="false"
+            [(ngModel)]="shareCode"
+            [attr.aria-invalid]="!!shareCodeError()"
+            aria-describedby="share-code-error"
+          />
+          <p class="loss error" id="share-code-error" role="alert">{{ shareCodeError() }}</p>
+
+          <div class="row">
+            <button class="primary" type="submit" [disabled]="!canSave()">
+              {{ saving() ? 'Checking with Steam…' : 'Save' }}
+            </button>
+            @if (editing()) {
+              <button type="button" [disabled]="saving()" (click)="editing.set(false)">
+                Cancel
+              </button>
+            }
+          </div>
+          <p class="loss error" id="form-error" role="alert">{{ formError() }}</p>
+        </form>
+      }
+    </section>
+
+    <section class="card" aria-labelledby="step-account">
+      <div class="row head">
+        <h2 id="step-account">3. Connect your Steam account for downloads</h2>
+        <span class="chip" [class.done]="s.setup.account">{{
+          s.setup.account ? '✓ Done' : 'Missing'
+        }}</span>
+      </div>
+      <p class="muted">The Steam mobile app is required to fetch matches.</p>
+      @if (s.setup.account) {
+        <div class="row">
+          <span>Connected</span>
+          <button class="small" (click)="reconnecting.set(!reconnecting())">
+            {{ reconnecting() ? 'Close' : 'Reconnect' }}
+          </button>
+        </div>
+      }
+      @if (!s.setup.account || reconnecting()) {
+        <app-valve-connect (connected)="onConnected()" />
+      }
+    </section>
+
+    @if (setupDone()) {
+      <section class="card" aria-labelledby="matches">
+        <h2 id="matches">Your matches</h2>
+        <div class="row">
+          <button class="primary" [disabled]="!canCheck()" (click)="checkNow()">
+            {{ checking() ? 'Checking…' : 'Check now' }}
+          </button>
+          @if (s.lastCheckAt) {
+            <span class="muted">Last checked: {{ s.lastCheckAt | date: 'MMM d, HH:mm' }}</span>
+          }
+        </div>
+        @if (stale()) {
+          <p class="muted">Valve deletes replays after a few weeks. Check regularly.</p>
+        }
+        @if (!checking() && (checkError() || s.lastError); as error) {
+          <p class="loss" role="alert">{{ error }}</p>
+        }
+        @if (s.matches.length) {
+          <table>
+            <thead>
+              <tr>
+                <th>Played</th>
+                <th>Mode</th>
+                <th>Map</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (m of s.matches; track m.shareCode) {
+                <tr>
+                  <td>{{ m.playedAt ? (m.playedAt | date: 'MMM d, HH:mm') : 'Date unknown' }}</td>
+                  <td>{{ m.mode ? modes[m.mode] : 'mode unknown' }}</td>
+                  <td>{{ m.map ?? '–' }}</td>
+                  <td class="state">
+                    @switch (m.status) {
+                      @case ('pending') {
+                        <span class="muted">Not resolved yet, check again</span>
+                      }
+                      @case ('queued') {
+                        Waiting…
+                      }
+                      @case ('downloading') {
+                        Downloading
+                        @if (s.download?.shareCode === m.shareCode && s.download?.pct != null) {
+                          {{ s.download?.pct }}%
+                        }
+                      }
+                      @case ('added') {
+                        <a [routerLink]="['/match', m.demoId]">Open match</a>
+                      }
+                      @case ('expired') {
+                        <span class="muted">Valve no longer has this demo</span>
+                      }
+                      @case ('skipped') {
+                        <span class="muted">Skipped</span>
+                      }
+                      @default {
+                        <div class="row">
+                          @if (m.status === 'failed') {
+                            <span class="loss">Download failed: {{ m.error }}</span>
+                          }
+                          <button
+                            class="small"
+                            [disabled]="!!requesting()"
+                            (click)="download(m.shareCode)"
+                          >
+                            {{ m.status === 'failed' ? 'Retry' : 'Download' }}
+                          </button>
+                          @if (rowErrors()[m.shareCode]; as error) {
+                            <span class="loss" role="alert">{{ error }}</span>
+                          }
+                        </div>
+                      }
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        } @else if (!checking()) {
+          <p class="muted">No matches yet. Play a Premier or Competitive match, then Check now.</p>
+        }
+      </section>
+    }
+  </div>
+} @else {
+  <p class="muted">Loading…</p>
+}

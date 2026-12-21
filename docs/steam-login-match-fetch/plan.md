@@ -61,7 +61,7 @@ Conventions used below:
     3. Connect with a QR code (steps in `dev-log.md`, T-12): TS-46, and TS-47 with the second account.
     4. After T-15: TS-48 with CS2 closed, then TS-49 with CS2 in the main menu. Together they prove the 3 s rule of T-13 against real Steam, so keep the `[gc]` lines from the backend console.
     5. After T-17: TS-51, TS-53 and TS-54. TS-54 signs out, so it comes last.
-- **M4 and M5 wait for the user's go-ahead.**
+- **M4 is started: the user approved T-18 to T-20 on 2026-12-21. M5 waits for the user's go-ahead.**
 - **M4 Valve UI (T-18..T-21).** The full browser flow works: checklist, QR, Check now, Download, and the Library badge.
 - **M5 Docs and audit (T-22).** README and CLAUDE.md are updated, the secret, data-folder and regression audits are done, and the full E2E walkthrough passes.
 
@@ -674,7 +674,7 @@ Conventions used below:
 - Tests: TS-71, TS-45 (real Steam answers only)
 - Verify: `cd frontend && npm run build && npm run e2e:typecheck && npm run e2e`. The user walks through TS-45 with real codes.
 - Done when: the build and the whole e2e suite pass, including TS-71. An invalid auth code shows its error under the auth-code field. Valid codes switch (b) to done and show the masked code.
-- [ ] Done
+- [ ] Done — implemented, manual check pending (TS-45, real codes)
 
 ### T-19: Connect component with QR code  [M]
 - Refs: FR-13, spec behavior 5c, ADR-4
@@ -705,7 +705,7 @@ Conventions used below:
 - Tests: TS-72, TS-46, TS-47
 - Verify: `cd frontend && npm run build && npm run e2e:typecheck && npm run e2e`. A Grep for `type="password"` in `frontend/src` must return no matches. Walk through TS-46 with a phone, then TS-47 with the second Steam account.
 - Done when: the e2e suite passes, including TS-72. TS-46 and TS-47 pass on a real phone, the Grep is empty, and leaving the page during `waiting` makes `GET /api/valve/connect/<id>` report `cancelled`.
-- [ ] Done
+- [ ] Done — implemented, manual check pending (TS-46, TS-47: approval with a phone)
 
 ### T-20: Check now and match list  [M]
 - Refs: FR-14, FR-17, FR-22, R-3, spec behavior 6 and 7
@@ -730,7 +730,7 @@ Conventions used below:
 - Tests: TS-73, TS-48, TS-50, TS-51 (UI part), TS-52 (Valve side)
 - Verify: `cd frontend && npm run build && npm run e2e:typecheck && npm run e2e`, then walk through TS-48 and TS-51 with real Steam.
 - Done when: the e2e suite passes, including TS-73 with its "no polling when idle" case. TS-48 and TS-51 pass through the UI.
-- [ ] Done
+- [ ] Done — implemented, manual check pending (TS-48 to TS-52 with real Steam)
 
 ### T-21: Library: Valve badge, played-at date and download line  [S]
 - Refs: FR-26, spec behavior 7

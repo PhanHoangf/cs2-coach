@@ -7,7 +7,7 @@ Last updated: 2026-12-21
 ## Summary
 A new backend folder `backend/src/steam/` adds three pieces. The first is a hand-written Steam OpenID 2.0 sign-in that uses Node 22 `fetch`, with no library. The second is a global Nest guard that returns 401 for everything except `/api/auth/*` while no identity is stored. The third is a `ValveService` that implements the fetch pipeline: Web API share-code walk, then one short-lived headless Steam session (`steam-user` + `globaloffensive`) that resolves demo URLs from the CS2 GC, then a manual, queued, streamed download that is bzip2-decompressed by `unbzip2-stream` and handed to `DemosService.add`. The GC account is connected with a `steam-session` QR login (SteamClient platform). Only the refresh token is kept, in `data/steam.json`, which is the single persistent file for all new state.
 
-On the frontend, the wall lives in `app.ts` and is driven by an `auth` signal on `Api`, and a functional HTTP interceptor flips it back on any 401. A new lazy `/valve` page handles setup, the QR flow (rendered with `lean-qr`) and the match list. It polls `GET /api/valve/status` while a check, download or QR login is active. The match page replaces "pick me" with a non-persisted "View as" signal. `MatchData` is unchanged, so there is no `MATCH_DATA_VERSION` bump.
+On the frontend, the wall lives in `app.ts` and is driven by an `auth` signal on `Api`, and a functional HTTP interceptor flips it back on any 401. A new lazy `/valve` page handles setup, the QR flow (rendered with `lean-qr`) and the match list. It polls `GET /api/valve/status` while a check, download or QR login is active. The match page replaces "pick me" with a non-persisted "View as" signal. The mode label of a match (Premier, Competitive, Wingman) comes from the rank type stored in its demo, so it appears once the demo is parsed (ADR-7). This adds one field to `MatchData` and bumps `MATCH_DATA_VERSION` to 2, which re-parses every demo once (ADR-11).
 
 Three requirements were added after M1: each demo is parsed in its own child process, so a native parser crash only fails that demo (FR-29). Signing in with a different account clears the previous account's fetch state (FR-27). The match page names the viewed player instead of saying "you" (FR-28).
 
@@ -186,8 +186,8 @@ Checked against the installed `steam-user` 5.3.0 and `globaloffensive` 3.3.0. An
 4. **Check.** `POST /api/valve/check` starts the job if it isn't already running and returns `ValveStatus` immediately. The job runs these steps:
    - Walk the share codes. A 202 or `n/a` ends the walk. 403 → `authCode = null`, error "Re-enter your match-history code". Each new code is stored as `pending`, and the store is saved after each step.
    - If any matches are `pending`, run `withGcSession`. For each pending match it calls `requestGame` sequentially, with a 1 s gap between requests.
-   - It stores `playedAt` (`matchtime`), the raw `gameType` and the player count (`reservation.account_ids.length`). The demo URL comes from `map` on the last `roundstatsall` entry (index access, because the backend targets ES2021).
-   - Then it classifies each match (ADR-7): no URL → `expired`, Wingman or other mode → `skipped`, otherwise → `available`.
+   - It stores `playedAt` (`matchtime`), the raw `gameType`, the player count (`reservation.account_ids.length`) and `rankTypes`, the distinct non-zero `reservation.rankings[].rank_type_id` values (ADR-7: stored and logged, not shown). The demo URL comes from `map` on the last `roundstatsall` entry (index access, because the backend targets ES2021).
+   - Then it classifies each match (ADR-7): no URL → `expired`, 1 to 4 players (Wingman) → `skipped`, otherwise → `available` with no mode yet.
    - Failure handling:
      - The stored token fails the token check (malformed or expired), or logon eresult `InvalidPassword`/`AccessDenied`/`Expired`/`Revoked` → `gc = null`, error "Reconnect your Steam account" (FR-16). The user scans a new QR code.
      - `playingState.blocked` → error "CS2 is running on your account. Close it and try again." The pending matches stay `pending` (FR-15).
@@ -223,9 +223,10 @@ interface StoredValveMatch {
   foundAt: string;          // ISO, also the sort fallback
   status: ValveMatchStatus;
   playedAt?: string;        // ISO from GC matchtime
-  gameType?: number;        // raw GC reservation.game_type (R-5)
+  gameType?: number;        // raw GC reservation.game_type, kept for diagnosis only
   playerCount?: number;     // reservation.account_ids.length
-  mode?: ValveMode;         // derived, see ADR-7
+  rankTypes?: number[];     // (new) distinct non-zero GC rank_type_id values, not shown until confirmed (ADR-7)
+  mode?: ValveMode;         // only 'wingman', set by the player count (ADR-7)
   demoUrl?: string;         // backend-only, never in the API
   demoId?: string;
   error?: string;           // redacted
@@ -245,6 +246,7 @@ export interface ValveMatchView {
   shareCode: string; matchId: string; status: ValveMatchStatus;
   playedAt?: string; mode: ValveMode | null; map?: string; // map joined from DemoMeta once added
   demoId?: string; error?: string;
+  parsing?: boolean;               // (new) true while the linked demo is queued or parsing
 }
 
 export interface ValveStatus {
@@ -268,10 +270,12 @@ export interface ConnectStatus {
 }
 ```
 - `pending` (found but not yet resolved through the GC) and `queued` (download requested and waiting) are additions to the spec's status list. See Spec feedback and DQ-2.
-- `DemoMeta` (`backend/src/demos/demos.service.ts` and the frontend copy) gains `source?: 'upload' | 'valve'`, `shareCode?: string` and `playedAt?: string` (FR-26).
+- `DemoMeta` (`backend/src/demos/demos.service.ts` and the frontend copy) gains `source?: 'upload' | 'valve'`, `shareCode?: string` and `playedAt?: string` (FR-26), and `rankType?: number` (new, ADR-7). `DemosService.parse` copies `rankType` from `MatchData`, as it does with `map`, and removes it when the parse found none.
 - `Settings` is unchanged.
 
-**`MATCH_DATA_VERSION`: no bump.** Parser output and `MatchData` are unchanged. IPC sends the data as JSON, the same conversion `writeJson` applies, so `parsed/<id>.json` should be byte-identical to today's. FR-27 and FR-29 add no stored fields.
+**`MatchData` (ADR-7).** Both copies gain `rankType: number | null` (new): the raw CS2 rank type shared by the players, or `null` if it is missing or mixed. It adds a few bytes per file. The digest, the analysis and the match endpoints don't use it.
+
+**`MATCH_DATA_VERSION`: 1 → 2 (ADR-11).** On the first start after the update, the existing startup check re-parses every demo once. Later starts don't. FR-27 and FR-29 themselves add no stored fields and needed no bump: IPC sends the data as JSON, the same conversion `writeJson` applies, so `parsed/<id>.json` stayed byte-identical at version 1.
 
 ## API
 All routes are under `/api`. "Guarded" means they return 401 `{ message: 'Sign in with Steam first' }` while signed out.
@@ -324,7 +328,7 @@ Add `{ path: 'valve', loadComponent: () => import('./pages/valve').then(m => m.V
 ### `pages/valve.ts` (new) and `components/valve-connect.ts` (new)
 **Signals:** `status = signal<ValveStatus | null>`, `error`, `saving`, `authCode`, `shareCode` (form via `FormsModule`), and the derived `canCheck = computed(() => setup.apiKey && setup.matchHistory && setup.account && !checking)`. There's also `stale = computed(() => lastCheckAt older than 7 days)`.
 
-**Polling:** `setInterval` every 1500 ms, active only while `checking || download || any queued`. It's cleared in `ngOnDestroy`.
+**Polling:** `setInterval` every 1500 ms, active only while `checking || download || any queued || any parsing`. `parsing` (new) keeps it going until the parse of an added demo ends, so its mode and map appear without a reload. It's cleared in `ngOnDestroy`.
 
 **Sections:**
 1. Checklist (a/b/c) with a done/missing icon for each item.
@@ -332,7 +336,7 @@ Add `{ path: 'valve', loadComponent: () => import('./pages/valve').then(m => m.V
    - (b) is the form with inline per-field errors from the 400 message and a link to Steam's "Authentication code" help page, `https://help.steampowered.com/en/wizard/HelpWithGameIssue/?appid=730&issueid=128`. When done, it shows `authCodeMasked`.
    - (c) is `<app-valve-connect>`.
 2. "Check now": the button shows "Checking…" and is disabled while checking. It also shows "Last checked: <time>", the stale hint and `lastError` (red).
-3. Match list. Each row shows `playedAt | date`, the mode label ("Premier", "Competitive", "mode unknown") and the map once known. Then status handling:
+3. Match list. Each row shows `playedAt | date`, the mode label ("Premier", "Competitive", "Wingman", or "mode unknown" until the demo is parsed, see ADR-7) and the map once known. Then status handling:
    - `available`: Download button.
    - `queued`: "Waiting…".
    - `downloading`: "Downloading 42%".
@@ -480,15 +484,59 @@ None. The digest, prompts and token cost are unchanged. While viewing another pl
   - It costs one `has()` lookup per `added` match per status call, which is negligible.
 
 ### ADR-7: Mode detection and filtering (FR-14.3, A-6, R-5)
-- **Context:** It's unverified which GC fields identify Premier, Competitive or Wingman in CS2.
+Redesigned on 2026-12-21. The user chose the rank type over the earlier exact-value table on `game_type`, and over shipping with "mode unknown".
+
+- **Context:** The first real Premier match has `game_type` 8388616 (8 + 2^23). The high bit probably stands for the map, so a Competitive match on the same map could have the same value. The rank type names the ranked system itself.
 - **Options:**
-  - A. A lookup table on `reservation.game_type`.
-  - B. Player count from `reservation.account_ids.length`: 10 means 5v5, 4 or fewer means Wingman.
-  - C. Both: the player count decides Wingman → `skipped`, and `game_type` labels Premier or Competitive only for values confirmed against real data during implementation. Anything else is `mode: null` ("mode unknown") and stays `available`.
-- **Decision:** C.
+  - A. An exact-value table on `game_type` (the earlier decision). It probably can't separate the modes and would need an entry per map.
+  - B. The rank type in the demo (`comp_rank_type`). The field and its values are known, but it is available only after the download and parse.
+  - C. The GC's `reservation.rankings[].rank_type_id`. Available at check time, but nobody has seen whether Valve fills it in or whether it describes the match. It might list each player's Premier rating whatever the mode is.
+  - D. B for the label. The GC values are stored and logged, and are used only once real matches confirm them.
+- **Decision:** D.
+
+**When the mode is known**
+
+| Match | Label |
+|---|---|
+| `available`, `queued`, `downloading`, `failed`, `expired`, `pending` | "mode unknown", until the GC values are confirmed |
+| `added`, demo not parsed yet or parse failed | "mode unknown" |
+| `added`, demo parsed | From the demo: 11 Premier, 12 Competitive, 7 Wingman. Any other value, or none: "mode unknown" |
+| 1 to 4 players in the GC data | "Wingman", `skipped`, as today |
+
+**How it works**
+- **Parser:** `parse-demo.ts` adds `comp_rank_type` to the `props` it already reads, so there is no extra pass over the demo. A pure helper `sharedRankType(rows)` (new, exported) looks at rows with a SteamID and a T or CT side, ignores missing values and values of 0 or less, and returns the value only if exactly one distinct value is left. Otherwise it returns `null`.
+- **Raw value stored, mapped on read:** `MatchData.rankType` → `DemoMeta.rankType` → `RANK_TYPE_MODES` (new) in `valve.service.ts`, which replaces `GAME_TYPE_MODES`. Changing the table later needs no re-parse.
+- **Status view:** `mapOf` becomes a lookup of the linked `DemoMeta` that gives `map`, `rankType` and `parsing`. The mode is `RANK_TYPE_MODES[rankType] ?? m.mode ?? null`. The demo wins over anything from the GC. Nothing is written to `steam.json` for this.
+- **Wingman filter:** still the player count only. `classifyMatch` no longer takes `gameType`. If a Wingman match ever gets past the count, it is downloaded, labeled "Wingman" and kept (A-6).
+
+**Matches and demos that already exist**
+- **The user's existing match** is `added` and linked to `b613b969282fd665`. The one-time re-parse (ADR-11) fills in `rankType`, so it becomes "Premier" with no new check or download, and `steam.json` needs no migration. While the re-parse waits or runs, it shows "mode unknown".
+- **A download linked by hash to a demo already in the library** uses that demo's `DemoMeta`, whatever its `source`. If the demo is already parsed, the label is there at once.
+- **Stored matches without `rankTypes`** are fine, because the field is optional. A check only asks the GC about `pending` matches, so old entries never get it.
+- **A deleted demo** makes its match `skipped`, and its mode goes back to "mode unknown", as its map already does.
+
+**What is verified**
+
+| Point | State |
+|---|---|
+| The installed `@laihoe/demoparser2` 0.42.3 reads `comp_rank_type`, and a real Premier demo has 11 for all 10 players | Verified (`dev-log.md`, first use with real Steam) |
+| 12 is Competitive, 7 is Wingman | Two outside sources agree: the [demoinfocs-golang docs](https://pkg.go.dev/github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs/common) and [an untraded pull request](https://github.com/untraded/untraded/pull/66) that checked 20 demos (16 with 11, 1 with 12, 3 with 7). Not yet seen in this app |
+| The value is present at the ticks `parse-demo.ts` samples (round starts and deaths) | Assumption. Confirmed by parsing `b613b969282fd665` in a throwaway `DATA_DIR` |
+| `rankings` and `rank_type_id` exist in the GC message | Verified in the `.proto` file of `globaloffensive` 3.3.0. Whether Valve fills them in is unknown |
+| `game_type` contains the map | Assumption. The design no longer depends on it |
+| A Wingman match has 4 entries in `account_ids` | Assumption, unchanged. Only the 10 of a 5v5 match has been seen |
+
+**How the assumptions get confirmed (user, with real Steam)**
+1. Extend the existing log line to `[valve] match <id> gameType <n> players <n> rankTypes <list or none>`. These are not secrets.
+2. Enter an older share code on the Valve page, so the check walks forward over several matches. It must include one Competitive match, and a Wingman match if there is one.
+3. Download one Competitive match. It must become "Competitive", which confirms 12.
+4. Compare `rankTypes` with the label from the demo, for at least one Premier and one Competitive match. If both agree, a small follow-up adds a last fallback to the mode: a `rankTypes` list with exactly one value, mapped through the same table. Matches stored by then get their label before the download, without a new check. If the list is empty or disagrees, remove `rankTypes`.
+
 - **Consequences:**
-  - Wingman filtering doesn't depend on undocumented enums. Premier and Competitive labels may show "mode unknown" until the table is filled.
-  - The raw `gameType` and `playerCount` are stored, so the table can be improved later without re-checking.
+  - Labels are reliable, but at first they appear only after a download, so they don't yet help to choose what to download.
+  - An unconfirmed GC value can never produce a wrong label or hide a match.
+  - A demo without a rank type, such as a third-party one, shows "mode unknown". The Library shows no mode, because nobody asked for it.
+  - The parser output changes (ADR-11).
 
 ### ADR-8: Check execution model
 - **Context:** A check takes seconds to minutes (logon, GC connect, one request per match). Downloads need progress too.
@@ -525,6 +573,19 @@ None. The digest, prompts and token cost are unchanged. While viewing another pl
   - Only the parent writes to `data/`, so the check for a deleted demo and the write can't be interleaved.
   - The parent parses and writes about 1 MB per demo, which should take tens of milliseconds.
   - If `MatchData` ever grows to tens of MB, switch to B inside `parse-runner.ts`.
+
+### ADR-11: Getting the rank type out of the parser (ADR-7)
+- **Context:** Demos parsed before this change have no rank type, including the one linked to the user's existing match. CLAUDE.md requires a `MATCH_DATA_VERSION` bump when the parser output changes. The plan's conventions, its Definition of Done and TS-57 promised that the version is unchanged and existing demos aren't re-parsed. This decision replaces that promise, so the plan must be updated. The spec also lists changes to what the parser extracts as out of scope (Spec feedback 14).
+- **Options:**
+  - A. Add `rankType` to `MatchData` and bump the version to 2. The existing startup check re-parses every demo once.
+  - B. Keep `MatchData` as it is. The child sends the rank type next to it, `DemosService` saves it only in `DemoMeta`, and a new rule re-parses only demos with a `shareCode` and no recorded rank type.
+  - C. No bump and no re-parse. Only demos parsed from now on get a rank type.
+- **Decision:** A (DQ-5, decided by the user on 2026-12-21).
+- **Consequences:**
+  - It uses the existing mechanism, with no special case, and follows the CLAUDE.md rule.
+  - The library has two demos, which last took 1.4 s and 1.3 s to parse. So expect a few seconds as "Queued" and "Parsing…" on the first start. Reports, chats and `DemoMeta` dates are kept.
+  - The other `MatchData` fields must not change. The TS-57 baseline still proves that.
+- **Why not B or C:** with B, the parser output changes without the version saying so, and the extra re-parse rule must also cover a download linked by hash to an older demo. C leaves the user's existing match at "mode unknown".
 
 ## Frameworks and libraries
 
@@ -576,13 +637,21 @@ All backend packages are CommonJS, which suits the `module: commonjs` tsconfig w
   - the constructor options, and no `refreshToken` or `debug` listener
   - after cleanup: `logOn` does nothing, a late `loggedOn` logs off again, and a late `error` on either object doesn't throw
   - `gamesPlayed([])` comes before `logOff()`, and listeners registered by others stay
+- **Mode (ADR-7, ADR-11):**
+  - `sharedRankType`: all 11; 11 mixed with 0, null and -1 → 11; 11 and 12 → `null`; no rows → `null`; rows without a side are ignored.
+  - `classifyMatch`: 10 players → `available` with no mode, 4 players → `skipped` and `wingman`, no URL → `expired`. `gameType` has no effect.
+  - Status view: a linked demo with rank type 11, 12, 7, an unknown value and none; a demo with `source: 'upload'`; a demo being parsed (`parsing: true`); a match stored without `rankTypes`.
+  - GC data: `rankings` missing, empty, with null values, and with 11 for everyone. In all four the match has no mode before the download.
+  - Queue: a stored version 1 demo is re-parsed once and then has its `rankType`; a second start doesn't parse it again.
+  - UI: the page polls while a match has `parsing: true`, then shows "Premier" and stops.
+  - Real demo in a throwaway `DATA_DIR`: `b613b969282fd665` gives rank type 11, and the TS-57 baseline for `1bdc6da8df585b41` is unchanged.
 - **GC session with the real `steam-user` class, offline:** stub the connection, leave the logon unanswered, clean up, and advance the timers past the 5 s retry. No second logon may start. A fake client can't prove this.
 
 **Checks that need a running backend (throwaway `DATA_DIR`):**
 - The crash file under `npm run dev` and under `node dist/main.js`, with the backend's process ID unchanged.
 - `GET /api/demos` answers within 1 second during a real parse, and the demo being parsed can be deleted.
 - Stopping the backend mid-parse with Ctrl+C, a hard kill and a ts-node-dev restart leaves no `parse-child` process, and the demo is retried on the next start.
-- `parsed/<id>.json` for a real demo is byte-identical before and after the change.
+- `parsed/<id>.json` for a real demo is byte-identical before and after the FR-29 change (done at version 1, before ADR-11).
 
 **UI (Playwright, `frontend/e2e/`).** The user's suite fakes the API in the browser, needs no backend and uses the installed Chrome on port 4311. `npm run e2e` and `npm run e2e:typecheck` must pass after every frontend task. Requirements that a faked API can cover get a spec there, and the manual list keeps only what needs real Steam, a phone or Valve servers.
 - **`match.spec.ts` (FR-28):** viewing as Bob, check all three tabs, the no-deaths state and the tooltips. Check that a clicked suggestion sends the reworded question. Check that the signed-in user's own match keeps today's wording. The "YOU" label is drawn on a canvas, so record `CanvasRenderingContext2D.fillText` calls with `page.addInitScript`. This needs a snapshot with players in `support/data.ts`, which is empty today.
@@ -608,6 +677,7 @@ M1 is done: steps 1 to 6 of this list. Steps 7 to 9 come next, before the Valve 
 12. Check: the `protobufjs` override in `backend/package.json`, `steam/gc-session.ts` (token check, 3 s `playingState` wait, cleanup), and the check job in `valve.service.ts` (walk, GC resolve, classify, error mapping).
 13. Download: `steam/download.ts`, the queue, the download endpoint, startup recovery and reconciliation in `valve.service.ts`, and download cleanup in `reset()`. Depends on step 7.
 14. Valve UI: `pages/valve.ts`, `components/valve-connect.ts`, the route in `app.routes.ts`, the nav link, the Library badge and download line in `pages/library.ts`, `e2e/valve.spec.ts` and the `FakeApi` default.
+    - **Mode labels (ADR-7, ADR-11), before step 15:** `rankType` in both `types.ts` files, `parser/parse-demo.ts` (prop, `sharedRankType`, version 2) and `demos/demos.service.ts` with its frontend `DemoMeta` copy. Then `steam/steam-store.ts` and `steam/valve.service.ts` (`rankTypes`, `RANK_TYPE_MODES`, status view, log line), and the polling in `pages/valve/valve.component.ts`. Tests: `demos.test.ts`, `valve.test.ts`, `e2e/valve.spec.ts`. The Library work in step 14 doesn't depend on it.
 15. Docs: the README (setup, `.env` keys `STEAM_API_KEY`, `APP_ORIGIN`, `HOST`) and CLAUDE.md. In CLAUDE.md, the "synchronous and CPU-heavy" parsing note becomes one child process per demo, and the Playwright commands replace the "no spec files" note. Each step above adds its own tests.
 
 ## Risks and mitigations
@@ -616,7 +686,7 @@ M1 is done: steps 1 to 6 of this list. Steps 7 to 9 come next, before the Valve 
 - **R-3, retention.** The "Last checked" hint fires after more than 7 days. `expired` is shown honestly.
 - **R-4, unofficial GC and libraries.** The GC code is isolated in `gc-session.ts`, so a library swap touches one file. GC timeouts leave matches `pending` instead of losing them. The known ways these libraries can end the backend are closed ("GC session lifecycle"), but the session runs in the backend process, so an unknown one still could.
 - **Outdated `protobufjs` in `steam-appticket`.** Mitigation: the npm override. It forces a major version the package wasn't released for, so it is kept only if the checks in "Frameworks and libraries" pass. Practical exposure is low either way: `steam-user` loads `steam-appticket` at startup, but only its app-ticket functions decode anything with it, and the design calls none of them.
-- **R-5, metadata.** ADR-7. `playedAt` comes from `matchtime`; the map is filled from `DemoMeta.map` after parsing.
+- **R-5, metadata.** ADR-7. The mode comes from the demo, so it is unknown before the download unless the GC values are confirmed. If Valve renames or renumbers the rank type, labels fall back to "mode unknown" and nothing else breaks. A wrong label is possible only if Valve reuses a number. `playedAt` comes from `matchtime`; the map is filled from `DemoMeta.map` after parsing.
 - **R-6 and IPv6 `localhost`.** `APP_ORIGIN` env, and the proxy pinned to `127.0.0.1`.
 - **R-7, local gate.** Host/Origin checks in the guard (DQ-1, decided) block DNS-rebinding and cross-site form POSTs to `127.0.0.1:3100`, such as a drive-by logout or check.
 - **Env loading order.** `main.ts` calls `process.loadEnvFile` after the compiled `require` of `AppModule`. That already means `storage.ts` reads `DATA_DIR` before `.env` loads. All new env reads (`STEAM_API_KEY`, `APP_ORIGIN`, `HOST`) must happen inside functions at call time, never as module-level constants.
@@ -647,9 +717,15 @@ M1 is done: steps 1 to 6 of this list. Steps 7 to 9 come next, before the Valve 
 10. **FR-28's table misses one text.** The coach input placeholder says "what should I have done in round 14?", where "I" is the viewed player. The design changes it too, in the spirit of the rule.
 11. **FR-29 and BUG-3.** Answering requests during a parse should make the "Queued" and "Parsing…" rows appear. This is a side effect, and the tester should re-check BUG-3.
 12. **R-2 wording.** The spec says a copied token works "until the token is revoked". It should say "until it expires or is revoked". No requirement changes: the spec never asked for renewal, and FR-16 and the edge case for an expired token already describe the new behavior.
+13. **Mode from the demo (ADR-7).** Several places in the spec no longer fit:
+    - A-6 says that guessing the mode from a parsed demo is unreliable. The rank type is a stored value, not a guess. The rest of A-6 stays: unknown modes can be downloaded, and nothing is deleted after parsing.
+    - Behavior 6, FR-14 step 2, R-5 and the edge case "Mode unknown from the GC" should say that Premier and Competitive are shown once the demo is parsed.
+    - FR-14 step 3 skips every known mode other than Premier and Competitive. In practice only Wingman is recognized before the download.
+    - FR-26 should list `rankType`.
+14. **`MATCH_DATA_VERSION` (ADR-11, DQ-5 decided by the user).** "Out of scope: changes to what the parser extracts" needs an exception for the rank type. The "no bump" note under "Data model changes" must change. The one in FR-29 should say that it is about FR-29 only.
 
 ## Design questions
-All resolved on 2026-12-21. The user first chose option a for each one, and later the same day reversed DQ-3 to option b. FR-27 to FR-29 raised no new questions.
+None are open. DQ-1 to DQ-5 were resolved on 2026-12-21. The user first chose option a for each of DQ-1 to DQ-4, and later the same day reversed DQ-3 to option b. DQ-5 came from the redesign of ADR-7, and the user chose option a. FR-27 to FR-29 raised no new questions.
 
 DQ-1 [decided by user: a] Host/Origin hardening in `SteamAuthGuard`. Only `Host` values in {`localhost:<port>`, `127.0.0.1:<port>`, `APP_ORIGIN` host} are allowed. Non-GET requests must carry an `Origin` (when present) equal to `APP_ORIGIN` or the backend origin, otherwise they get 403. This blocks DNS-rebinding reads and drive-by cross-site POSTs against an install that holds the main account's token. The OpenID return is a top-level GET and is unaffected. (Rejected: b, no extra checks.)
 
@@ -660,3 +736,5 @@ DQ-3 [decided by user: b, reverses the earlier decision a] The GC refresh token 
 - **Superseded decision (a):** renew on each check with `renewRefreshTokens: true` and store the new token from the `refreshToken` event through `SteamStore`. Its accepted trade-off was that a copied `steam.json` stayed useful for as long as the user kept checking.
 
 DQ-4 [decided by user: a] v1 has no GC recent-games fallback. Discovery uses only the Web API share-code chain. Revisit if the chain turns out to miss matches. (Rejected: b, fallback inside the GC session.)
+
+DQ-5 [decided by user: a] The update may re-parse every demo in the library once. `rankType` is added to `MatchData`, and `MATCH_DATA_VERSION` goes from 1 to 2 (ADR-11). This replaces the plan's promise of no re-parse (Definition of Done, TS-57). (Rejected: b, no bump, with the rank type kept outside `MatchData` and only demos linked to a Valve match re-parsed; c, no re-parse, which leaves the existing match at "mode unknown".)

@@ -1,5 +1,5 @@
 import type {
-  AuthStatus, DeathsResponse, DeathSummary, DeathTag, DemoMeta, InsightsResponse, MatchOverview, PlayerInfo, PlayerSnapshot, PlayerStats,
+  AuthStatus, DeathsResponse, DeathSummary, DeathTag, DemoMeta, InsightsResponse, MatchOverview, PlayerInfo, PlayerSnapshot, PlayerStats, ValveStatus,
 } from '../../src/app/types';
 import { TAG_LABELS } from '../../src/app/types';
 
@@ -73,6 +73,14 @@ export function deaths(steamId: string, over: Partial<DeathsResponse['deaths'][n
       tags: ['untraded'], flags: ['headshot'], teammatesAlive: 1, enemiesAlive: 2, nearestTeammateDist: 300,
       attackersLast3s: ['Al'], tradedBy: null, snapshot: [at(victim, 30, 40), at(killer, 70, 60)], victimSteamId: steamId, ...over,
     }],
+  };
+}
+
+/** Nothing set up, nothing running, no matches. */
+export function valveStatus(over: Partial<ValveStatus> = {}): ValveStatus {
+  return {
+    setup: { apiKey: false, matchHistory: false, account: false }, authCodeMasked: null, latestShareCode: null, lastCheckAt: null,
+    checking: false, connectPending: false, lastError: null, download: null, matches: [], ...over,
   };
 }
 

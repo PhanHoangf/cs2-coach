@@ -545,3 +545,65 @@ Manual checks pending: TS-51, TS-53 and TS-54 as curl variants. In Git Bash from
   2. Expected: the sign-in wall shows, and within 2 s `ls data/tmp` shows no `valve-*.part`. In `data/steam.json`, `identity`, `gc` and both `fetch` fields are null.
   3. Sign in again: the Library lists all earlier demos. The codes and the QR connect have to be set up again.
 Suggested commit: "Download Valve matches in a queue and clean up after a restart or sign-out"
+
+
+## T-18: Valve page: route, nav link, checklist and config form — DONE (manual pending)
+Date: 2026-12-21
+Changed: `frontend/src/app/pages/valve/valve.component.ts`, `.html`, `.scss` (new), `frontend/src/app/api.service.ts`, `frontend/src/app/app.routes.ts`, `frontend/src/app/app.component.html`, `frontend/e2e/valve.spec.ts` (new), `frontend/e2e/support/data.ts`
+Tests added: 9 in `valve.spec.ts` → TS-71
+Verification:
+- `cd frontend && npm run build` → pass, no warnings; `npm run e2e:typecheck` → pass; `npm run e2e` → pass (34/34, the BUG-2 test fails as expected)
+- Screenshot of the page with the API key set and the codes missing → layout as intended
+- Not run against a real backend or real Steam
+Done when: build and e2e suite pass → met. An invalid auth code shows its error under the field, valid codes show the masked code → met with the faked API
+Deviations: minor:
+- "Change" fills in the saved share code, so replacing only the auth code keeps the place in the match history. It also has a Cancel button.
+Notes:
+- "Steam rejected the match-history code" shows as a form error below Save, as the T-18 steps say, because the message doesn't start with "Match-history".
+Manual checks pending: TS-45 with the real codes. The API key is already set, so its "missing" part is covered by TS-71 only.
+Suggested commit: "Add the Valve page with the setup checklist and code form"
+
+## T-19: Connect component with QR code — DONE (manual pending)
+Date: 2026-12-21
+Changed: `frontend/src/app/components/valve-connect/valve-connect.component.ts`, `.html`, `.scss` (new), `frontend/src/app/pages/valve/valve.component.ts`, `.html`, `.scss`, `frontend/package.json`, `frontend/package-lock.json`, `frontend/e2e/valve.spec.ts`
+Packages: `lean-qr` 2.7.4 (MIT, no dependencies). `npm install` reported 0 vulnerabilities
+Tests added: 9 in `valve.spec.ts` → TS-72
+Verification:
+- `cd frontend && npm run build` → pass, no warnings; `npm run e2e:typecheck` → pass; `npm run e2e` → pass (43/43, the BUG-2 test fails as expected)
+- Search for `type="password"` in `frontend/src` → no matches
+- Not run against a real backend or real Steam, and the QR code was not scanned
+Done when: e2e suite and search → met. Leaving the page sends the DELETE → met with the faked API. TS-46 and TS-47 on a real phone → not checked (user)
+Deviations: minor:
+- `scanned` also has a Cancel button, and `rejected` has Try again.
+- If the backend no longer knows the login (404 after a restart), the page says "The login was interrupted, try again".
+- Reconnect becomes Close while it is open.
+Notes:
+- The QR code is drawn on white, because the `lean-qr` default is transparent and the page is dark.
+- Steam can send a new QR URL while a login waits (`new_challenge_url`). `steam-session` takes over the new client ID but ignores the URL, so the code on the page could stop working before its 120 s are over. To watch in TS-46: scan one code right away, and another after about 90 s.
+Manual checks pending: TS-46 and TS-47 on the Valve page, steps in `plan.md`.
+Suggested commit: "Connect a Steam account with a QR code on the Valve page"
+
+## T-20: Check now and match list — DONE (manual pending)
+Date: 2026-12-21
+Changed: `frontend/src/app/pages/valve/valve.component.ts`, `.html`, `.scss`, `frontend/e2e/valve.spec.ts`
+Tests added: 9 in `valve.spec.ts` → TS-73
+Verification:
+- `cd frontend && npm run build` → pass, no warnings; `npm run e2e:typecheck` → pass; `npm run e2e` → pass (52/52, the BUG-2 test fails as expected). In the first run two new tests failed, because they replaced the fake status before the page had loaded. Only the tests were changed
+- Screenshot with one match per status → layout as intended
+- Not run against a real backend or real Steam
+Done when: e2e suite with TS-73 → met. TS-48 and TS-51 through the UI → not checked (user)
+Deviations: minor:
+- With setup incomplete, `lastError` shows above the checklist. A check that finds a rejected code or token makes setup incomplete, and the reason would otherwise be hidden.
+- The polling timer is cleared by the cleanup of an `effect`, which also runs when the page is left, instead of `ngOnDestroy`.
+Notes:
+- As planned, the match list is hidden while setup is incomplete. After a rejected token, matches that are `available` can't be downloaded until the account is connected again, although the download itself needs no Steam session.
+- T-18 to T-20 were built in one session, not by one fresh agent each, and haven't been verified independently.
+Manual checks pending: TS-48 to TS-52 on the Valve page, steps in `plan.md`. `GAME_TYPE_MODES` is still empty, so Premier and Competitive show as "mode unknown" until TS-48 gives the values.
+Suggested commit: "Check for new matches and download them on the Valve page"
+
+### T-18 to T-20: first use with real Steam (user, 2026-12-21)
+- The QR connect, a check and one real Valve download worked: the match is `added`, so `unbzip2-stream` unpacks a real Valve replay (ADR-5). It has `gameType` 8388616 with 10 players. Its mode still has to be confirmed by the user.
+- Only one match was found, because the share code entered was that of the latest match and the Valve API only walks forward. The field said "Most recent share code", as in the spec. It is now "Share code of the oldest match you want", with a hint where to find an older code.
+- Mode of that match: Premier. In the demo (`b613b969282fd665`, de_anubis) all 10 players have `comp_rank_type` 11, with ranks from 2156 to 18423, which are CS Ratings.
+- `GAME_TYPE_MODES` was NOT filled. 8388616 is 8 + 2^23, and the high bit probably stands for the map. Then the value differs per map, and Competitive on Anubis could have the same one, so the exact-value table of ADR-7 can't tell the modes apart. More reliable: the rank type in the demo, and before the download maybe `reservation.rankings[].rank_type_id` (not checked with real data).
+- The demo was already in the library as an upload, and the downloaded file was linked to it by its hash.
