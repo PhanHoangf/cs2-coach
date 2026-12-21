@@ -64,7 +64,7 @@ New Steam files are in `backend/src/steam/`. The two parser files for FR-29 are 
 | `auth.guard.ts` | `SteamAuthGuard implements CanActivate`, registered as `{ provide: APP_GUARD, useClass: SteamAuthGuard }` in `app.module.ts`. Lets requests whose `req.path` starts with `/api/auth/` through. Otherwise throws `UnauthorizedException('Sign in with Steam first')` when `store.get().identity` is null. Before that check, it applies the Host/Origin allowlist to every route, auth routes included (403 on mismatch, DQ-1 decided). | FR-4, R-7 |
 | `share-code.ts` | Regexes for the share code and auth code, plus `decodeShareCode(code) → { matchId, outcomeId, token }`: base-57 with `BigInt`, about 25 lines. | FR-12, FR-17 |
 | `steam-web-api.ts` | `nextShareCode(key, steamId, authCode, known)`, which maps HTTP 200/202/403/412/503 to typed results, and `playerName(steamId, key?)` (GetPlayerSummaries, then profile XML). Every call has a timeout of `AbortSignal.timeout(10_000)`. | FR-12, FR-14.1, A-2 |
-| `gc-session.ts` | `withGcSession(refreshToken, logonId, abortSignal, fn)`. Creates `SteamUser({ dataDirectory: null, autoRelogin: false, renewRefreshTokens: true })`, logs on, waits for `playingState` and aborts if `blocked`, calls `gamesPlayed([730])` without `force`, waits for `connectedToGC`, runs `fn(requestGame)`, and calls `logOff()` in `finally`. `requestGame(shareCode)` resolves on the `matchList` event whose `matchid` matches, or times out after 15 s. | FR-14.2, FR-15, FR-16 |
+| `gc-session.ts` | `withGcSession({ refreshToken, logonId, signal, deps?, timeouts? }, fn)`. Checks the token, creates `SteamUser({ dataDirectory: null, autoRelogin: false, renewRefreshTokens: false })`, logs on, waits up to 3 s for a blocked `playingState`, calls `gamesPlayed([730])` without `force`, waits for `connectedToGC`, runs `fn(requestGame)`, and cleans up in `finally`. `requestGame(shareCode)` resolves on the `matchList` event whose `matchid` matches, or times out after 15 s. Details: "GC session lifecycle". | FR-14.2, FR-15, FR-16 |
 | `qr-login.service.ts` | Holds at most one `LoginSession(EAuthTokenPlatformType.SteamClient)` from `steam-session`: `startWithQR()`, `loginTimeout = 120_000`, events `remoteInteraction`/`authenticated`/`timeout`/`error`, `cancelLoginAttempt()`. On `authenticated` it compares `session.steamID` with the identity and stores only `refreshToken`. | FR-13 |
 | `download.ts` | `downloadDemo(url, destPath, onProgress, signal)`: `fetch` → `Readable.fromWeb` → byte counter → `unbzip2-stream` → `fs.createWriteStream`, all in one `stream/promises.pipeline`. Throws a typed `NotFound` on HTTP 404. | FR-17, FR-18 |
 | `valve.service.ts` / `valve.controller.ts` | Check job (single flight), download queue (one at a time), status view (allowlisted fields, masked auth code), startup recovery, and reconciliation of deleted demos. | FR-11, FR-12, FR-14, FR-17–FR-22 |
@@ -139,6 +139,37 @@ spawn(process.execPath, [...loader, entry, path.resolve(file), demoId], {
 2. Record the values in `dev-log.md`.
 3. If 10 times the slowest result is under 5 minutes, keep the limit. Otherwise set it to 10 times the slowest result, rounded up to a full minute, and update the error text and spec A-10 through `feature-analyst`.
 
+### GC session lifecycle (FR-14.2, FR-15, FR-16)
+Checked against the installed `steam-user` 5.3.0 and `globaloffensive` 3.3.0. An error that these libraries throw in a timer, an event or an unawaited promise can't be caught by our `await`, and it ends the backend. The rules below avoid the known cases.
+
+**Sequence**
+1. If `signal` is already aborted, stop. Check the token (below).
+2. Create the client and replace its `webLogOn` with a no-op. Register the `loggedOn`, `playingState` and `error` listeners, then call `logOn({ refreshToken, logonID })`. There is no `refreshToken` listener, and a check never writes the token.
+3. After `loggedOn`, wait up to 3 s for `playingState`. `blocked: true` ends the session with `CsRunningError`. `blocked: false` or silence means "not playing".
+4. Create `GlobalOffensive(user)` and register its `error` listener at once. Then call `gamesPlayed([730])`, wait for `connectedToGC` and run `fn`.
+5. From the first listener until cleanup, `playingState(true)`, an `error` from either library or an abort of `signal` ends the session: the outer promise rejects, and so does any pending or later `requestGame`, so `fn` stops too. The listeners only settle a promise. Cleanup always runs in `finally`, never inside a library event.
+
+**Token check, before the library sees it.** `logOn()` decodes the token in an async callback, so a bad one becomes an unhandled rejection. The session therefore checks first: a string of three JWT parts, a JSON payload, `iss === 'steam'`, `aud` contains `client`, and `sub` is a SteamID64. An `exp` in the past also fails. Any failure is a `TokenError`, so the check says "Reconnect your Steam account" and clears `gc`. A Steam answer with one of the token results in flow 4 gives the same outcome.
+
+**Cleanup, in this order**
+1. Replace `user.logOn` with a no-op. The library retries an unanswered logon with its own 5 s timer, which `logOff()` doesn't clear and `autoRelogin: false` doesn't stop. Every such retry goes through `this.logOn(true)`, so none can log on again.
+2. If `gamesPlayed([730])` was called, call `gamesPlayed([])`. It emits `appQuit`, which makes `globaloffensive` stop its hello timer: the pending one fires at most once more and does nothing.
+3. Call `logOff()` and ignore its errors.
+4. Remove only our own listeners. **Never call `removeAllListeners()`** on either object, because both libraries rely on listeners they registered on `user`.
+5. Keep an empty `error` listener on both objects. If `loggedOn` was never seen, also keep a `loggedOn` listener that calls `logOff()` in a `setImmediate`. A logon answer that was already being unpacked can still arrive after step 3, and the library keeps using the session right after that event.
+
+**What is confirmed**
+
+| Point | Confirmed from the installed source | Needs real Steam |
+|---|---|---|
+| `playingState` | Emitted only when Steam sends `ClientPlayingSessionState` (`components/apps.js`). The README says that after a logon this happens only if the account is playing elsewhere | That it arrives within 3 s with CS2 running, and that silence really means "not playing" (TS-48, TS-49) |
+| Refused renewal | `_handleLogOnResponse` awaits `renewRefreshToken()` without a catch (`components/09-logon.js`). It is skipped when the option is false | Nothing |
+| Malformed token | `Helpers.decodeJwt` and the `iss`/`aud` checks throw inside the async callback of `logOn()` | Which result Steam sends for an expired or revoked token. The local `exp` check covers expiry only |
+| Logon retry after cleanup | `_logonMsgTimeout` is cleared only by a logon answer. When it fires, it queues `this.logOn(true)` | That Steam drops a logon whose connection closed before the answer |
+| Hello timer | `appQuit`, `disconnected` and `error` on `user` reset `_isInCSGO`, and the next `sendHello` then stops (`globaloffensive/index.js`) | Nothing |
+| GC `error` event | `ClientLogonFatalError` emits `error` on the `GlobalOffensive` object (`handlers.js`) | When Valve sends it |
+| `webLogOn` | Runs after every logon. If its request fails around the logoff, a retry 1 s later throws in an unhandled promise (`components/07-web.js`). We don't need web cookies | Nothing |
+
 ### End-to-end flows
 1. **Sign in.** The wall button does `window.location.href = '/api/auth/steam/login'`, which 302s to Steam. Steam redirects to `/api/auth/steam/return?state=…&openid.*`, which the dev proxy forwards to `AuthService.verify`.
    - Params are parsed from `req.originalUrl` with `URLSearchParams`, not Express `qs`, to avoid array and dot quirks.
@@ -158,7 +189,7 @@ spawn(process.execPath, [...loader, entry, path.resolve(file), demoId], {
    - It stores `playedAt` (`matchtime`), the raw `gameType` and the player count (`reservation.account_ids.length`). The demo URL comes from `map` on the last `roundstatsall` entry (index access, because the backend targets ES2021).
    - Then it classifies each match (ADR-7): no URL → `expired`, Wingman or other mode → `skipped`, otherwise → `available`.
    - Failure handling:
-     - Logon eresult `InvalidPassword`/`AccessDenied`/`Expired`/`Revoked`, or other fatal token errors → `gc = null`, error "Reconnect your Steam account" (FR-16).
+     - The stored token fails the token check (malformed or expired), or logon eresult `InvalidPassword`/`AccessDenied`/`Expired`/`Revoked` → `gc = null`, error "Reconnect your Steam account" (FR-16). The user scans a new QR code.
      - `playingState.blocked` → error "CS2 is running on your account. Close it and try again." The pending matches stay `pending` (FR-15).
      - 412 for the stored share code → `latestShareCode = null`, error "Steam rejected the saved share code. Re-enter it."
      - The whole job has a hard cap of 3 min. The session is always logged off in `finally`.
@@ -168,7 +199,7 @@ spawn(process.execPath, [...loader, entry, path.resolve(file), demoId], {
    - A 404 → `expired`. Any other error → `failed` with the redacted message, and the part file is removed in every case (FR-17, FR-18).
 6. **Logout and account switch.** `POST /api/auth/steam/logout` calls `clearAccount()` and then `settings.set({steamId:null,name:null})`. `clearAccount()` runs `QrLoginService.cancel()`, `ValveService.reset()` and `store.clear()`, which wipes the whole `SteamState`, including matches and `lastCheckAt`. Demos and reports are untouched (FR-7, FR-27).
    - `reset()` aborts the check (which logs the Steam session off), aborts the active download (`AbortController`), empties the queue and deletes `valve-*.part` files. A file that Windows still has open is skipped there and removed by the download's own `finally`.
-   - **Late results:** `reset()` also increments an in-memory `epoch`. The check job, `saveConfig`, the `refreshToken` callback and the download worker each remember the `epoch` they started with, and compare it after every `await` and in `finally` before touching the store or `checking`/`download`. On a mismatch they stop without writing. `QrLoginService` ignores events from any flow that isn't its current one.
+   - **Late results:** `reset()` also increments an in-memory `epoch`. The check job, `saveConfig` and the download worker each remember the `epoch` they started with, and compare it after every `await` and in `finally` before touching the store or `checking`/`download`. On a mismatch they stop without writing. `QrLoginService` ignores events from any flow that isn't its current one.
    - If the switch lands while `demos.add` is finishing, the demo stays in the shared library, but no match entry is stored for the new account.
 7. **Startup** (`ValveService` constructor, FR-19): matches left in `downloading` or `queued` go back to `available`, and any `data/tmp/valve-*.part` file is deleted. Only the `valve-` prefix is deleted, because `data/tmp` is shared with multer uploads.
 8. **Deleted demo** (FR-20): when building the status view, any `added` match whose `demoId` fails `demos.has()` is set to `skipped` and saved (ADR-6).
@@ -403,7 +434,10 @@ None. The digest, prompts and token cost are unchanged. While viewing another pl
 - **Consequences:**
   - These are the de-facto Node libraries, written by one maintainer (bus-factor risk, R-4).
   - We set `dataDirectory: null`, because steam-user's default writes under `%LOCALAPPDATA%`, which would violate FR-25.
-  - We set `autoRelogin: false`, so no session outlives the check.
+  - We set `autoRelogin: false`. That alone doesn't stop the library's logon retry, so cleanup also disables `logOn` ("GC session lifecycle").
+  - We set `renewRefreshTokens: false` (DQ-3, reversed). The user reconnects with a new QR code when the token expires.
+  - Overriding `logOn` and `webLogOn` on our own client object relies on how the library calls itself. Recheck both, and the table in "GC session lifecycle", when `steam-user` or `globaloffensive` is upgraded.
+  - `steam-user` pulls in an outdated `protobufjs` through `steam-appticket`. An npm override replaces it (see "Frameworks and libraries").
   - We never subscribe to `debug` events and never set `DEBUG`, because `steam-session` uses the `debug` module (FR-23).
   - We pass a random `logonID` that is stored once. steam-user documents that the same logonID from the same IP kicks the earlier session with `LogonSessionReplaced`, and this protects the user's desktop Steam (R-1).
   - `gamesPlayed([730])` is called without `force`, so we never `kickPlayingSession` (FR-15).
@@ -497,7 +531,8 @@ None. The digest, prompts and token cost are unchanged. While viewing another pl
 | Need | Choice | Why | Alternatives considered |
 |---|---|---|---|
 | Steam OpenID | None (hand-written, Node 22 `fetch`) | About 60 lines, no API key, every check explicit (ADR-1) | `openid` 2.0.19, `node-steam-openid` 2.0.0, `passport-steam` |
-| Headless Steam client | `steam-user` ^5.3.0 (MIT, 2025-12-04, Node >=14, CommonJS) | De-facto Node Steam client: `logOn({refreshToken})`, `playingState`, `gamesPlayed`, `renewRefreshTokens`, `dataDirectory: null` | SteamKit2 sidecar |
+| Headless Steam client | `steam-user` ^5.3.0 (MIT, 2025-12-04, Node >=14, CommonJS) | De-facto Node Steam client: `logOn({refreshToken})`, `playingState`, `gamesPlayed`, `dataDirectory: null` | SteamKit2 sidecar |
+| Safe `protobufjs` under `steam-appticket` 1.0.2 | npm `overrides` in `backend/package.json`, scoped to `steam-appticket`: `protobufjs` `^7.6.6` (decided by user, conditional, see below) | `steam-appticket` asks for `^6.8.8` and gets 6.11.6, which has high-severity advisories. The other Steam packages already use 7.6.6 | Accept the advisories; downgrade to `steam-user` 4.27.0 (npm's only automatic fix) |
 | CS2 GC | `globaloffensive` ^3.3.0 (MIT, 2026-03-17, CS2 GC, `requestGame`/`matchList`) | Matches steam-user v5, already decodes share codes internally | `node-cs2` fork, hand-rolled protobufs |
 | QR login | `steam-session` ^1.9.4 (MIT, 2025-07-19) | `startWithQR`, `remoteInteraction`/`authenticated`/`timeout`, `cancelLoginAttempt`. Same maintainer, already a steam-user dependency | none viable in Node |
 | bzip2 | `unbzip2-stream` ^1.4.3 (MIT) | Streaming, bounded memory, widely used, stable format (ADR-5) | `bzip2-wasm`, `@commaai/unbzip2-stream`, `seek-bzip` |
@@ -507,6 +542,17 @@ None. The digest, prompts and token cost are unchanged. While viewing another pl
 | Parser process | None (`node:child_process`) | `spawn` with IPC covers it (ADR-9, ADR-10) | `child_process.fork`, a worker thread (BUG-1 shows the abort still kills the main process) |
 | UI tests | `@playwright/test` ^1.66.1, already installed by the user | Existing suite in `frontend/e2e/` | — |
 | Types (dev, optional) | `@types/steam-user` ^5.1.1 | Typed client API; `globaloffensive` stays implicitly `any` under `strict: false` | `@types/globaloffensive` 2.3.4 (targets v2) |
+
+**The `protobufjs` override:**
+```json
+"overrides": { "steam-appticket": { "protobufjs": "^7.6.6" } }
+```
+- **Why it should work:** the only generated file in `steam-appticket` uses `Reader`, `Writer`, `util` and `roots` from `protobufjs/minimal`, and 7.6.6 still has all of them. It then shares `roots["default"]` with `globaloffensive`, but adds only the name `EncryptedAppTicket`, which `globaloffensive` doesn't use. This comes from reading the source and has not been run.
+- **Keep it only if** all of these hold. Otherwise remove it and return to the user:
+  - `npm ls protobufjs` shows no 6.x version. A plain `npm install` may keep the locked 6.11.6. In that case, reinstall `steam-appticket` so the lock file is updated.
+  - `steam-appticket`, `steam-user` and `globaloffensive` load.
+  - `npm test` and `npm run build` pass.
+- **Advisories:** [Snyk's list for 6.11.6](https://security.snyk.io/package/npm/protobufjs/6.11.6) (read 2026-12-21) shows 7.6.6 or lower as the fix for all entries but one, which has no fixed version. `npm audit` may therefore still report something. Record its result in `dev-log.md`.
 
 All backend packages are CommonJS, which suits the `module: commonjs` tsconfig with no ESM interop. `lean-qr` is ESM and is bundled by the Angular builder.
 
@@ -523,6 +569,14 @@ All backend packages are CommonJS, which suits the `module: commonjs` tsconfig w
 - **Queue with a fake `startParse`:** one parse at a time, the next demo runs after a failure, delete during a parse, delete and re-upload during a parse, a double upload of a failed file, and re-queue after a restart followed by no re-queue after `error`.
 - **Real crash:** embed the 1,331-byte file from BUG-1 as base64 and run it through the real entry point, as an upload and as a stored `parsing` demo. The existing BUG-1 test must keep passing.
 - **Account switch (FR-27):** seed all fields for A, then sign in as B, as A again, and with a rejected assertion. With the Valve seams, hold a check and a download open, switch, release them, and assert that nothing of A is stored and `data/tmp/` is empty.
+
+- **GC session with fake clients:** tokens in these tests must be JWT-shaped, because the token check runs first. Cases:
+  - no `playingState` at all, and `playingState(true)` before and after the 3 s wait
+  - malformed and expired tokens, which never reach `createUser`
+  - the constructor options, and no `refreshToken` or `debug` listener
+  - after cleanup: `logOn` does nothing, a late `loggedOn` logs off again, and a late `error` on either object doesn't throw
+  - `gamesPlayed([])` comes before `logOff()`, and listeners registered by others stay
+- **GC session with the real `steam-user` class, offline:** stub the connection, leave the logon unanswered, clean up, and advance the timers past the 5 s retry. No second logon may start. A fake client can't prove this.
 
 **Checks that need a running backend (throwaway `DATA_DIR`):**
 - The crash file under `npm run dev` and under `node dist/main.js`, with the backend's process ID unchanged.
@@ -551,16 +605,17 @@ M1 is done: steps 1 to 6 of this list. Steps 7 to 9 come next, before the Valve 
 9. "View as" wording (FR-28): `pages/match.ts`, `components/coach-tab.ts`, `components/deaths-tab.ts`, `components/snapshot.ts`, `types.ts`, `e2e/match.spec.ts`.
 10. Fetch setup: `steam/share-code.ts`, `nextShareCode` in `steam-web-api.ts`, `steam/redact.ts`, `steam/valve.service.ts` (config + status view), `steam/valve.controller.ts`.
 11. QR connect: `steam/qr-login.service.ts` plus the connect endpoints, with `cancel()` wired into `clearAccount()`.
-12. Check: `steam/gc-session.ts`, the check job in `valve.service.ts` (walk, GC resolve, classify, error mapping, `playingState` abort, `refreshToken` event persists the renewed token).
+12. Check: the `protobufjs` override in `backend/package.json`, `steam/gc-session.ts` (token check, 3 s `playingState` wait, cleanup), and the check job in `valve.service.ts` (walk, GC resolve, classify, error mapping).
 13. Download: `steam/download.ts`, the queue, the download endpoint, startup recovery and reconciliation in `valve.service.ts`, and download cleanup in `reset()`. Depends on step 7.
 14. Valve UI: `pages/valve.ts`, `components/valve-connect.ts`, the route in `app.routes.ts`, the nav link, the Library badge and download line in `pages/library.ts`, `e2e/valve.spec.ts` and the `FakeApi` default.
 15. Docs: the README (setup, `.env` keys `STEAM_API_KEY`, `APP_ORIGIN`, `HOST`) and CLAUDE.md. In CLAUDE.md, the "synchronous and CPU-heavy" parsing note becomes one child process per demo, and the Playwright commands replace the "no spec files" note. Each step above adds its own tests.
 
 ## Risks and mitigations
-- **R-1, interrupting the user's CS2 or desktop Steam.** The session exists only during a check. It waits for `playingState` before `gamesPlayed([730])`, never uses `force`, uses a unique stored `logonID` (avoids `LogonSessionReplaced` on desktop Steam), and has `autoRelogin: false` and a 3-minute hard cap.
-- **R-2, unencrypted token.** Status views are built from an allowlist (the store is never spread into a response). `redact()` runs on every error and log path. Web API URLs that carry the key or auth code are never logged. There are no `debug` listeners. Loopback-only binding, and logout wipes the token. With `renewRefreshTokens: true` the token's lifetime is extended on each check (DQ-3, decided by the user, who accepted the trade-off).
+- **R-1, interrupting the user's CS2 or desktop Steam.** The session exists only during a check. It waits up to 3 s for `playingState` before `gamesPlayed([730])`, never uses `force`, uses a unique stored `logonID` (avoids `LogonSessionReplaced` on desktop Steam), and has a 3-minute hard cap. Cleanup stops the library's own logon retry, so no session is left behind. Remaining risk: if Steam reports the running game later than 3 s, the headless game session has already started. The check then still aborts, and the spec accepts best-effort detection.
+- **R-2, unencrypted token.** Status views are built from an allowlist (the store is never spread into a response). `redact()` runs on every error and log path. Web API URLs that carry the key or auth code are never logged. There are no `debug` listeners. Loopback-only binding, and logout wipes the token. The app never renews the token (DQ-3, reversed), so a copied `steam.json` stays useful only until the token expires or is revoked. One limit: renewing needs only the token itself, so someone who copied it could try to renew it. "Deauthorize all other devices" on Steam is the answer to a suspected copy.
 - **R-3, retention.** The "Last checked" hint fires after more than 7 days. `expired` is shown honestly.
-- **R-4, unofficial GC and libraries.** The GC code is isolated in `gc-session.ts`, so a library swap touches one file. GC timeouts leave matches `pending` instead of losing them.
+- **R-4, unofficial GC and libraries.** The GC code is isolated in `gc-session.ts`, so a library swap touches one file. GC timeouts leave matches `pending` instead of losing them. The known ways these libraries can end the backend are closed ("GC session lifecycle"), but the session runs in the backend process, so an unknown one still could.
+- **Outdated `protobufjs` in `steam-appticket`.** Mitigation: the npm override. It forces a major version the package wasn't released for, so it is kept only if the checks in "Frameworks and libraries" pass. Practical exposure is low either way: `steam-user` loads `steam-appticket` at startup, but only its app-ticket functions decode anything with it, and the design calls none of them.
 - **R-5, metadata.** ADR-7. `playedAt` comes from `matchtime`; the map is filled from `DemoMeta.map` after parsing.
 - **R-6 and IPv6 `localhost`.** `APP_ORIGIN` env, and the proxy pinned to `127.0.0.1`.
 - **R-7, local gate.** Host/Origin checks in the guard (DQ-1, decided) block DNS-rebinding and cross-site form POSTs to `127.0.0.1:3100`, such as a drive-by logout or check.
@@ -591,14 +646,17 @@ M1 is done: steps 1 to 6 of this list. Steps 7 to 9 come next, before the Valve 
 9. **FR-23** "QR URL returned only to the frontend that started the flow": with no sessions, this is implemented with a random `flowId` returned by the POST and required on GET and DELETE.
 10. **FR-28's table misses one text.** The coach input placeholder says "what should I have done in round 14?", where "I" is the viewed player. The design changes it too, in the spirit of the rule.
 11. **FR-29 and BUG-3.** Answering requests during a parse should make the "Queued" and "Parsing…" rows appear. This is a side effect, and the tester should re-check BUG-3.
+12. **R-2 wording.** The spec says a copied token works "until the token is revoked". It should say "until it expires or is revoked". No requirement changes: the spec never asked for renewal, and FR-16 and the edge case for an expired token already describe the new behavior.
 
 ## Design questions
-All resolved. On 2026-12-21 the user chose option a (the recommendation) for each one. FR-27 to FR-29 raised no new questions.
+All resolved on 2026-12-21. The user first chose option a for each one, and later the same day reversed DQ-3 to option b. FR-27 to FR-29 raised no new questions.
 
 DQ-1 [decided by user: a] Host/Origin hardening in `SteamAuthGuard`. Only `Host` values in {`localhost:<port>`, `127.0.0.1:<port>`, `APP_ORIGIN` host} are allowed. Non-GET requests must carry an `Origin` (when present) equal to `APP_ORIGIN` or the backend origin, otherwise they get 403. This blocks DNS-rebinding reads and drive-by cross-site POSTs against an install that holds the main account's token. The OpenID return is a top-level GET and is unaffected. (Rejected: b, no extra checks.)
 
 DQ-2 [decided by user: a] The explicit match statuses `pending` (found, not yet resolved through the GC) and `queued` (download waiting) are part of `ValveMatchStatus`. (Rejected: b, folding `pending` into `failed` and showing queued as `downloading` at 0%.)
 
-DQ-3 [decided by user: a] The GC refresh token is renewed on each check: `renewRefreshTokens: true`, and the new token from steam-user's `refreshToken` event is persisted to `data/steam.json` through `SteamStore`. Accepted trade-off: a copied `steam.json` stays useful for as long as the user keeps checking. Sign out and "Deauthorize all other devices" still revoke it. (Rejected: b, no renewal.)
+DQ-3 [decided by user: b, reverses the earlier decision a] The GC refresh token is not renewed: `renewRefreshTokens: false`, no `refreshToken` listener, and a check never writes the token. When it expires, the check fails with "Reconnect your Steam account" (FR-16) and the user scans a new QR code.
+- **Reason:** in `steam-user` 5.3.0 a refused renewal is an unhandled rejection that ends the backend. A renewed token can also be lost when the session ends early, and the old one is then no longer valid.
+- **Superseded decision (a):** renew on each check with `renewRefreshTokens: true` and store the new token from the `refreshToken` event through `SteamStore`. Its accepted trade-off was that a copied `steam.json` stayed useful for as long as the user kept checking.
 
 DQ-4 [decided by user: a] v1 has no GC recent-games fallback. Discovery uses only the Web API share-code chain. Revisit if the chain turns out to miss matches. (Rejected: b, fallback inside the GC session.)

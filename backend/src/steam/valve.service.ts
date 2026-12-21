@@ -1,0 +1,353 @@
+import { BadGatewayException, BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import * as fs from 'fs';
+import * as path from 'path';
+import { DemosService } from '../demos/demos.service';
+import { DIRS } from '../storage';
+import { ValveMatchStatus, ValveMatchView, ValveMode, ValveStatus } from '../types';
+import { downloadDemo, NotFoundError } from './download';
+import { CsRunningError, GcTimeoutError, TokenError, withGcSession } from './gc-session';
+import { QrLoginService } from './qr-login.service';
+import { AUTH_CODE_RE, decodeShareCode, SHARE_CODE_RE } from './share-code';
+import { SteamState, SteamStore, StoredValveMatch } from './steam-store';
+import { nextShareCode } from './steam-web-api';
+
+/** GC `game_type` values confirmed with real matches. Any other value shows as "mode unknown". */
+export const GAME_TYPE_MODES: Record<number, 'premier' | 'competitive'> = {};
+
+/** Wingman is 2v2. */
+const WINGMAN_PLAYERS = 4;
+
+/** Ends a check that got stuck, whatever Steam does. */
+const CHECK_CAP = 3 * 60_000;
+/** Most share codes one check reads. The next check goes on from there. */
+const MAX_NEW_CODES = 200;
+/** Pause between two match requests to the CS2 servers. */
+const REQUEST_GAP = 1_000;
+/** Pause between two tries to save steam.json while it is locked. */
+const SAVE_RETRY = 1_000;
+
+/** Unfinished downloads in data/tmp, which also holds uploads that must stay. */
+const PART_FILE = /^valve-.*\.part$/;
+
+export function maskAuthCode(code: string): string {
+  return `${code.slice(0, 4)}-*****-**${code.slice(-2)}`;
+}
+
+export function classifyMatch(m: Pick<StoredValveMatch, 'demoUrl' | 'playerCount' | 'gameType'>): { status: ValveMatchStatus; mode: ValveMode | null } {
+  if (!m.demoUrl) return { status: 'expired', mode: null };
+  if (m.playerCount && m.playerCount <= WINGMAN_PLAYERS) return { status: 'skipped', mode: 'wingman' };
+  return { status: 'available', mode: GAME_TYPE_MODES[m.gameType ?? -1] ?? null };
+}
+
+function newMatch(shareCode: string): StoredValveMatch {
+  return { shareCode, matchId: decodeShareCode(shareCode).matchId, foundAt: new Date().toISOString(), status: 'pending' };
+}
+
+/** What we keep of a match from the CS2 servers. The last round holds the demo URL and the players. */
+function readGame(game: any): Partial<StoredValveMatch> {
+  const rounds = game.roundstatsall ?? [];
+  const last = rounds[rounds.length - 1];
+  const details = {
+    playedAt: game.matchtime ? new Date(game.matchtime * 1000).toISOString() : undefined,
+    demoUrl: last?.map || undefined,
+    gameType: last?.reservation?.game_type,
+    playerCount: last?.reservation?.account_ids?.length,
+  };
+  const { status, mode } = classifyMatch(details);
+  return { ...details, status, mode: mode ?? undefined };
+}
+
+/** Lists every field by hand, so a backend-only one such as demoUrl can't reach the API. */
+export function toView(m: StoredValveMatch, map?: string): ValveMatchView {
+  return {
+    shareCode: m.shareCode,
+    matchId: m.matchId,
+    status: m.status,
+    playedAt: m.playedAt,
+    mode: m.mode ?? GAME_TYPE_MODES[m.gameType ?? -1] ?? null,
+    map,
+    demoId: m.demoId,
+    error: m.error,
+  };
+}
+
+@Injectable()
+export class ValveService {
+  /** Replaced in tests. */
+  protected nextCode = nextShareCode;
+  protected gcSession = withGcSession;
+  protected download = downloadDemo;
+  private checking = false;
+  private checkAbort: AbortController | null = null;
+  private activeDownload: ValveStatus['download'] = null;
+  private queue: string[] = [];
+  /** True while a worker is going through the queue. */
+  private working = false;
+  private dlAbort: AbortController | null = null;
+  /** Changes when the account does, so work that started before can tell its result is outdated. */
+  private epoch = 0;
+
+  constructor(private readonly store: SteamStore, private readonly demos: DemosService, private readonly qr: QrLoginService) {
+    // Downloads don't survive a restart. The user starts them again.
+    const isInterrupted = (m: StoredValveMatch) => m.status === 'downloading' || m.status === 'queued';
+    if (Object.values(store.get().matches).some(isInterrupted))
+      void this.saveWithRetry(this.epoch, (s) => {
+        for (const m of Object.values(s.matches)) if (isInterrupted(m)) m.status = 'available';
+      });
+    this.deletePartFiles();
+  }
+
+  status(): ValveStatus {
+    this.skipDeleted();
+    const { gc, fetch, lastCheckAt, lastError, matches } = this.store.get();
+    return {
+      setup: { apiKey: !!process.env.STEAM_API_KEY, matchHistory: !!fetch.authCode && !!fetch.latestShareCode, account: !!gc },
+      authCodeMasked: fetch.authCode && maskAuthCode(fetch.authCode),
+      latestShareCode: fetch.latestShareCode,
+      lastCheckAt,
+      checking: this.checking,
+      connectPending: this.qr.pending(),
+      lastError,
+      download: this.activeDownload,
+      matches: Object.values(matches)
+        .sort((a, b) => (b.playedAt ?? b.foundAt).localeCompare(a.playedAt ?? a.foundAt))
+        .map((m) => toView(m, this.mapOf(m))),
+    };
+  }
+
+  /** Stores the match-history codes after Steam accepts them. */
+  async saveConfig(authCode: string, shareCode: string): Promise<ValveStatus> {
+    if (this.checking) throw new ConflictException('A check is running');
+    if (typeof authCode !== 'string' || !AUTH_CODE_RE.test(authCode)) throw new BadRequestException('Match-history code must look like XXXX-XXXXX-XXXX');
+    if (typeof shareCode !== 'string' || !SHARE_CODE_RE.test(shareCode))
+      throw new BadRequestException('Share code must look like CSGO-xxxxx-xxxxx-xxxxx-xxxxx-xxxxx');
+    const key = process.env.STEAM_API_KEY;
+    if (!key) throw new BadRequestException('Add STEAM_API_KEY to backend/.env and restart the backend');
+
+    const epoch = this.epoch;
+    const next = await this.nextCode(key, this.store.get().identity!.steamId, authCode, shareCode);
+    if (epoch !== this.epoch) throw new ConflictException('Your account changed, try again');
+    if (this.checking) throw new ConflictException('A check is running'); // it started during the call to Steam
+    if (next.kind === 'badAuthCode') throw new BadRequestException('Steam rejected the match-history code');
+    if (next.kind === 'badShareCode') throw new BadRequestException("That share code doesn't belong to your account or is invalid");
+    if (next.kind === 'unavailable') throw new BadGatewayException('Steam is not reachable, try again later');
+
+    this.store.update((s) => {
+      s.fetch = { authCode, latestShareCode: shareCode };
+      s.matches[shareCode] ??= newMatch(shareCode);
+      s.lastError = null;
+    });
+    return this.status();
+  }
+
+  /** Starts looking for new matches in the background, unless a check is already running. */
+  startCheck(): { started: boolean; status: ValveStatus } {
+    const { setup } = this.status();
+    if (!setup.apiKey || !setup.matchHistory || !setup.account) throw new BadRequestException('Finish setup first');
+    if (this.checking) return { started: false, status: this.status() };
+
+    const epoch = this.epoch;
+    this.checking = true;
+    this.checkAbort = new AbortController();
+    this.runCheck(this.checkAbort, epoch).catch((e) => {
+      if (epoch !== this.epoch) return;
+      const message = this.store.redact(String(e?.message ?? e));
+      let log = !(e instanceof CsRunningError || e instanceof TokenError); // the user can fix these two
+      try {
+        this.store.update((s) => {
+          if (e instanceof TokenError) s.gc = null;
+          s.lastError = message;
+        });
+      } catch {
+        log = true; // an error that leaves this job would end the backend
+      }
+      if (log) console.warn('[valve] check failed:', message);
+    });
+    return { started: true, status: this.status() };
+  }
+
+  /** Puts a match in the download queue. */
+  requestDownload(shareCode: string): ValveStatus {
+    this.skipDeleted();
+    const match = Object.values(this.store.get().matches).find((m) => m.shareCode === shareCode);
+    if (!match) throw new NotFoundException('Unknown match');
+    if (match.status !== 'available' && match.status !== 'failed') throw new ConflictException(`This match is ${match.status}`);
+
+    this.store.update((s) => {
+      s.matches[shareCode].status = 'queued';
+      delete s.matches[shareCode].error;
+    });
+    this.queue.push(shareCode);
+    if (!this.working) void this.runQueue(this.epoch);
+    return this.status();
+  }
+
+  /** Drops the work of the account that is leaving. Never throws and leaves the store alone. */
+  reset() {
+    this.epoch++;
+    this.checkAbort?.abort();
+    this.checking = false;
+    this.dlAbort?.abort();
+    this.activeDownload = null;
+    this.queue = [];
+    this.working = false;
+    this.deletePartFiles();
+  }
+
+  /** Downloads one match at a time. Never rejects. Ends early once `epoch` is outdated. */
+  private async runQueue(epoch: number) {
+    this.working = true;
+    while (epoch === this.epoch && this.queue.length) await this.downloadMatch(this.queue.shift()!, epoch);
+    if (epoch === this.epoch) this.working = false;
+  }
+
+  private async downloadMatch(shareCode: string, epoch: number) {
+    const { matchId, playedAt, demoUrl } = this.store.get().matches[shareCode];
+    // The epoch in the name keeps an outdated download from deleting the file of a new one.
+    const part = path.join(DIRS.tmp, `valve-${matchId}-${epoch}.dem.part`);
+    const abort = new AbortController();
+    this.dlAbort = abort;
+    this.activeDownload = { shareCode, pct: 0 };
+    if (!(await this.saveWithRetry(epoch, (s) => (s.matches[shareCode].status = 'downloading')))) return;
+
+    let outcome: Partial<StoredValveMatch>;
+    try {
+      if (!demoUrl) throw new Error('No demo URL, run Check now again');
+      const onProgress = (pct: number | null) => {
+        if (epoch === this.epoch && this.activeDownload) this.activeDownload.pct = pct;
+      };
+      await this.download(demoUrl, part, onProgress, abort.signal);
+      if (epoch !== this.epoch) return;
+      const demo = await this.demos.add(part, `match730_${matchId}.dem`, { source: 'valve', shareCode, playedAt });
+      outcome = { status: 'added', demoId: demo.id };
+    } catch (e: any) {
+      if (e instanceof NotFoundError) outcome = { status: 'expired' };
+      else outcome = { status: 'failed', error: this.store.redact(String(e?.message ?? e)) };
+    } finally {
+      this.deletePart(part);
+    }
+    if (await this.saveWithRetry(epoch, (s) => Object.assign(s.matches[shareCode], outcome))) this.activeDownload = null;
+  }
+
+  /**
+   * For saves outside a request, where an error would end the backend. Never rejects: while steam.json is locked,
+   * it tries again every second. False if the account changed before the save, and then nothing is written.
+   */
+  private async saveWithRetry(epoch: number, fn: (s: SteamState) => void): Promise<boolean> {
+    for (let attempt = 1; epoch === this.epoch; attempt++) {
+      try {
+        this.store.update(fn);
+        return true;
+      } catch (e: any) {
+        if (attempt === 1) console.warn('[valve] could not save steam.json, trying again every second:', this.store.redact(String(e?.message ?? e)));
+      }
+      await new Promise((resolve) => setTimeout(resolve, SAVE_RETRY));
+    }
+    return false;
+  }
+
+  /** Never throws. */
+  private deletePartFiles() {
+    try {
+      for (const name of fs.readdirSync(DIRS.tmp)) if (PART_FILE.test(name)) this.deletePart(path.join(DIRS.tmp, name));
+    } catch (e: any) {
+      console.warn('[valve] could not list the unfinished downloads:', e?.message);
+    }
+  }
+
+  /** Never throws. */
+  private deletePart(file: string) {
+    try {
+      fs.rmSync(file, { force: true });
+    } catch (e: any) {
+      console.warn('[valve] could not delete an unfinished download:', e?.message);
+    }
+  }
+
+  /** `epoch` is the one the check started with. Once it is outdated, the check must not write anything. */
+  private async runCheck(abort: AbortController, epoch: number) {
+    const timer = setTimeout(() => abort.abort(), CHECK_CAP).unref();
+    try {
+      const completed = await this.walkShareCodes(abort.signal, epoch);
+      if (completed && epoch === this.epoch) await this.resolvePending(abort.signal, epoch);
+    } finally {
+      clearTimeout(timer);
+      if (epoch === this.epoch) this.checking = false;
+    }
+  }
+
+  /** Stores every match after the newest known one. False if the check has to end here. */
+  private async walkShareCodes(signal: AbortSignal, epoch: number): Promise<boolean> {
+    for (let i = 0; i < MAX_NEW_CODES; i++) {
+      if (signal.aborted) throw new Error('Cancelled');
+      const { identity, fetch } = this.store.get();
+      const next = await this.nextCode(process.env.STEAM_API_KEY!, identity!.steamId, fetch.authCode!, fetch.latestShareCode!);
+      if (epoch !== this.epoch) return false;
+      if (next.kind === 'none') break;
+      if (next.kind !== 'next') {
+        this.store.update((s) => {
+          if (next.kind === 'badAuthCode') {
+            s.fetch.authCode = null;
+            s.lastError = 'Re-enter your match-history code';
+          } else if (next.kind === 'badShareCode') {
+            s.fetch.latestShareCode = null;
+            s.lastError = 'Steam rejected the saved share code. Re-enter it.';
+          } else s.lastError = 'Steam is not reachable, try again later';
+        });
+        return false;
+      }
+      this.store.update((s) => {
+        s.matches[next.code] ??= newMatch(next.code);
+        s.fetch.latestShareCode = next.code;
+      });
+    }
+    this.store.update((s) => {
+      s.lastCheckAt = new Date().toISOString();
+      s.lastError = null;
+    });
+    return true;
+  }
+
+  /** Opens one Steam session for all pending matches, or none if nothing is pending. */
+  private async resolvePending(signal: AbortSignal, epoch: number) {
+    const { gc, matches } = this.store.get();
+    const pending = Object.values(matches).filter((m) => m.status === 'pending').map((m) => m.shareCode);
+    if (!pending.length) return;
+    await this.gcSession({ refreshToken: gc!.refreshToken, logonId: gc!.logonId, signal }, async (requestGame) => {
+      for (const [i, shareCode] of pending.entries()) {
+        if (i > 0) await new Promise((resolve) => setTimeout(resolve, REQUEST_GAP));
+        if (epoch !== this.epoch) return;
+        if (signal.aborted) throw new Error('Cancelled');
+        let game: any;
+        try {
+          game = await requestGame(shareCode);
+        } catch (e) {
+          if (e instanceof GcTimeoutError) continue; // stays pending for the next check
+          throw e; // the session has ended
+        }
+        if (epoch !== this.epoch) return;
+        const resolved = readGame(game);
+        console.log('[valve] match', matches[shareCode].matchId, 'gameType', resolved.gameType, 'players', resolved.playerCount);
+        this.store.update((s) => Object.assign(s.matches[shareCode], resolved));
+      }
+    });
+  }
+
+  /** Marks matches whose demo was deleted from the library. Saves only on a change, because the status is polled. */
+  private skipDeleted() {
+    const isDeleted = (m: StoredValveMatch) => m.status === 'added' && !(m.demoId && this.demos.has(m.demoId));
+    if (!Object.values(this.store.get().matches).some(isDeleted)) return;
+    this.store.update((s) => {
+      for (const m of Object.values(s.matches)) if (isDeleted(m)) m.status = 'skipped';
+    });
+  }
+
+  private mapOf(m: StoredValveMatch): string | undefined {
+    if (!m.demoId) return undefined;
+    try {
+      return this.demos.meta(m.demoId).map;
+    } catch {
+      return undefined; // the demo was deleted
+    }
+  }
+}

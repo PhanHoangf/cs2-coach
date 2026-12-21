@@ -300,3 +300,248 @@ Done when: TS-76 passes → met. Earlier e2e tests pass → met. No new build wa
 Deviations: minor: `signOut()` is now `async` with try/catch instead of a `.catch()` chain.
 Manual checks pending: none
 Suggested commit: "Show a message when sign-out fails"
+
+## T-10: Share codes and the match-history Web API — DONE
+Date: 2026-12-21
+Changed: `backend/src/steam/share-code.ts` (new), `backend/src/steam/steam-web-api.ts`, `backend/test/steam.test.ts`
+Tests added: 2 `sharecode:` tests → TS-6; 9 `webapi: nextShareCode maps …` tests → TS-7 (its seven cases, plus a 200 without a code and a 200 that isn't JSON)
+Verification:
+- `node --test --test-name-pattern="sharecode:|webapi:" … test/steam.test.ts` → pass (14/14)
+- `cd backend && npm test` → pass (91/91); `npm run build` → pass
+- TS-6 values compared with the README of `csgo-sharecode` 7.0.1 from npm: same (it names the fields `matchId`, `reservationId` and `tvPort`)
+- `ls -laR --time-style=full-iso data` → same output before and after the run
+Done when: TS-6 and TS-7 pass → met.
+Deviations: minor:
+- A 200 whose `nextcode` is missing or isn't a valid share code returns `unavailable`, not `next`. The plan's rule would have returned `{ kind: 'next', code: undefined }`.
+- `decodeShareCode` throws "Invalid share code" for a code that doesn't match `SHARE_CODE_RE`, like the reference. The plan doesn't say what happens there.
+- The `SHARE_CODE` test constant moved to the top of `steam.test.ts`, so the new tests can use it.
+Manual checks pending: none
+Suggested commit: "Decode share codes and ask Steam for the next one"
+
+## T-11: ValveService config and status view, ValveController — DONE
+Date: 2026-12-21
+Changed: `backend/src/steam/valve.service.ts` (new), `backend/src/steam/valve.controller.ts` (new), `backend/src/app.module.ts`, `backend/test/valve.test.ts`
+Tests added: 3 `valve status:` tests → TS-12, TS-13, TS-14; 7 `valve config:` tests → TS-15, plus one for `reset()` during the call to Steam (step 5)
+Verification:
+- `node --test --test-name-pattern="valve status:|valve config:" … test/valve.test.ts` → pass (10/10)
+- `cd backend && npm test` → pass (101/101); `npm run build` → pass
+- Live, built backend with a throwaway `DATA_DIR`, `PORT=3187`, `STEAM_API_KEY=` and seeded secrets: `GET /api/valve/status` → 200 without `demoUrl`, `refreshToken` or `authCode"`, and the match with a deleted demo is `skipped` in the answer and in `steam.json`. After sign-out → 401
+- TS-36, config part, same backend: valid codes without a key → 400 with `STEAM_API_KEY`; bad auth code, bad share code, `{}` and no body → 400
+Done when: TS-12 to TS-15 pass → met, except the last sentence of TS-13 (see Deviations). The curl check passes → met.
+Deviations: minor:
+- TS-13 ends with `requestDownload(code)` → 409. That method is added by T-17, so T-17 has to add this assertion.
+- `saveConfig` also refuses codes that aren't strings, because a regex accepts `["ABCD-EFGHI-JKYZ"]`.
+Notes:
+- For T-12: nothing calls `reset()` yet. Until T-12 wires it, a sign-out during `saveConfig` isn't noticed.
+- For T-14: `saveConfig` looks at `checking` only before its call to Steam, as planned. A check that starts during that call isn't noticed.
+Manual checks pending: none for this task. Saving real codes needs the user's Steam key and is part of TS-45.
+Suggested commit: "Add the Valve status and match-history code endpoints"
+
+## T-12: QR account connect and logout wiring — DONE (manual pending)
+Date: 2026-12-21
+Changed: `backend/src/steam/qr-login.service.ts` (new), `backend/src/steam/valve.controller.ts`, `backend/src/steam/valve.service.ts`, `backend/src/steam/auth.service.ts`, `backend/src/app.module.ts`, `backend/package.json`, `backend/package-lock.json`, `backend/test/valve.test.ts`, `backend/test/steam.test.ts`
+Tests added: 8 `qr:` tests → TS-23, plus a failed start and the 5-minute cap; 4 `valve switch:` tests → TS-66, plus a cancel that throws; 2 `valve lock:` tests → TS-77 (a), TS-78 (a)
+Verification:
+- `npm install steam-session@^1.9.4` → 1.9.4 installed. `npm audit` lists 10 findings, none in `steam-session` or the packages it added
+- `node --test --test-name-pattern="qr:|valve switch:|valve lock:" … test/valve.test.ts` → pass (14/14)
+- `cd backend && npm test` → pass (115/115, with the `auth:` and `BUG-4:` tests); `npm run build` → pass
+- Live, built backend with a throwaway `DATA_DIR`, `PORT=3187`, `STEAM_API_KEY=`, one QR login against real Steam: `POST connect` → `waiting` with a `qrUrl` that starts with `https://s.team/q/`; still `waiting` and `connectPending: true` after 6 s of polling; `DELETE` → `cancelled` without `qrUrl`, and unchanged 6 s later. The backend log has no `s.team`
+- TS-36, connect part: `{}`, `"true"` as a string and no body → 400 "Acknowledge the warning first"; unknown id → 404 for GET and DELETE
+- TS-37 with `fetch`, `gc` and a match set: sign-out empties `steam.json` and `settings.json`, then `/api/demos` → 401. The report and a dummy `.dem` file stay
+- `ls -laR --time-style=full-iso data` → same output before and after the run
+Done when: TS-23, TS-65, TS-66, TS-77 (a), TS-78 (a) and all `BUG-4:` tests pass → met. The curl flow behaves as described → met.
+Deviations: minor:
+- `steam-session` 1.9.4 has no `session.qrChallengeUrl`. The URL is in the result of `startWithQR()`, so the service and the test fake use that.
+- If a cancel lands during `startWithQR()`, `cancelLoginAttempt()` is called again once it resolves, because the library starts polling anyway.
+- If `startWithQR()` fails (Steam not reachable), the answer is state `failed` with the redacted message. The plan doesn't say what happens there.
+- `cancel()` on a login that already ended keeps its state, so a DELETE after an approval answers `approved`.
+Notes:
+- `data/demos/3a064b52e02dbaab.dem`, which the plan's live setup and several scenarios name, was already gone before this run. Only `1bdc6da8df585b41` is there now. T-14 and later need another sample.
+- `valve switch:` and `valve lock:` tests can use `withQr()` in `valve.test.ts`, which returns the store, both services, the `AuthService` and `switchAccount()`.
+Manual checks pending: the approval parts of TS-46 and TS-47, which need a phone. They can be done with the endpoints now, or on the Valve page after T-19. Signed in, start a connect, show its `qrUrl` as a QR code on this computer, and scan it with the Steam app within 2 minutes:
+- With the signed-in account → `GET /api/valve/connect/<flowId>` answers `scanned`, then `approved`, and `GET /api/valve/status` has `"account":true`.
+- With the second account → `rejected`, "This is not the account you signed in with", and `"account":false` if no account was connected before.
+Suggested commit: "Connect a Steam account with a QR code and stop its work on sign-out"
+
+## T-13: Headless GC session module — BLOCKED (first run, resolved in the next entry)
+Date: 2026-12-21
+Changed: `backend/package.json`, `backend/package-lock.json` (step 1 only). `gc-session.ts` and its tests are not written.
+Tests added: none
+Baseline for TS-57 (step 0, noted before any change), demo `1bdc6da8df585b41`, player `<player SteamID64>`:
+```
+{"totalDeaths":17,"tagCounts":{"untraded":15,"isolated":10,"crossfire":6,"flashed":0,"team_flashed":1,"opening":3,"early":1,"late":0,"moving":3,"unused_util":0,"eco_loss":2},"byPlace":[{"place":"Apartments","deaths":3},{"place":"Pit","deaths":3},{"place":"Ruins","deaths":2},{"place":"BombsiteA","deaths":2},{"place":"Middle","deaths":2},{"place":"BombsiteB","deaths":2},{"place":"TopofMid","deaths":1},{"place":"Banana","deaths":1},{"place":"Balcony","deaths":1}],"bySide":{"T":7,"CT":10},"byTime":[{"bucket":"0-20s","deaths":0},{"bucket":"20-45s","deaths":8},{"bucket":"45-75s","deaths":7},{"bucket":"75s+","deaths":2}]}
+```
+Verification:
+- `npm install steam-user@^5.3.0 globaloffensive@^3.3.0` → 5.3.0 and 3.3.0 installed. `npm audit` went from 10 findings (T-12) to 14. The new packages bring in `protobufjs` 6.11.6 (high) through `steam-user` → `steam-appticket`. npm's only fix is a downgrade to `steam-user` 4.27.0, so it was not applied
+- `cd backend && npm test` → pass (115/115) before and after the install; `npm run build` → pass
+- `ls -laR --time-style=full-iso data` → same output before and after
+- The `gc:` tests were not run, because they don't exist yet
+Done when: TS-21 and TS-22 pass → not met. The build passes → met, without the new module.
+Deviations: BLOCKED. Step 3 waits for `playingState` after every logon, but `steam-user` 5.3.0 documents (README, "playingState" event) that it comes right after logon "only if" the account is playing somewhere else. With CS2 closed the event would not come, so every normal check would time out. TS-22 (a) hides this, because its fake always emits `playingState(false)`. This comes from the README and was not tried against real Steam.
+More problems in steps 3 to 5, found in the library source. All but 3 were reproduced offline with stubbed connections:
+1. A refused token renewal ends the backend. With `renewRefreshTokens: true`, `_handleLogOnResponse` (`components/09-logon.js`) awaits `renewRefreshToken()` without a catch, so a rejection is unhandled. No listener can catch it.
+2. A malformed refresh token ends the backend in the same way (`Invalid JWT`, thrown inside `logOn()`). A QR login should not produce one, but a live check with a made-up `gc.refreshToken` would.
+3. After a successful renewal the old token is invalid. If the session ends before the `refreshToken` event, as it can when CS2 is running, `removeAllListeners()` drops the new token and the user has to reconnect.
+4. `logOff()` between the logon message and Steam's answer doesn't stop the library's 5 s retry timer (`_logonMsgTimeout`). It logs on again afterwards, although `autoRelogin` is false, and nobody logs that session off.
+5. `removeAllListeners()` while waiting for the GC also removes `globaloffensive`'s own listeners, so its hello timer keeps running for good. `gamesPlayed([])` before `logOff()` stops it.
+6. `GlobalOffensive` emits its own `error` event (`ClientLogonFatalError`, `handlers.js`). Without a listener it throws and ends the backend.
+Options:
+- A (recommended): wait up to 3 s for `playingState` after `loggedOn`, and treat silence as "not playing". Any later `playingState(true)` still ends the session with `CsRunningError`. Set `renewRefreshTokens: false`, which removes 1 and 3; the cost is a new QR scan when the token expires. In cleanup, call `gamesPlayed([])` if the GC never connected, and log off again on a late `loggedOn`. Listen for `error` on the GC object. This changes steps 3 to 5, the options in TS-21, a new TS-22 case without `playingState`, and the renewal parts of the design, T-15 and TS-20.
+- B: as A, but keep the renewal and keep the `refreshToken` listener after `logOff()`. Problem 1 then needs a process-wide `unhandledRejection` handler in `main.ts`, which T-13 doesn't list and which would also hide other bugs.
+- C: run the session in a child process, like the parser. It contains every crash, but it is a design change and the largest amount of work.
+Risk in A and B: if Steam sends `playingState(true)` later than 3 s, the check has already started the game session without `force`. The spec accepts that detection is best effort (R-1).
+Manual checks pending: none for this task
+Suggested commit: none until the task is done
+
+## T-13: Headless GC session module — DONE
+Date: 2026-12-21
+Second run, after the user's decisions: no token renewal (DQ-3) and a `protobufjs` override.
+Changed: `backend/src/steam/gc-session.ts` (new), `backend/package.json`, `backend/package-lock.json`, `backend/test/valve.test.ts`
+Tests added: 18 `gc:` tests → TS-21 (3), TS-22 (14), TS-79 (1). Beyond TS-22 (b), they also cover `InvalidPassword`, `AccessDenied` and an error that is not about the token
+Verification:
+- Override: the first `npm install` left `protobufjs` 6.11.6 in place and `npm ls` called it `invalid`. After the fallback in step 1 (only the `steam-appticket` folder and its lock entries deleted), all conditions hold, so it is kept:
+  - `npm ls protobufjs` → only 7.6.6, no `invalid`, exit 0
+  - `npm ls steam-user globaloffensive steam-session` → 5.3.0, 3.3.0, 1.9.4
+  - The `require` check of the three packages → `ok`
+- `npm audit` → 12 findings (8 moderate, 4 high), before the override 14 (7 moderate, 7 high). The `protobufjs` findings are gone. `steam-user` is still listed as high, now only through `adm-zip` (<=0.6.0), where npm's only fix is again `steam-user` 4.27.0. The others are in the NestJS packages with `multer`, `body-parser` and `file-type`, in `qs`, and in `ts-node-dev` with `rimraf` and `glob`
+- `node --test --test-name-pattern="gc:" … test/valve.test.ts` → pass (18/18)
+- `cd backend && npm test` → pass (133/133); `npm run build` → pass
+- Grep for `\.removeAllListeners\(|'refreshToken'|'debug'` in `gc-session.ts` → no matches
+Done when: TS-21, TS-22, TS-79, `npm test` and `npm run build` pass → met. No `protobufjs` 6.x and the audit result noted → met.
+Deviations: minor: cleanup also calls `end(Error('Cancelled'))`, which keeps an earlier error. That way a `requestGame` that is still waiting when `fn` returns is rejected, and its timer and listener are removed.
+Notes:
+- TS-79 works with mocked timers, so the real-timer fallback was not needed.
+- The override was checked by loading the packages and by the offline tests. Nothing has used `steam-appticket` against real Steam, and the session doesn't call it.
+- For T-15: the messages of `CsRunningError` and `TokenError` are already the `lastError` texts of its step 3.
+Manual checks pending: none for this task. The 3 s rule against real Steam is checked in TS-48 and TS-49, after T-15.
+Suggested commit: "Add the headless CS2 session that reads match details from Steam"
+
+## T-14: Check job, part 1: share-code walk and single flight — DONE
+Date: 2026-12-21
+Changed: `backend/src/steam/valve.service.ts`, `backend/src/steam/valve.controller.ts`, `backend/test/valve.test.ts`
+Tests added (18):
+- 1 `valve config:` test → TS-15 (g)
+- 8 `valve check:` tests → TS-16 (2), TS-17, TS-19 (c), and beyond the scenarios: "Finish setup first", a known match with no session, `badShareCode`, `unavailable`
+- 7 `valve switch:` tests → TS-67 (a) with three late answers, TS-67 (b) with a switch and a sign-out, a session that fails after the switch, and the same account signing in again
+- 2 `valve lock:` tests → TS-77 (b), TS-78 (b)
+Verification:
+- `node --test --test-name-pattern="valve config:|valve check:|valve switch:|valve lock:" … test/valve.test.ts` → pass (31/31)
+- `cd backend && npm test` → pass (151/151); `npm run build` → pass
+- With `this.valve.reset()` commented out in `AuthService.clearAccount()`, both TS-67 (b) tests fail (and five others). The line is restored, and the file is byte-identical to before
+- TS-36, check line, built backend with a throwaway `DATA_DIR`, `PORT=3187`, `STEAM_API_KEY=`: `POST /api/valve/check` → 400 "Finish setup first", and 401 after sign-out
+- The real `ValveController` over HTTP with a fake `ValveService` (temporary script): 202 when a check starts, 200 when one is running
+- `ls -laR --time-style=full-iso data` → same output before and after the run
+Done when: all listed scenarios pass → met. TS-67 (b) fails without `valve.reset()` → met.
+Deviations: minor:
+- A walk that reaches the limit of 200 codes counts as completed: `lastCheckAt` is set and pending matches are resolved. The plan doesn't say what happens there. The next check goes on from the last saved code.
+- The new match entry is built by `newMatch()`, which `saveConfig` now uses too.
+Notes:
+- For T-15: until its error mapping exists, a session error is stored as the redacted message, and a `TokenError` doesn't clear `gc`. The session callback is empty, so matches stay `pending`.
+- For T-15: `resolvePending(signal)` doesn't get the `epoch` yet. In the tests, `TestValve.session` replaces the session but doesn't run the callback, and `readyToCheck()`, `completeSetup()`, `answers()` and `held()` set up a check.
+Manual checks pending: none for this task. A real check needs the user's key, codes and account, and is TS-48 after T-15.
+Suggested commit: "Check for new matches by walking the share codes"
+
+## T-15: Check job, part 2: GC resolve, classification and error mapping — DONE (manual pending)
+Date: 2026-12-21
+Changed: `backend/src/steam/valve.service.ts`, `backend/test/valve.test.ts`
+Tests added (12):
+- 8 `valve check:` tests → TS-18, TS-19 (a, b, d), TS-20, and beyond the scenarios: a Wingman match, CS2 starting between two requests, the 3-minute limit during the match requests. TS-19 (c) exists since T-14
+- 3 `valve switch:` tests → TS-67 (c) with a match and with a `TokenError`, and a switch in the 1 s pause between two requests
+- 1 `valve lock:` test: a `TokenError` while `steam.json` is locked ends the check and doesn't end the backend
+Verification:
+- `node --test --test-name-pattern="valve check:|valve switch:" … test/valve.test.ts` → pass (30/30)
+- `cd backend && npm test` → pass (163/163); `npm run build` → pass
+- Without the `epoch` check after `requestGame`, the TS-67 (c) match case fails. Without the one in the error mapping, its `TokenError` case fails. Both lines are restored, and the file is byte-identical to before
+- `ls -laR --time-style=full-iso data` → same output before and after the run
+Done when:
+- TS-18, TS-19, TS-20 and TS-67 pass → met
+- A real check lists a match with `playedAt` → not checked (user)
+- `GAME_TYPE_MODES` filled, and `premier` and `competitive` shown → not met, needs the values from the real check. The table is still empty, so 5v5 matches have `"mode":null`
+- Desktop Steam stays signed in → not checked (user)
+Deviations: minor:
+- The error mapping is in the existing `.catch` of `startCheck()`, which already had the `epoch` check and the guarded save. So an error in the share-code walk now also gives the `[valve] check failed:` line, for example when the 3-minute limit ends it.
+- The share codes of the pending matches are read just before the session instead of inside its callback. `saveConfig` can't add one in between, because it answers 409 during a check.
+Notes:
+- Known gap, not in the plan: if a new QR login is approved while a check with the old token is still logging on, and Steam then refuses the old token, the check clears the new login too. The user would have to scan again. Clearing `gc` only if it still holds the token that the check used would prevent it.
+- No check has run against real Steam yet. The session is a fake in these tests.
+Manual checks pending: TS-48 and TS-49 as curl variants. In Git Bash, signed in, on the backend at port 3100, after the setup in the plan's Milestones (M3, order for the user, items 1 to 3). Enter a share code from before a recent Premier and a recent Competitive match.
+- TS-48:
+  1. Close CS2 on every device and leave desktop Steam open on this PC.
+  2. `curl -s -X POST http://127.0.0.1:3100/api/valve/check`
+  3. Repeat `curl -s http://127.0.0.1:3100/api/valve/status` until it shows `"checking":false` (3 minutes at most).
+  4. Expected: `"lastError":null`, at least one match with status `available` or `expired` and a `playedAt`, and desktop Steam is still signed in.
+  5. Keep these lines from the backend console: `[gc] no playingState after …` or `[gc] playingState false …`, and each `[valve] match <id> gameType <n> players <n>`. Note which match was Premier and which was Competitive.
+  6. With those `gameType` values, `GAME_TYPE_MODES` in `valve.service.ts` gets filled. After a restart, status must show `"mode":"premier"` and `"mode":"competitive"` for the two matches, without a new check.
+- TS-49:
+  1. A `pending` match or a new match to find is needed, because otherwise no Steam session opens. If TS-48 resolved everything, play one more match first, or do TS-49 before TS-48.
+  2. Start CS2 on the same account and stay in the main menu, not in a match.
+  3. Run steps 2 and 3 of TS-48.
+  4. Expected: `"lastError":"CS2 is running on your account. Close it and try again."`, the matches stay `pending`, and CS2 stays connected with no "logged in elsewhere" message.
+  5. The console shows `[gc] playingState true after <ms> ms` with a value under 3000, and no `[gc] no playingState` line. Note the value.
+Suggested commit: "Resolve new matches through the CS2 servers and map check errors"
+
+## T-16: Streaming bz2 download — DONE
+Date: 2026-12-21
+Changed: `backend/src/steam/download.ts` (new), `backend/package.json`, `backend/package-lock.json`, `backend/test/valve.test.ts`
+Packages: `unbzip2-stream` 1.4.3, which brings `buffer` 5.7.1, `base64-js`, `ieee754` and `through`. `npm audit` reports nothing for any of them. The 12 findings it lists (8 moderate, 4 high) are all in other packages. `npm ls protobufjs` shows only 7.6.6
+Tests added (7), all `download:` → TS-24: (a) unpacks and reports progress, (b) 404, (c) garbage, (d) abort, and beyond the scenario: no `content-length`, HTTP 503, a file that is cut off
+Verification:
+- `node --test --test-name-pattern="download:" … test/valve.test.ts` → pass (7/7)
+- `cd backend && npm test` → pass (170/170); `npm run build` → pass
+- Without the `fs.rmSync` line, the garbage, cut-off and abort tests fail. Without the error mapping, the garbage and cut-off tests fail. The file was restored after each
+- Throwaway script against a local server, with the user's 338 MB demo packed by `bzip2` to 232 MB: `downloadDemo` gives a file with the same SHA-1 in 22 s, the event loop is blocked for at most 86 ms, and memory peaks at 395 MB for the whole process
+- The same script with 300 garbage files, 200 aborts at different moments and 5 dropped connections: no file left, and no uncaught error
+- `ls -laR --time-style=full-iso data` → same output before and after the run
+Done when: TS-24 passes, with no file left after the 404, garbage and abort cases → met
+Deviations: none
+Notes:
+- An abort during the transfer often rejects with "Premature close" instead of an `AbortError`. T-17 must recognise a cancelled download by `epoch` or `signal.aborted`, not by the error's name. The T-17 steps already use `epoch`.
+- A 200 answer with an empty body resolves and leaves an empty file, because `unbzip2-stream` accepts empty input. With T-17 as planned, such a match would become `added` and its demo would show "Parse failed".
+- ADR-5 is still unproven on a file from Valve. That is the user's real download in T-17.
+Manual checks pending: none
+Suggested commit: "Add a streaming download that unpacks Valve replays"
+
+## T-17: Download queue, startup recovery and logout cleanup — DONE (manual pending)
+Date: 2026-12-21
+Changed: `backend/src/steam/valve.service.ts`, `backend/src/steam/valve.controller.ts`, `backend/test/valve.test.ts`
+Tests added (17), plus one assertion in an existing `valve status:` test → TS-13:
+- 6 `valve download:` tests → TS-25, TS-26, TS-27, and beyond the scenarios: `demos.add` fails, no demo URL
+- 2 `valve startup:` tests → TS-28, and no save when nothing was interrupted
+- 1 `valve reset:` test → TS-29
+- 4 `valve switch:` tests → TS-68 (a) with three late outcomes, TS-68 (b)
+- 4 `valve lock:` tests → TS-77 (c), TS-78 (c), TS-78 (d), and a waiting save that is dropped after a sign-out
+Verification:
+- `node --test --test-name-pattern="valve status:|valve download:|valve startup:|valve reset:|valve switch:|valve lock:" … test/valve.test.ts` → pass (39/39)
+- `cd backend && npm test` → pass (187/187); `npm run build` → pass
+- Eight guards were removed or weakened one at a time (the `epoch` checks, the `epoch` in the file name, the abort, the file cleanup, the `working` flag). Each change makes at least one test fail. The file was restored after each and is byte-identical to before
+- Live, built backend with a throwaway `DATA_DIR`, `PORT=3187`, `STEAM_API_KEY=`, and a local replay server with the user's 338 MB demo packed by `bzip2`:
+  - TS-36, download line → 404 "Unknown match"
+  - TS-51: two matches requested, the first `downloading` and the second `queued`. The first was `added` after 23 s. The second had the same demo and was linked to it, so the library has one row, `"source":"valve"`, `ready`, 24 rounds. `tmp` is empty. The slowest `GET /api/demos` during the downloads took 66 ms
+  - TS-53: backend process killed at 10%, one part file left. After the start: `available`, part file gone, a multer file still there, no new request to the replay server
+  - TS-54: sign-out during a download → no part file left right after the answer, `steam.json` empty, the demo is still in `index.json`, and the backend keeps running
+- `ls -laR --time-style=full-iso data` → same output before and after the run
+Done when:
+- TS-13 with its last assertion, TS-25 to TS-29, TS-68, TS-77 and TS-78 pass → met
+- One real Valve replay downloads, unpacks and parses to `ready` → not checked (user). ADR-5 is still unproven on a file from Valve
+Deviations: minor:
+- `error` is deleted when a match is queued again, not when it is `added`. Otherwise an old error would stay on a match that is queued, expired or recovered after a restart.
+- `activeDownload` is set just before `downloading` is saved, so the answer to `POST …/download` already has both.
+Notes:
+- `POST matches/:shareCode/download` answers 201, the Nest default, like `POST connect`.
+- Not changed, for the M3 verification: a 200 reply with an empty body (T-16 notes), and a refused old token that clears a new login (T-15 notes).
+Manual checks pending: TS-51, TS-53 and TS-54 as curl variants. In Git Bash from the repo root, signed in, on the backend at port 3100, after TS-48 has listed a match with status `available`. Replace `<CODE>` with its `shareCode`. Do TS-54 last, because it signs out.
+- TS-51:
+  1. `curl -s -X POST http://127.0.0.1:3100/api/valve/matches/<CODE>/download`
+  2. Repeat `curl -s http://127.0.0.1:3100/api/valve/status` until the match is `added` with a `demoId`. `download.pct` goes up meanwhile.
+  3. `curl -s http://127.0.0.1:3100/api/demos` → the new demo has `"source":"valve"` and becomes `ready`. Open it in the app: your tabs show directly.
+  4. `ls data/tmp` → no `valve-*.part`.
+  5. If the match shows `failed` with "Decompression failed", keep the output: that is the ADR-5 risk, and the fallback is `@commaai/unbzip2-stream`.
+- TS-53:
+  1. Start the download of another `available` match, and stop the backend with Ctrl+C while status shows it `downloading`.
+  2. Start the backend again.
+  3. Expected: the match is `available`, `ls data/tmp` shows no `valve-*.part`, and `download` stays null until you start one.
+- TS-54:
+  1. Start a download, and click Sign out in the app while it is `downloading`.
+  2. Expected: the sign-in wall shows, and within 2 s `ls data/tmp` shows no `valve-*.part`. In `data/steam.json`, `identity`, `gc` and both `fetch` fields are null.
+  3. Sign in again: the Library lists all earlier demos. The codes and the QR connect have to be set up again.
+Suggested commit: "Download Valve matches in a queue and clean up after a restart or sign-out"

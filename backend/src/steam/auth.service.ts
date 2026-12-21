@@ -4,8 +4,10 @@ import { DemosService } from '../demos/demos.service';
 import { Settings, SettingsService } from '../settings/settings.service';
 import { AuthStatus } from '../types';
 import { buildLoginUrl, verifyAssertion } from './openid';
+import { QrLoginService } from './qr-login.service';
 import { SteamState, SteamStore } from './steam-store';
 import { playerName } from './steam-web-api';
+import { ValveService } from './valve.service';
 
 const NONCE_TTL = 10 * 60_000;
 
@@ -36,7 +38,13 @@ export class NonceStore {
 export class AuthService {
   private nonces = new NonceStore();
 
-  constructor(private readonly store: SteamStore, private readonly settings: SettingsService, private readonly demos: DemosService) {}
+  constructor(
+    private readonly store: SteamStore,
+    private readonly settings: SettingsService,
+    private readonly demos: DemosService,
+    private readonly valve: ValveService,
+    private readonly qr: QrLoginService,
+  ) {}
 
   status(): AuthStatus {
     const id = this.store.get().identity;
@@ -83,7 +91,9 @@ export class AuthService {
 
   /** Removes everything that belongs to the signed-in account. Demos and reports stay. */
   private clearAccount(next: SteamState['identity'] = null) {
-    this.store.clear(next);
+    this.store.clear(next); // first: if it throws, sign-out or the switch fails and running work must go on
+    this.valve.reset();
+    this.qr.cancel();
   }
 
   private async resolveName(steamId: string): Promise<string> {

@@ -9,13 +9,15 @@ import { isRequestAllowed, SteamAuthGuard } from '../src/steam/auth.guard';
 import { AuthService, NonceStore } from '../src/steam/auth.service';
 import { buildLoginUrl, verifyAssertion } from '../src/steam/openid';
 import { redactSecrets } from '../src/steam/redact';
+import { AUTH_CODE_RE, decodeShareCode, SHARE_CODE_RE } from '../src/steam/share-code';
 import { emptyState, SteamStore } from '../src/steam/steam-store';
-import { playerName } from '../src/steam/steam-web-api';
+import { nextShareCode, playerName } from '../src/steam/steam-web-api';
 import { SettingsService } from '../src/settings/settings.service';
 import { DATA_DIR } from '../src/storage';
 
 const ME = '76561198000000001';
 const OTHER = '76561198000000002';
+const SHARE_CODE = 'CSGO-GADqf-jjyJ8-cSP2r-smZRo-TO2xK';
 
 /** Fake fetch that records its calls. */
 function fakeFetch(answer: (url: string) => Response) {
@@ -158,6 +160,57 @@ test('webapi: playerName falls back to the profile, then to null', async () => {
   assert.equal(await playerName(ME, 'KEY123456', allDown.fn), null);
 });
 
+const NEXT_CODE = 'CSGO-aaaaa-bbbbb-ccccc-ddddd-eeeee';
+const nextCode = (nextcode: string, status: number) => () => Response.json({ result: { nextcode } }, { status });
+const nextShareCodeAnswers: [string, () => Response, object][] = [
+  ['200 with a code', nextCode(NEXT_CODE, 200), { kind: 'next', code: NEXT_CODE }],
+  ['202', nextCode('n/a', 202), { kind: 'none' }],
+  ['200 with n/a', nextCode('n/a', 200), { kind: 'none' }],
+  ['403', () => new Response('', { status: 403 }), { kind: 'badAuthCode' }],
+  ['412', () => new Response('', { status: 412 }), { kind: 'badShareCode' }],
+  ['503', () => new Response('', { status: 503 }), { kind: 'unavailable', status: 503 }],
+  ['200 without a code', () => Response.json({}), { kind: 'unavailable', status: 200 }],
+  ['200 that is not JSON', () => new Response('<html>'), { kind: 'unavailable' }],
+  ['a timeout', () => { throw new DOMException('timed out: key=KEY123456', 'TimeoutError'); }, { kind: 'unavailable' }],
+];
+for (const [name, answer, expected] of nextShareCodeAnswers) {
+  test(`webapi: nextShareCode maps ${name}`, async () => {
+    const { fn, calls } = fakeFetch(answer);
+    const result = await nextShareCode('KEY123456', ME, 'ABCD-EFGHI-JKYZ', SHARE_CODE, fn);
+    assert.deepEqual(result, expected);
+    assert.ok(!JSON.stringify(result).includes('KEY123456'));
+    assert.equal(calls.length, 1);
+    const url = new URL(calls[0].url);
+    assert.equal(url.origin + url.pathname, 'https://api.steampowered.com/ICSGOPlayers_730/GetNextMatchSharingCode/v1');
+    assert.deepEqual(Object.fromEntries(url.searchParams), {
+      key: 'KEY123456',
+      steamid: ME,
+      steamidkey: 'ABCD-EFGHI-JKYZ',
+      knowncode: SHARE_CODE,
+    });
+    assert.ok(calls[0].init.signal instanceof AbortSignal);
+  });
+}
+
+// ---- share codes ----
+
+test('sharecode: share code and auth code formats', () => {
+  assert.equal(SHARE_CODE_RE.test(SHARE_CODE), true);
+  for (const bad of ['CSGO-123', 'csgo-GADqf-jjyJ8-cSP2r-smZRo-TO2xK', 'CSGO-GADq0-jjyJ8-cSP2r-smZRo-TO2xK'])
+    assert.equal(SHARE_CODE_RE.test(bad), false, bad);
+  assert.equal(AUTH_CODE_RE.test('ABCD-EFGHI-JKYZ'), true);
+  for (const bad of ['ABCD-EFGH-JKYZ', 'abc']) assert.equal(AUTH_CODE_RE.test(bad), false, bad);
+});
+
+test('sharecode: decodes the example published in the csgo-sharecode README', () => {
+  assert.deepEqual(decodeShareCode(SHARE_CODE), {
+    matchId: '3230642215713767580',
+    outcomeId: '3230647599455273103',
+    token: '55788',
+  });
+  assert.throws(() => decodeShareCode('CSGO-123'), /Invalid share code/);
+});
+
 // ---- guard ----
 
 function canActivate(identity: object | null, method: string, path: string, host = 'localhost:4310') {
@@ -194,7 +247,6 @@ test('guard: a foreign Host is blocked even on auth routes', () => {
 });
 
 const STEAM_FILE = path.join(DATA_DIR, 'steam.json');
-const SHARE_CODE = 'CSGO-GADqf-jjyJ8-cSP2r-smZRo-TO2xK';
 
 /** A service signed in as ME, with every fetch field set. `onProfile` can hold the name lookup open. */
 function signedInAsMe(t: TestContext, opts: { valid?: boolean; onProfile?: () => Promise<void> } = {}) {
@@ -210,7 +262,7 @@ function signedInAsMe(t: TestContext, opts: { valid?: boolean; onProfile?: () =>
   });
   const settings = new SettingsService();
   settings.set({ steamId: ME, name: 'Old name' });
-  const auth = new AuthService(store, settings, { list: () => [] } as any);
+  const auth = new AuthService(store, settings, { list: () => [] } as any, { reset() {} } as any, { cancel() {} } as any);
   t.mock.method(globalThis, 'fetch', async (url: any) => {
     if (String(url).startsWith(OP)) return new Response(`ns:http://specs.openid.net/auth/2.0\nis_valid:${opts.valid ?? true}\n`);
     await opts.onProfile?.();
