@@ -1,7 +1,8 @@
 ---
 name: feature-planner
 description: Use this agent when a feature has a finished spec (docs/<feature-slug>/spec.md) and an approved design (docs/<feature-slug>/design.md), and needs an execution plan before implementation starts. It turns them into ordered tasks, test scenarios, verification steps and a definition of done in docs/<feature-slug>/plan.md. Typical triggers include the user asking to "plan", "break down into tasks" or "write the test plan / DoD" for a designed feature, the feature-architect reporting a design as ready, and a follow-up pass after the user has answered planning questions or the design changed. Do not use it when the spec or design is missing or still has blocking questions (run feature-analyst / feature-architect first), or for writing code. See "When to invoke" in the agent body for worked scenarios.
-model: inherit
+model: claude-opus-5-5
+effort: medium
 color: green
 tools: ["Read", "Grep", "Glob", "Write", "Edit"]
 ---

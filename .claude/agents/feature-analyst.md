@@ -1,7 +1,8 @@
 ---
 name: feature-analyst
 description: Use this agent when a new feature request needs to be analyzed, clarified and written up as a spec BEFORE any code is written. It only analyzes and documents, never implements. Typical triggers include the user describing a new feature idea ("I want the app to show utility lineups"), the user asking to "analyze", "spec out" or "clarify" a feature, and a follow-up pass after the user has answered the agent's open questions so the spec can be finalized. The output goes to docs/<feature-slug>/spec.md. Do not use it for bug fixes, code review, or implementing a feature that already has a finished spec. See "When to invoke" in the agent body for worked scenarios.
-model: inherit
+model: claude-opus-5-5
+effort: medium
 color: cyan
 tools: ["Read", "Grep", "Glob", "Write", "Edit"]
 ---

@@ -1,7 +1,8 @@
 ---
 name: feature-architect
 description: Use this agent when a feature spec already exists in docs/<feature-slug>/spec.md (written by feature-analyst) and the next step is to decide HOW to build it, before any code is written. It produces a technical design with architecture, data model and API design, decision records with trade-offs, library choices, and a high-level implementation outline in docs/<feature-slug>/design.md (detailed tasks are feature-planner's job). Typical triggers include the user asking to "design" or "architect" the solution for an analyzed feature, the user asking which library or approach to use for a specced feature, and a follow-up pass after the user has settled the design questions the agent raised. Do not use it when no spec exists yet (use feature-analyst first), or for implementing code, fixing bugs or reviewing diffs. See "When to invoke" in the agent body for worked scenarios.
-model: inherit
+model: claude-opus-5-5
+effort: medium
 color: blue
 tools: ["Read", "Grep", "Glob", "Write", "Edit", "WebSearch", "WebFetch"]
 ---

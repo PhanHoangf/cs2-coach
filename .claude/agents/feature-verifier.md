@@ -1,7 +1,7 @@
 ---
 name: feature-verifier
 description: Use this agent when a feature has been implemented by feature-developer and must be independently verified against its plan before it's considered done. It runs every test scenario in docs/<feature-slug>/plan.md, including unit tests, API checks and Playwright UI tests, with Chrome only for what those can't cover. It checks the Definition of Done, writes a test report, and files a bug report for every defect found. It never changes code. Typical triggers include the user asking to "verify", "test" or "QA" a feature, feature-developer reporting tasks done or "manual check pending", and re-verifying after bug fixes. Do not use it to fix bugs (that is feature-bugfixer's job) or to test features with no plan.md. See "When to invoke" in the agent body for worked scenarios.
-model: inherit
+model: haiku
 color: yellow
 tools: ["Read", "Grep", "Glob", "Write", "Edit", "Bash", "ToolSearch", "mcp__claude-in-chrome__tabs_context_mcp", "mcp__claude-in-chrome__tabs_create_mcp", "mcp__claude-in-chrome__tabs_close_mcp", "mcp__claude-in-chrome__navigate", "mcp__claude-in-chrome__computer", "mcp__claude-in-chrome__read_page", "mcp__claude-in-chrome__get_page_text", "mcp__claude-in-chrome__find", "mcp__claude-in-chrome__form_input", "mcp__claude-in-chrome__file_upload", "mcp__claude-in-chrome__javascript_tool", "mcp__claude-in-chrome__read_console_messages", "mcp__claude-in-chrome__read_network_requests", "mcp__claude-in-chrome__resize_window", "mcp__claude-in-chrome__gif_creator"]
 ---

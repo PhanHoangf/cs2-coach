@@ -1,7 +1,7 @@
 ---
 name: feature-bugfixer
 description: Use this agent when feature-verifier has filed bug reports in docs/<feature-slug>/bugs/ and they need to be resolved. For each bug, it checks the report against the feature docs (spec.md, design.md, plan.md) to decide whether it's a real defect, reproduces it, finds the root cause, and applies a minimal fix with a regression test. It documents the triage and fix in the bug file and hands back to feature-verifier for independent re-verification. Bugs that need a design or scope change are escalated, not fixed. Typical triggers include the user asking to "fix the bugs" or "fix BUG-3" for a feature, feature-verifier returning a FAIL or PASS WITH MINOR BUGS verdict, and a bug being reopened after re-verification. Do not use it for new features, for bugs with no report (have feature-verifier file one first), or for general refactoring. See "When to invoke" in the agent body for worked scenarios.
-model: inherit
+model: sonnet
 color: red
 tools: ["Read", "Grep", "Glob", "Edit", "Write", "Bash", "ToolSearch", "mcp__claude-in-chrome__tabs_context_mcp", "mcp__claude-in-chrome__tabs_create_mcp", "mcp__claude-in-chrome__tabs_close_mcp", "mcp__claude-in-chrome__navigate", "mcp__claude-in-chrome__computer", "mcp__claude-in-chrome__read_page", "mcp__claude-in-chrome__find", "mcp__claude-in-chrome__file_upload", "mcp__claude-in-chrome__javascript_tool", "mcp__claude-in-chrome__read_console_messages", "mcp__claude-in-chrome__read_network_requests"]
 ---

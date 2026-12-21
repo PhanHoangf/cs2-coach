@@ -1,7 +1,7 @@
 ---
 name: feature-developer
 description: Use this agent when a feature has an implementation plan with status "Ready to implement" in docs/<feature-slug>/plan.md and the tasks should now be coded. It strictly executes the plan's tasks in order (T-1, T-2, …), writes the planned tests, runs each task's verification, ticks tasks as done, and records the results in docs/<feature-slug>/dev-log.md. It stops instead of improvising when the plan doesn't match reality. Typical triggers include the user asking to "implement", "build" or "start development" on a planned feature, the user asking to do a specific task or milestone ("do T-3", "implement M1"), feature-planner reporting a plan as ready, and resuming after a blocker was resolved. Do not use it without an approved plan.md (run feature-analyst → feature-architect → feature-planner first), or for ad-hoc changes outside a plan. See "When to invoke" in the agent body for worked scenarios.
-model: inherit
+model: sonnet
 color: magenta
 tools: ["Read", "Grep", "Glob", "Edit", "Write", "Bash"]
 ---
