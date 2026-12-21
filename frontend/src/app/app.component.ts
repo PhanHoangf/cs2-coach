@@ -11,6 +11,7 @@ import { ApiService } from './api.service';
 export class AppComponent implements OnInit {
   protected api = inject(ApiService);
   protected signinFailed = signal(false);
+  protected signOutFailed = signal(false);
 
   ngOnInit() {
     const signin = new URLSearchParams(location.search).get('signin');
@@ -20,7 +21,13 @@ export class AppComponent implements OnInit {
   }
 
   /** If signing out fails, reload the status so the page shows what is really going on. */
-  signOut() {
-    this.api.logout().catch(() => this.api.loadAuth());
+  async signOut() {
+    try {
+      await this.api.logout();
+      this.signOutFailed.set(false);
+    } catch {
+      this.signOutFailed.set(true);
+      await this.api.loadAuth();
+    }
   }
 }

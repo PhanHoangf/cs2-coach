@@ -285,3 +285,18 @@ Verification:
 Note for later tasks: `readJson` now throws `UnreadableFileError` for a locked or damaged file, and gives the default only for a missing one. Don't catch it and save a default. Pass `START_ATTEMPTS` for a file that is read once at the start.
 Open: whether the backend should start anyway and show the problem in the app (options in the bug file).
 Suggested commit: "Never treat an unreadable data file as empty"
+
+## T-29: Message when sign-out fails — DONE
+Date: 2026-12-21
+Changed: `frontend/src/app/app.component.ts`, `frontend/src/app/app.component.html`, `frontend/e2e/auth.spec.ts`
+Tests added: two `TS-76:` Playwright tests → TS-76 (a) and (b)
+Verification:
+- `cd frontend && npm run build` → pass (no warnings); `npm run e2e:typecheck` → pass
+- `cd frontend && npm run e2e` → pass (25/25; the BUG-2 test is still `test.fail`)
+- `npm run e2e -- -g "TS-76"` against the old component → (a) fails because the message is missing, as expected. (b) also holds for the old code, so it only guards against showing the message on the wall.
+- `cd backend && npm test` → pass (80/80); `npm run build` → pass
+- `ls -laR --time-style=full-iso data` → same output before and after the run
+Done when: TS-76 passes → met. Earlier e2e tests pass → met. No new build warnings → met.
+Deviations: minor: `signOut()` is now `async` with try/catch instead of a `.catch()` chain.
+Manual checks pending: none
+Suggested commit: "Show a message when sign-out fails"

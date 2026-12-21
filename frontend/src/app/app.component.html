@@ -16,6 +16,9 @@
       <span class="me"
         >Playing as <b>{{ auth.name }}</b></span
       >
+      @if (signOutFailed()) {
+        <span class="loss" role="alert">Sign-out failed, try again</span>
+      }
       <button class="small" (click)="signOut()">Sign out</button>
     </header>
     <main><router-outlet /></main>

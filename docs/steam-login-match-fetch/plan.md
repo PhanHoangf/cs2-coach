@@ -5,20 +5,31 @@ Spec: ./spec.md · Design: ./design.md
 Last updated: 2026-12-21
 
 ## Overview
-This plan has 28 tasks in six milestones. It adds required Steam sign-in (a hand-written OpenID module, a global guard with a Host/Origin allowlist, and a frontend wall), replaces "pick me" with a "View as" option that is never saved, and builds the Valve fetch pipeline: Web API share-code walk, a short-lived headless GC session, a QR-connected account and a queued bz2 download into `DemosService.add`. M1b was added after M1: one parser process per demo (FR-29, closes BUG-1), clearing state on an account switch (FR-27) and "View as" wording (FR-28).
+This plan has 29 tasks in six milestones. It adds required Steam sign-in (a hand-written OpenID module, a global guard with a Host/Origin allowlist, and a frontend wall), replaces "pick me" with a "View as" option that is never saved, and builds the Valve fetch pipeline: Web API share-code walk, a short-lived headless GC session, a QR-connected account and a queued bz2 download into `DemosService.add`. M1b was added after M1: one parser process per demo (FR-29, closes BUG-1), clearing state on an account switch (FR-27) and "View as" wording (FR-28).
 
-- **State:** M1 (T-1..T-9) is implemented and verified, except TS-40 (real Steam sign-in, needs the user). Next is M1b, starting with T-23.
-- **Execution order:** T-1..T-9 (done), **T-23..T-28 (M1b)**, then T-10..T-22. T-23+ have higher numbers only because existing IDs stay stable.
-- **Size:** 9 S + 19 M (relative sizes).
-- **Agent time (Claude implementing, rough):** M1b about 20 to 30 minutes, M2 to M5 about 55 to 80 minutes. The user's own checks against real Steam, a phone and CS2 come on top.
-- **Critical path from here:** in M1b, T-23 → T-24 → T-25. After it, T-10 → T-11 → T-12 → T-14 → T-15 and T-17 → T-20 → T-22. T-26, T-27 → T-28, T-10, T-13 and T-16 have no code dependencies on other open tasks.
+- **State:** M1 (T-1..T-9) and M1b (T-23..T-28) are built and verified, except TS-40 (real Steam sign-in), which the user is testing. **Next is T-29.** M2 to M5 (T-10..T-22) wait for the user's go-ahead.
+- **Bugs:** BUG-1 and BUG-3 to BUG-7 are closed. BUG-2 (upload progress stays at 0%) is open and accepted by the user, so don't fix it.
+- **Execution order:** T-1..T-9 and T-23..T-28 (done), **T-29**, then T-10..T-22. T-23 and up have higher numbers only because existing IDs stay stable.
+- **Size:** 10 S + 19 M (relative sizes). Open: T-29 (S), and T-10..T-22 (2 S + 11 M).
+- **Agent time (Claude implementing, rough):** T-29 about 3 to 5 minutes, M2 to M5 about 45 to 70 minutes. The user's own checks against real Steam, a phone and CS2 come on top.
+- **Critical path from here:** T-10 → T-11 → T-12 → T-14 → T-15 and T-17 → T-20 → T-22. T-13 needs only T-10 and must be done before T-14. T-29 and T-16 depend on no open task.
+- **One task per fresh agent.** For an open task, read this Overview, the task, and the scenarios it names. The design is needed only where a task points to it.
+- **Completed tasks (T-1..T-9, T-23..T-28) are history.** Their frontend file and class names are from before the refactor in commit 0aa3722 (for example `pages/match.ts` is now `pages/match/match.component.ts`, and `Api` is `ApiService`). The spec and the design still use the old names too. Use the names in the open tasks.
 
 Conventions used below:
+- **Frontend files:** each component has its own folder with `x.component.ts`, `x.component.html` and `x.component.scss`, linked with `templateUrl` and `styleUrl`. Never use inline templates or styles. Classes are `XComponent`, and the HTTP service is `ApiService` in `frontend/src/app/api.service.ts`. State lives in signals (zoneless).
+- **Data files** (since the BUG-4 to BUG-7 fixes, see `backend/src/storage.ts` and `backend/src/steam/steam-store.ts`):
+  - `SteamStore.update(fn)` changes a copy, saves it, and then replaces the state object. Change state only inside `fn`. Never change or keep an object from an earlier `store.get()`; call `get()` again after an update.
+  - `update()` and `clear()` throw if `steam.json` stays locked for about 100 ms. Memory and file then both keep the old state. In a request this becomes a 500. In a background job, a timer or an event handler, an uncaught throw ends the backend, so it must be caught there. The tasks say how.
+  - `readJson` throws `UnreadableFileError` for a locked or damaged file and returns the default only for a missing one. Never catch it to use or save a default. New code reads Steam state only through `SteamStore`.
+- **Checks that need real Steam, a phone, CS2 or the user's keys** are for the user. The agent finishes everything else, logs them as pending in `dev-log.md`, and leaves the task's box unticked.
 - Backend unit tests use `node:test`. New test files are `backend/test/steam.test.ts` (pure modules), `backend/test/valve.test.ts` (store, services, GC/QR fakes, download) and `backend/test/demos.test.ts`. Each one imports `./helpers/temp-data-dir` **as its first import**, so `storage.ts` resolves `DATA_DIR` to a throwaway folder and never touches the real `data/`.
-- Test names start with a prefix, so `--test-name-pattern="<prefix>"` selects them: `demos:`, `store:`, `redact:`, `openid:`, `nonce:`, `webapi:`, `sharecode:`, `guard:`, `valve status:`, `valve config:`, `valve check:`, `gc:`, `qr:`, `download:`, `valve download:`, `valve startup:`, `valve reset:`, and new in M1b and later: `runner:`, `demos queue:`, `BUG-1:`, `auth:`, `valve switch:`.
+  - All tests in one file share that folder. Start each new store test with `store.clear()`, and keep the existing `store:` test first in `valve.test.ts`, because it checks that no other file exists.
+  - `test/helpers/lock-file.ts` has `lockFile(t, 'steam.json')`, which makes saves fail until `release()`, and `lockReads` for reads.
+- Test names start with a prefix, so `--test-name-pattern="<prefix>"` selects them: `demos:`, `store:`, `redact:`, `openid:`, `nonce:`, `webapi:`, `sharecode:`, `guard:`, `valve status:`, `valve config:`, `valve check:`, `gc:`, `qr:`, `download:`, `valve download:`, `valve startup:`, `valve reset:`, and new in M1b and later: `runner:`, `demos queue:`, `BUG-n:`, `auth:`, `valve switch:`, `valve lock:`.
 - UI tests are Playwright specs in `frontend/e2e/` with a faked API. The files are the user's own, and extending them is approved. **After every frontend task, `cd frontend && npm run build && npm run e2e:typecheck && npm run e2e` must pass.** The BUG-2 test stays marked `test.fail`.
-- **`data/` is read-only for every test and agent check.** Live checks use a throwaway `DATA_DIR` and `PORT=3187`. A real demo may be copied out of `data/demos/`. Scenarios that name `data/...` paths (TS-31 to TS-57) mean the throwaway folder when an agent runs them, and the real folder only when the user walks through them.
-- Live setup, used by TS-61 to TS-64 (Git Bash, repo root):
+- **`data/` is read-only for every test and agent check.** Live checks use a throwaway `DATA_DIR` and `PORT=3187`, so an agent replaces `3100` with `3187` in the curl commands. To test without a Steam key, start the backend with `STEAM_API_KEY=` (empty), which `backend/.env` doesn't override. A real demo may be copied out of `data/demos/`. Scenarios that name `data/...` paths (TS-31 to TS-57) mean the throwaway folder when an agent runs them, and the real folder only when the user walks through them.
+- Live setup, for every agent check with a running backend (Git Bash, repo root):
   ```
   D=$(cygpath -m "$(mktemp -d)"); mkdir -p "$D/demos"
   echo '{"identity":{"steamId":"76561198000000001","name":"Me","signedInAt":"2026-12-21T00:00:00.000Z"}}' > "$D/steam.json"
@@ -37,9 +48,10 @@ Conventions used below:
   - M1 stands alone: no task in it depends on T-10 or later, and it needs no new npm package, `STEAM_API_KEY` or phone.
   - M1 exit check: `cd backend && npm test && npm run build`, `cd frontend && npm run build`, unit TS-1 to TS-5, TS-8 to TS-11 and TS-30, API TS-31 to TS-35, TS-37 and TS-38, and manual TS-39 to TS-44. TS-40 needs the user's real Steam sign-in, and so do the scenarios that start signed in.
   - Not testable until later milestones: `/api/valve/*` in TS-31, seeded `fetch`/`gc` values in TS-37, and the badge, sort and `/valve` link parts of TS-44. Each scenario says so.
-- **M1b Robustness and wording (T-23..T-28, run before M2).** A damaged demo can no longer stop the backend, signing in as another account clears the previous account's state, and "View as" names the viewed player.
+- **M1b Robustness and wording (T-23..T-28). Done.** A damaged demo can no longer stop the backend, signing in as another account clears the previous account's state, and "View as" names the viewed player.
   - It stands alone: no new npm package, no `STEAM_API_KEY`, no phone, and nothing from T-10 or later.
   - M1b exit check: `cd backend && npm test && npm run build`, `cd frontend && npm run build && npm run e2e:typecheck && npm run e2e`, unit TS-58 to TS-60 and TS-65, live TS-61 to TS-64, UI TS-69 and TS-70. `git status` shows no change caused by tests, and the files in `data/` keep their timestamps.
+- **T-29, a single task before M2. Next.** A failed sign-out shows "Sign-out failed, try again".
 - **M2 to M5 wait for the user's go-ahead.**
 - **M2 Fetch setup (T-10..T-12).** `PUT /api/valve/config` validates the codes against Steam, and the QR connect stores a refresh token for the signed-in account (testable with curl and a phone).
 - **M3 Check and download (T-13..T-17).** `POST /api/valve/check` lists matches, and `POST /api/valve/matches/:shareCode/download` adds a demo to the library (testable with curl).
@@ -337,6 +349,23 @@ Conventions used below:
 - Done when: TS-70 and all existing e2e tests pass. Then run the M1b exit check from "Milestones".
 - [x] Done
 
+### Before M2
+
+### T-29: Message when sign-out fails  [S]
+- Refs: FR-7 (failed sign-out), spec behavior 8, BUG-4
+- Depends on: T-8 (done). Run before T-10.
+- Files: `frontend/src/app/app.component.ts`, `frontend/src/app/app.component.html`, `frontend/e2e/auth.spec.ts`
+- Starting state: `signOut()` runs `this.api.logout().catch(() => this.api.loadAuth())`. When `POST /api/auth/steam/logout` fails, the backend has changed nothing, so the reloaded status still says signed in, but the page shows no message.
+- Steps:
+  1. `app.component.ts`: add `protected signOutFailed = signal(false)`. In `signOut()`, set it to `false` after `api.logout()` succeeds. When it fails, set it to `true` and call `api.loadAuth()` as today.
+  2. `app.component.html`: inside the signed-in `<header class="topbar">`, just before the "Sign out" button, add `@if (signOutFailed()) { <span class="loss" role="alert">Sign-out failed, try again</span> }`. The topbar is sticky, so the message is visible after scrolling too. Don't put it on the wall: if the reloaded status says signed out, there is nothing to retry.
+  3. `auth.spec.ts`: add the two tests of TS-76, with names starting `TS-76:`. Announce the 500 with `api.expectStatus(500)`.
+  4. Don't change `ApiService`, the backend or the "Steam sign-in failed" message.
+- Tests: TS-76
+- Verify: `cd frontend && npm run build && npm run e2e:typecheck && npm run e2e`. Only this scenario: `npm run e2e -- -g "TS-76"`.
+- Done when: TS-76 passes, all earlier e2e tests still pass, and the build has no new warnings.
+- [x] Done
+
 ### Milestones M2 to M5
 
 ### T-10: Share codes and the match-history Web API  [M]
@@ -354,6 +383,7 @@ Conventions used below:
      - `{ kind: 'unavailable', status? }` (any other status, or a thrown error)
 
      Results and error messages never contain the URL.
+  4. In `steam.test.ts`, reuse the existing `fakeFetch()` helper and the `ME` constant.
 - Tests: TS-6, TS-7
 - Verify: `cd backend && node --test --test-name-pattern="sharecode:|webapi:" -r ts-node/register/transpile-only test/steam.test.ts`
 - Done when: TS-6 and TS-7 pass.
@@ -369,9 +399,10 @@ Conventions used below:
      - `GAME_TYPE_MODES: Record<number, 'premier' | 'competitive'> = {}`, filled only with values confirmed in PQ-2.
      - `classifyMatch({ demoUrl, playerCount, gameType })`, which returns `{ status, mode }`. No `demoUrl` gives `expired`. A `playerCount` that is at least 1 and at most 4 gives `skipped` with mode `wingman`. A `gameType` in the table gives `available` with that mode. Anything else gives `available` with mode null.
      - `toView(m, map?)`, which builds a `ValveMatchView` from an explicit allowlist: `shareCode`, `matchId`, `status`, `playedAt`, `mode ?? null`, `map`, `demoId`, `error`.
-  2. `ValveService` injects `SteamStore` and `DemosService`. It has a protected seam `protected nextCode = nextShareCode` (PQ-1) and holds in-memory `checking = false`, `download = null` and `queue: string[] = []`.
+  2. `ValveService` injects `SteamStore` and `DemosService`. It has a protected seam `protected nextCode = nextShareCode` (PQ-1) and holds in-memory `checking = false`, `activeDownload: ValveStatus['download'] = null` and `queue: string[] = []`. (The name `download` is taken by the seam that T-17 adds.)
   3. `status(): ValveStatus`:
-     - First reconcile: any `added` match with `!demos.has(demoId)` becomes `skipped`, and the store is saved.
+     - First reconcile: any `added` match with `!demos.has(demoId)` becomes `skipped`. Call `store.update` only if there is such a match, because status is polled. Then read `store.get()` again to build the view.
+     - The view's `download` is `activeDownload`.
      - Setup flags: `apiKey: !!process.env.STEAM_API_KEY`, `matchHistory: !!authCode && !!latestShareCode`, `account: !!gc`.
      - `map` comes from `demos.meta(demoId).map`, wrapped in try/catch.
      - Matches are sorted by `playedAt ?? foundAt`, newest first. `connectPending` is false until T-12.
@@ -381,8 +412,8 @@ Conventions used below:
      - Share code format: 400 "Share code must look like CSGO-xxxxx-xxxxx-xxxxx-xxxxx-xxxxx".
      - No key: 400 "Add STEAM_API_KEY to backend/.env and restart the backend".
      - Then one `nextCode(...)` call with `identity.steamId`. `badAuthCode` gives 400 "Steam rejected the match-history code". `badShareCode` gives 400 "That share code doesn't belong to your account or is invalid". `unavailable` gives 502 `BadGatewayException('Steam is not reachable, try again later')`.
-     - On success, store `fetch = { authCode, latestShareCode: shareCode }`, add `matches[shareCode] = { shareCode, matchId: decodeShareCode(shareCode).matchId, foundAt: now, status: 'pending' }` if it is absent, and set `lastError = null`.
-  5. Add `private epoch = 0`. `reset()` increments it and clears `checking`, `download` and `queue`. T-14 and T-17 extend it. `saveConfig` remembers `epoch` before its `nextCode` call and stores nothing if it changed: 409 "Your account changed, try again" (FR-27).
+     - On success, in one `store.update`: set `fetch = { authCode, latestShareCode: shareCode }`, add `matches[shareCode] = { shareCode, matchId: decodeShareCode(shareCode).matchId, foundAt: now, status: 'pending' }` if it is absent, and set `lastError = null`.
+  5. Add `private epoch = 0`. `reset()` increments it and clears `checking`, `activeDownload` and `queue`. It never touches the store and never throws. T-14 and T-17 extend it. `saveConfig` remembers `epoch` before its `nextCode` call and stores nothing if it changed: 409 "Your account changed, try again" (FR-27).
   6. `ValveController` with `@Controller('valve')`: `GET status` and `PUT config` (body `{ authCode, shareCode }`). Register both in `app.module.ts`.
 - Tests: TS-12, TS-13, TS-14, TS-15, TS-36 (config part)
 - Verify: `cd backend && node --test --test-name-pattern="valve status:|valve config:" -r ts-node/register/transpile-only test/valve.test.ts` and `npm run build`. Signed in, `curl -s http://127.0.0.1:3100/api/valve/status` returns JSON without the strings `demoUrl`, `refreshToken` or `authCode"`.
@@ -390,9 +421,9 @@ Conventions used below:
 - [ ] Done
 
 ### T-12: QR account connect and logout wiring  [M]
-- Refs: FR-7, FR-13, FR-23, FR-27, ADR-4
+- Refs: FR-7, FR-13, FR-23, FR-27, ADR-4, BUG-4
 - Depends on: T-3, T-6, T-11, T-26
-- Files: `backend/src/steam/qr-login.service.ts` (new), `backend/src/steam/valve.controller.ts`, `backend/src/steam/valve.service.ts`, `backend/src/steam/auth.service.ts`, `backend/src/app.module.ts`, `backend/package.json`, `backend/test/valve.test.ts`
+- Files: `backend/src/steam/qr-login.service.ts` (new), `backend/src/steam/valve.controller.ts`, `backend/src/steam/valve.service.ts`, `backend/src/steam/auth.service.ts`, `backend/src/app.module.ts`, `backend/package.json`, `backend/test/valve.test.ts`, `backend/test/steam.test.ts`
 - Steps:
   1. Run `cd backend && npm install steam-session@^1.9.4`.
   2. `QrLoginService` injects `SteamStore`:
@@ -403,7 +434,7 @@ Conventions used below:
      - Cancel any previous flow. `id = crypto.randomUUID()`. Await `session.startWithQR()`, then set `qrUrl = session.qrChallengeUrl`, `expiresAt = now + 120 s` and state `waiting`. Add a hard `setTimeout` cap of 5 min that cancels the flow.
      - Event handling:
        - `remoteInteraction`: state `scanned`.
-       - `authenticated`: if `session.steamID.getSteamID64() !== store.get().identity?.steamId`, set state `rejected` with error "This is not the account you signed in with" and drop the session. Otherwise run `store.update(s => s.gc = { refreshToken: session.refreshToken, connectedAt: now, logonId: crypto.randomInt(1, 2 ** 32) })` and set state `approved`.
+       - `authenticated`: if `session.steamID.getSteamID64() !== store.get().identity?.steamId`, set state `rejected` with error "This is not the account you signed in with" and drop the session. Otherwise run `store.update(s => s.gc = { refreshToken: session.refreshToken, connectedAt: now, logonId: crypto.randomInt(1, 2 ** 32) })` and set state `approved`. Catch a throw from `update` here, because an uncaught error in an event handler ends the backend: set state `failed` with error "Could not save the login, try again".
        - `timeout`: state `expired`.
        - `error`: state `failed` with error `store.redact(err.message)`.
      - Ignore every event from a flow that isn't the current one or is already finished (`cancelled`, `expired`, `rejected`, `failed`). Check the same after `await session.startWithQR()`, because a cancel can land during it. Otherwise a late `authenticated` could store the old account's token after a switch (FR-27).
@@ -413,19 +444,30 @@ Conventions used below:
      - `POST connect` (body `{ acknowledgedRisks }`) → `qr.start(body?.acknowledgedRisks === true)`
      - `GET connect/:flowId`
      - `DELETE connect/:flowId`
-  6. `ValveService` injects `QrLoginService`, and `status().connectPending = qr.pending()`.
-  7. `AuthService` injects `ValveService` and `QrLoginService`. `clearAccount()` (T-26) becomes `qr.cancel()`, then `valve.reset()`, then `store.clear()`. Logout and the account switch both use it, so `logout()` itself doesn't change. Update the `AuthService` constructor calls in `steam.test.ts`.
-- Tests: TS-23, TS-36 (connect part), TS-66
+  6. `ValveService` injects `QrLoginService`, and `status().connectPending = qr.pending()`. Register `QrLoginService` in `app.module.ts`, and update the `ValveService` constructor calls in `valve.test.ts`.
+  7. `AuthService` injects `ValveService` and `QrLoginService` as its 4th and 5th constructor arguments. Extend the existing helper and **keep its `next` parameter**, which makes an account switch a single save (BUG-4):
+     ```ts
+     private clearAccount(next: SteamState['identity'] = null) {
+       this.store.clear(next); // first: if it throws, sign-out or the switch fails and running work must go on
+       this.valve.reset();
+       this.qr.cancel();
+     }
+     ```
+     - This order differs from the design, which clears the store last. Nothing awaits in between, so no late result can get in.
+     - `logout()` and `handleReturn()` don't change. Both call `clearAccount` through `withPlayer()`, which puts `settings.json` back when the callback throws. So `reset()` and `cancel()` must never throw: catch errors from `cancelLoginAttempt()`.
+     - Update the one `new AuthService(...)` call in `steam.test.ts` (in `signedInAsMe`) with fakes for the two services.
+  8. In the `valve switch:` and `valve lock:` tests, build an `AuthService` with the real `ValveService` and `QrLoginService`. "OTHER signs in" is `(auth as any).clearAccount({ steamId: OTHER, name: 'Other', signedInAt: '2026-12-21T00:00:00.000Z' })`. The sign-in around it is covered by TS-65.
+- Tests: TS-23, TS-36 (connect part), TS-66, TS-77 (a), TS-78 (a). The `auth:` and `BUG-4:` tests must keep passing.
 - Verify:
-  - `cd backend && node --test --test-name-pattern="qr:|valve switch:" -r ts-node/register/transpile-only test/valve.test.ts`, then `npm test && npm run build`.
+  - `cd backend && node --test --test-name-pattern="qr:|valve switch:|valve lock:" -r ts-node/register/transpile-only test/valve.test.ts`, then `npm test && npm run build`.
   - `curl -s -X POST -H "Content-Type: application/json" -d '{"acknowledgedRisks":true}' http://127.0.0.1:3100/api/valve/connect` returns `"state":"waiting"` and a `qrUrl` that starts with `https://s.team/q/`. `curl -s -X DELETE http://127.0.0.1:3100/api/valve/connect/<flowId>` returns `"state":"cancelled"`.
   - The backend console contains no `s.team/q`.
-- Done when: TS-23, TS-65 and TS-66 pass, and the curl flow behaves as described.
+- Done when: TS-23, TS-65, TS-66, TS-77 (a), TS-78 (a) and all `BUG-4:` tests pass, and the curl flow behaves as described.
 - [ ] Done
 
 ### T-13: Headless GC session module  [M]
 - Refs: FR-14, FR-15, FR-16, FR-25, ADR-3, R-1
-- Depends on: none
+- Depends on: T-10 (`decodeShareCode`)
 - Files: `backend/src/steam/gc-session.ts` (new), `backend/package.json`, `backend/test/valve.test.ts`
 - Steps:
   1. Run `cd backend && npm install steam-user@^5.3.0 globaloffensive@^3.3.0`. `@types/steam-user` is optional, so skip it unless `npm run build` needs it.
@@ -447,28 +489,31 @@ Conventions used below:
 - [ ] Done
 
 ### T-14: Check job, part 1: share-code walk and single flight  [M]
-- Refs: FR-14, FR-16, FR-27, ADR-8
-- Depends on: T-11, T-12
+- Refs: FR-14, FR-16, FR-27, ADR-8, BUG-4
+- Depends on: T-11, T-12, T-13
 - Files: `backend/src/steam/valve.service.ts`, `backend/src/steam/valve.controller.ts`, `backend/test/valve.test.ts`
 - Steps:
   1. `startCheck(): { started: boolean; status: ValveStatus }`:
      - If any setup flag is false: 400 "Finish setup first".
      - If `checking`: return `{ started: false }`.
-     - Otherwise set `checking = true`, create `checkAbort = new AbortController()`, start a 3-min `setTimeout` that calls `checkAbort.abort()`, and start `runCheck()` without awaiting it (a `.catch` stores the redacted error).
+     - Otherwise set `checking = true`, create `checkAbort = new AbortController()`, start a 3-min `setTimeout` that calls `checkAbort.abort()`, and start `runCheck()` without awaiting it. Its `.catch` stores the redacted error as `lastError`.
+     - That save can throw too. Catch it and only log the redacted text, so the job never rejects.
   2. The controller's `POST check` uses `@Res({ passthrough: true })` and sets `res.status(started ? 202 : 200)`.
-  3. `runCheck()` step 1 loops at most 200 times over `nextCode(key, steamId, authCode, latestShareCode)`:
-     - `next`: add a `pending` match (with decoded `matchId` and `foundAt`), set `latestShareCode = code` and save.
+  3. `runCheck()` step 1 loops at most 200 times over `nextCode(key, steamId, authCode, latestShareCode)`. Read `latestShareCode` from `store.get()` again on every pass, because `update()` replaces the state:
+     - `next`: in one `store.update`, add a `pending` match (with decoded `matchId` and `foundAt`) if it is absent, and set `latestShareCode = code`.
      - `none`: stop.
      - `badAuthCode`: `fetch.authCode = null`, `lastError = 'Re-enter your match-history code'`, then end.
      - `badShareCode`: `fetch.latestShareCode = null`, `lastError = 'Steam rejected the saved share code. Re-enter it.'`, then end.
      - `unavailable`: `lastError = 'Steam is not reachable, try again later'`, then end.
 
-     Set `lastCheckAt = now` and `lastError = null` only when the walk completes. A `resolvePending()` hook runs next (filled in by T-15). In `finally`, set `checking = false` and clear the timer.
+     Set `lastCheckAt = now` and `lastError = null` only when the walk completes. In `finally`, set `checking = false` and clear the timer. A save that fails ends the check through the `.catch`. Nothing is lost, because the next check continues from the last saved code.
+
+     After a completed walk, call `resolvePending()`. Add the protected seam `protected gcSession = withGcSession` (T-13). When a match is `pending`, `resolvePending()` calls `gcSession({ refreshToken, logonId, signal: checkAbort.signal, onRefreshToken }, async () => {})`. T-15 fills in both callbacks. TS-16 and TS-17 already need the session call.
   4. `reset()` also calls `checkAbort?.abort()`.
   5. Late results (FR-27): `runCheck()` keeps its own `epoch` and `AbortController` in local variables. After every `await`, in the `.catch` and in `finally`, it compares its `epoch` with `this.epoch`. On a mismatch it stops and writes nothing: no store update, no `checking = false`, no `lastError`. It clears only its own timer.
-- Tests: TS-16, TS-17, TS-19 (auth-code part), TS-67 (a, b)
-- Verify: `cd backend && node --test --test-name-pattern="valve check:|valve switch:" -r ts-node/register/transpile-only test/valve.test.ts` and `npm run build`
-- Done when: TS-16, TS-17, TS-67 (a, b) and the auth-code case of TS-19 pass.
+- Tests: TS-16, TS-17, TS-19 (auth-code part), TS-67 (a, b), TS-77 (b), TS-78 (b)
+- Verify: `cd backend && node --test --test-name-pattern="valve check:|valve switch:|valve lock:" -r ts-node/register/transpile-only test/valve.test.ts`, then `npm test && npm run build`
+- Done when: TS-16, TS-17, TS-67 (a, b), TS-77 (b), TS-78 (b) and the auth-code case of TS-19 pass.
 - [ ] Done
 
 ### T-15: Check job, part 2: GC resolve, classification and error mapping  [M]
@@ -476,8 +521,8 @@ Conventions used below:
 - Depends on: T-13, T-14
 - Files: `backend/src/steam/valve.service.ts`, `backend/test/valve.test.ts`
 - Steps:
-  1. Add the protected seam `protected gcSession = withGcSession`. `resolvePending()` does nothing when no match is `pending`. Otherwise it calls `gcSession({ refreshToken, logonId, signal: checkAbort.signal, onRefreshToken: t => store.update(s => { if (s.gc) s.gc.refreshToken = t; }) }, async requestGame => …)`.
-  2. Inside, for each pending match in turn, with a 1 s gap and a stop when `signal.aborted`:
+  1. Fill in the two callbacks of the `gcSession` call that T-14 added to `resolvePending()`. `onRefreshToken` is `t => store.update(s => { if (s.gc) s.gc.refreshToken = t; })`. Catch a throw there and log the redacted text, because it runs in an event handler. The old token then stays stored.
+  2. In the session callback `async requestGame => …`, take the share codes of the pending matches first, then handle each in turn, with a 1 s gap and a stop when `signal.aborted`. Write results with `store.update(s => Object.assign(s.matches[shareCode], …))`, never through a match object read earlier:
      - `game = await requestGame(shareCode)`.
      - `rs = game.roundstatsall ?? []`, `last = rs[rs.length - 1]`. Use index access, not `.at()`, because the backend lib is ES2021.
      - `demoUrl = last?.map`, `playedAt = new Date(game.matchtime * 1000).toISOString()` (when `matchtime` is present), `gameType = last?.reservation?.game_type`, `playerCount = last?.reservation?.account_ids?.length`.
@@ -524,36 +569,38 @@ Conventions used below:
 - Depends on: T-1, T-11, T-12, T-14, T-16, T-24
 - Files: `backend/src/steam/valve.service.ts`, `backend/src/steam/valve.controller.ts`, `backend/test/valve.test.ts`
 - Steps:
-  1. Add the protected seam `protected download = downloadDemo`.
+  1. Add the protected seam `protected download = downloadDemo`. The progress shown in `status()` is the separate field `activeDownload` (T-11).
+     - Add `private async saveWithRetry(epoch: number, fn: (s: SteamState) => void): Promise<boolean>`. It returns false without writing if `epoch !== this.epoch`. Otherwise it calls `store.update(fn)` at once. If that throws, it logs the redacted text once and tries again every second, checking `epoch` each time. The worker and the startup recovery use it for every save, so a locked `steam.json` can't leave a match `downloading` with no worker, and the job never rejects.
   2. `requestDownload(shareCode)`:
      - Reconcile first (as in `status()`).
      - Unknown share code: 404 "Unknown match".
      - Status not `available`/`failed`: 409 "This match is <status>".
-     - Otherwise set `queued`, push the share code onto `queue`, save, start the worker if it is idle, and return `status()`.
-  3. Worker loop, one match at a time:
-     - Set `downloading`, `this.download = { shareCode, pct: 0 }`, `dlAbort = new AbortController()` and `part = path.join(DIRS.tmp, \`valve-${matchId}-${epoch}.dem.part\`)`. The `epoch` in the name keeps an old download from deleting a new one's file.
+     - Otherwise save `queued` with `store.update` **first**. If that throws, the request fails and nothing is queued. Then push the share code onto `queue`, start the worker if it is idle, and return `status()`.
+  3. Worker loop, one match at a time. A `working` flag marks it as busy from its start until its queue is empty. `reset()` clears the flag, and a worker with an old `epoch` never touches it:
+     - Read the match from `store.get()` again. Save `downloading`, and set `this.activeDownload = { shareCode, pct: 0 }`, `dlAbort = new AbortController()` and `part = path.join(DIRS.tmp, \`valve-${matchId}-${epoch}.dem.part\`)`. The `epoch` in the name keeps an old download from deleting a new one's file.
      - A missing `demoUrl` gives `failed` with "No demo URL, run Check now again".
-     - Otherwise `await this.download(demoUrl, part, pct => this.download.pct = pct, dlAbort.signal)`, then `meta = await demos.add(part, \`match730_${matchId}.dem\`, { source: 'valve', shareCode, playedAt })`. Set `demoId = meta.id` and `added`, and delete `error`.
+     - Otherwise `await this.download(demoUrl, part, pct => { if (epoch === this.epoch) this.activeDownload.pct = pct; }, dlAbort.signal)`, then `meta = await demos.add(part, \`match730_${matchId}.dem\`, { source: 'valve', shareCode, playedAt })`. Set `demoId = meta.id` and `added`, and delete `error`.
+     - `demos.add` moves the part file away and queues the parse. A locked `index.json` doesn't make it fail, because `DemosService` saves the index again later.
      - `NotFoundError` gives `expired`. Any other error gives `failed` with `error = store.redact(e.message)`.
-     - In `finally`: `fs.rmSync(part, { force: true })`, `this.download = null`, and save.
-     - Late results (FR-27): remember `epoch` and the `AbortController` in local variables, and compare `epoch` after every `await`, in the progress callback, in `catch` and in `finally`. On a mismatch, delete only the own `part` file, leave the store and `this.download` alone, and end the worker. If the switch lands while `demos.add` is finishing, the demo stays in the Library and no match entry is stored.
+     - In every case: remove `part` with `fs.rmSync(part, { force: true })` (log a failure, don't throw), save the outcome with `saveWithRetry`, then set `this.activeDownload = null`.
+     - Late results (FR-27): remember `epoch` and the `AbortController` in local variables, and compare `epoch` after every `await`, in the progress callback, in `catch` and in `finally`. On a mismatch, delete only the own `part` file, leave the store and `this.activeDownload` alone, and end the worker. If the switch lands while `demos.add` is finishing, the demo stays in the Library and no match entry is stored.
      - A demo that crashes the parser is not a download failure. The match stays `added`, and the Library shows "Parse failed" (FR-29).
-  4. Startup recovery in the constructor: `downloading`/`queued` matches go back to `available`. Delete every `DIRS.tmp` entry that matches `/^valve-.*\.part$/`. Leave every other file in `data/tmp` alone (multer uses it).
-  5. `reset()` additionally calls `dlAbort?.abort()`, empties `queue` and deletes `valve-*.part` files. Skip a file that can't be deleted because it is still open. The download's own `finally` removes it.
+  4. Startup recovery in the constructor: `downloading`/`queued` matches go back to `available`, saved with `void this.saveWithRetry(...)` and only if there are any. Its first try is synchronous, so normally this is done before the first request, and a locked file doesn't stop the start. Delete every `DIRS.tmp` entry that matches `/^valve-.*\.part$/`. Leave every other file in `data/tmp` alone (multer uses it).
+  5. `reset()` additionally calls `dlAbort?.abort()`, empties `queue` and deletes `valve-*.part` files. Skip a file that can't be deleted because it is still open. The download's own cleanup removes it. `reset()` still must not throw (T-12).
   6. The controller's `POST matches/:shareCode/download` calls `requestDownload`.
-- Tests: TS-25, TS-26, TS-27, TS-28, TS-29, TS-51 (curl variant), TS-53, TS-54, TS-68
+- Tests: TS-25, TS-26, TS-27, TS-28, TS-29, TS-51 (curl variant), TS-53, TS-54, TS-68, TS-77 (c), TS-78 (c, d)
 - Verify:
-  - `cd backend && node --test --test-name-pattern="valve download:|valve startup:|valve reset:|valve switch:" -r ts-node/register/transpile-only test/valve.test.ts`, then `npm test` and `npm run build`.
+  - `cd backend && node --test --test-name-pattern="valve download:|valve startup:|valve reset:|valve switch:|valve lock:" -r ts-node/register/transpile-only test/valve.test.ts`, then `npm test` and `npm run build`.
   - Real run: `curl -s -X POST http://127.0.0.1:3100/api/valve/matches/<CSGO-…>/download`, then poll status until the match is `added`. `curl -s http://127.0.0.1:3100/api/demos` shows the new demo with `"source":"valve"`, and `ls data/tmp` shows no `valve-*.part`.
-- Done when: TS-25 to TS-29 and TS-68 pass. One real Valve replay downloads, decompresses and parses to `ready` (this verifies ADR-5 on real data).
+- Done when: TS-25 to TS-29, TS-68, TS-77 and TS-78 pass. One real Valve replay downloads, decompresses and parses to `ready` (this verifies ADR-5 on real data).
 - [ ] Done
 
 ### T-18: Valve page: route, nav link, checklist and config form  [M]
 - Refs: FR-11, FR-12, spec behavior 5a and 5b
 - Depends on: T-8, T-11
-- Files: `frontend/src/app/api.service.ts`, `frontend/src/app/app.routes.ts`, `frontend/src/app/app.ts`, `frontend/src/app/pages/valve.ts` (new), `frontend/e2e/valve.spec.ts` (new), `frontend/e2e/support/data.ts` (add `valveStatus(over?: Partial<ValveStatus>)`, which returns an idle status with setup incomplete and no matches)
+- Files: `frontend/src/app/api.service.ts`, `frontend/src/app/app.routes.ts`, `frontend/src/app/app.component.html`, `frontend/src/app/pages/valve/valve.component.ts`, `.html` and `.scss` (all new), `frontend/e2e/valve.spec.ts` (new), `frontend/e2e/support/data.ts` (add `valveStatus(over?: Partial<ValveStatus>)`, which returns an idle status with setup incomplete and no matches)
 - Steps:
-  1. Add these `Api` methods, each with `firstValueFrom`:
+  1. Add these `ApiService` methods, each with `firstValueFrom`:
      - `valveStatus()` → GET `/api/valve/status`
      - `saveValveConfig(authCode, shareCode)` → PUT `/api/valve/config`
      - `startConnect()` → POST `/api/valve/connect` with `{ acknowledgedRisks: true }`
@@ -561,8 +608,8 @@ Conventions used below:
      - `cancelConnect(flowId)` → DELETE `/api/valve/connect/:flowId`
      - `checkNow()` → POST `/api/valve/check`
      - `downloadMatch(shareCode)` → POST `/api/valve/matches/:shareCode/download`
-  2. Add `{ path: 'valve', loadComponent: () => import('./pages/valve').then(m => m.ValvePage) }` to `app.routes.ts` before `**`. Add a "Valve matches" nav link in `app.ts`.
-  3. `ValvePage` with `FormsModule`:
+  2. Add `{ path: 'valve', loadComponent: () => import('./pages/valve/valve.component').then((m) => m.ValveComponent) }` to `app.routes.ts` before `**`. Add a "Valve matches" link after "Insights" in the `<nav>` of `app.component.html`.
+  3. `ValveComponent` (selector `app-valve`, `templateUrl`, `styleUrl`) with `FormsModule`. Reuse the global classes from `styles.scss` (`card`, `row`, `muted`, `loss`, `chip`, `btn`):
      - Signals: `status`, `loadError`, `saving`, `authCode`, `shareCode`, `authCodeError`, `shareCodeError` and `formError`.
      - Show "Loading…" while `status() === null`, and `loadError` if the load fails.
      - Item (a), read-only: the `.env` line `STEAM_API_KEY=...`, a link to https://steamcommunity.com/dev/apikey, and "restart the backend after editing .env".
@@ -576,13 +623,17 @@ Conventions used below:
 ### T-19: Connect component with QR code  [M]
 - Refs: FR-13, spec behavior 5c, ADR-4
 - Depends on: T-12, T-18
-- Files: `frontend/src/app/components/valve-connect.ts` (new), `frontend/src/app/pages/valve.ts`, `frontend/package.json`, `frontend/e2e/valve.spec.ts`
+- Files: `frontend/src/app/components/valve-connect/valve-connect.component.ts`, `.html` and `.scss` (all new), `frontend/src/app/pages/valve/valve.component.ts` and `.html`, `frontend/package.json`, `frontend/e2e/valve.spec.ts`
 - Steps:
   1. Run `cd frontend && npm install lean-qr@^2.7.4`.
-  2. `ValveConnect` component:
+  2. `ValveConnectComponent` (selector `app-valve-connect`):
      - Signals and refs: `ack = signal(false)`, `flow = signal<ConnectStatus | null>(null)`, `error`, and `canvas = viewChild<ElementRef<HTMLCanvasElement>>('qr')`. Add `connected = output<void>()`.
-     - Show the four warning points from spec behavior 5c, worded exactly as in the spec, with a checkbox bound to `ack`. The Connect button is disabled until `ack()` is true.
-  3. Connect calls `api.startConnect()` and stores the result in `flow`. While the state is `waiting`/`scanned`, poll `connectStatus(flowId)` every 2 s with `setInterval`. An `effect` calls `generate(flow()!.qrUrl!).toCanvas(canvas().nativeElement)` when `qrUrl` is set.
+     - Show these four warning points (spec behavior 5c), with a checkbox bound to `ack`. The Connect button is disabled until `ack()` is true.
+       - "This signs your own Steam account into a background Steam session on this PC"
+       - "During "Check now" it can interrupt CS2 if you are playing on this account"
+       - "A login token for your account is saved unencrypted in the app's data folder, and anyone with access to that folder can use your account"
+       - "You can revoke it at any time with Sign out, or on Steam via "Deauthorize all other devices""
+  3. Connect calls `api.startConnect()` (`ApiService`, T-18) and stores the result in `flow`. While the state is `waiting`/`scanned`, poll `connectStatus(flowId)` every 2 s with `setInterval`. An `effect` calls `generate(qrUrl).toCanvas(canvas)` (`generate` from `lean-qr`, `canvas` is the native element) when both `qrUrl` and the canvas exist.
   4. UI per state:
      - `waiting`: the QR code, "Waiting for approval in the Steam app…" and Cancel (`cancelConnect`).
      - `scanned`: "Approve the login in the Steam app".
@@ -590,7 +641,7 @@ Conventions used below:
      - `rejected`: "This is not the account you signed in with".
      - `failed`: the error plus Try again.
      - `approved`: emit `connected`, and the parent reloads its status.
-  5. When `setup.account` is true, the parent shows "Connected" plus a Reconnect button that opens the same component.
+  5. `ValveComponent` shows `<app-valve-connect (connected)="…">` in place of the T-18 placeholder for item (c). When `setup.account` is true, it shows "Connected" plus a Reconnect button that opens the same component.
   6. `ngOnDestroy` clears the interval and cancels a pending flow. There is no password or username input anywhere.
 - Tests: TS-72, TS-46, TS-47
 - Verify: `cd frontend && npm run build && npm run e2e:typecheck && npm run e2e`. A Grep for `type="password"` in `frontend/src` must return no matches. Walk through TS-46 with a phone, then TS-47 with the second Steam account.
@@ -600,12 +651,22 @@ Conventions used below:
 ### T-20: Check now and match list  [M]
 - Refs: FR-14, FR-17, FR-22, R-3, spec behavior 6 and 7
 - Depends on: T-15, T-17, T-18
-- Files: `frontend/src/app/pages/valve.ts`, `frontend/e2e/valve.spec.ts`
+- Files: `frontend/src/app/pages/valve/valve.component.ts`, `.html` and `.scss`, `frontend/e2e/valve.spec.ts`
 - Steps:
-  1. `canCheck = computed(...)` per the design, and `stale = computed(() => !lastCheckAt || Date.now() - Date.parse(lastCheckAt) > 7 * 86_400_000)`. Show the stale hint only when `lastCheckAt` is set and older than 7 days.
+  1. In `ValveComponent`, add `canCheck = computed(...)`, true when all three `setup` flags are true and `checking` is false, and `stale = computed(() => !lastCheckAt || Date.now() - Date.parse(lastCheckAt) > 7 * 86_400_000)`. Show the stale hint only when `lastCheckAt` is set and older than 7 days.
   2. The Check now button is disabled unless `canCheck()`, and shows "Checking…" while `checking`. Next to it, show "Last checked: {{ lastCheckAt | date: 'MMM d, HH:mm' }}", the stale hint "Valve deletes replays after a few weeks. Check regularly." and `lastError` in red.
-  3. Match rows show `playedAt | date`, the mode label ("Premier", "Competitive" or "mode unknown"; `wingman` shows "Wingman"), the map once known, and the per-status UI from the design (`pending`, `available`, `queued`, `downloading` with %, `added` link `/match/:demoId`, `expired`, `skipped`, and `failed` with Retry). Download and Retry call `downloadMatch` and replace `status` with the response. A 409 or 404 message shows inline on the row.
-  4. Polling: `setInterval(1500)` reloads status only while `checking || download || some(queued|downloading)`. It starts after any action and is cleared when idle and in `ngOnDestroy`.
+  3. Match rows show `playedAt | date`, the mode label ("Premier", "Competitive" or "mode unknown"; `wingman` shows "Wingman"), the map once known, and this per-status UI:
+     - `pending`: "Not resolved yet, check again"
+     - `available`: a Download button
+     - `queued`: "Waiting…"
+     - `downloading`: "Downloading 42%" (without the number when `pct` is null). The percentage is in `status().download`, not on the match.
+     - `added`: a link to `/match/:demoId`
+     - `expired`: "Valve no longer has this demo"
+     - `skipped`: "Skipped"
+     - `failed`: the error and a Retry button
+
+     Download and Retry call `downloadMatch` and replace `status` with the response. An error message from the request (404, 409 or 500) shows inline on the row.
+  4. Polling: `setInterval(1500)` reloads status only while `checking || download || some(queued|downloading)`. It starts after any action and is cleared when idle and in `ngOnDestroy`. A failed poll keeps the last status and tries again on the next tick.
   5. Empty states: with setup incomplete, show only the checklist. With setup complete and no matches, show "No matches yet. Play a Premier or Competitive match, then Check now."
 - Tests: TS-73, TS-48, TS-50, TS-51 (UI part), TS-52 (Valve side)
 - Verify: `cd frontend && npm run build && npm run e2e:typecheck && npm run e2e`, then walk through TS-48 and TS-51 with real Steam.
@@ -615,11 +676,11 @@ Conventions used below:
 ### T-21: Library: Valve badge, played-at date and download line  [S]
 - Refs: FR-26, spec behavior 7
 - Depends on: T-9, T-17, T-18
-- Files: `frontend/src/app/pages/library.ts`, `frontend/e2e/library.spec.ts`, `frontend/e2e/support/fixtures.ts`
+- Files: `frontend/src/app/pages/library/library.component.ts`, `.html` and `.scss`, `frontend/e2e/library.spec.ts`, `frontend/e2e/support/fixtures.ts`
 - Steps:
   0. In the same commit, give `FakeApi` a default answer for `GET /api/valve/status`: `{ json: valveStatus() }` from `support/data.ts` (T-18). A spec can still replace it with `api.on`. Without it, every spec that opens the Library fails with "No fake answer for GET /api/valve/status".
-  1. Show a `<span class="badge">Valve</span>` when `d.source === 'valve'`. The date shows `(d.playedAt ?? d.uploadedAt) | date: 'MMM d, HH:mm'`.
-  2. Add `valve = signal<ValveStatus | null>(null)`, loaded on init with errors ignored. `valveActive = computed(() => !!valve()?.download || !!valve()?.matches.some(m => m.status === 'queued' || m.status === 'downloading'))`. `busy` becomes `parse states || valveActive()`, and the 1.5 s tick refreshes both demos and the Valve status.
+  1. In `library.component.html`, show a `<span class="badge">Valve</span>` when `d.source === 'valve'`. No `.badge` style exists yet, so add it to `library.component.scss`. The date shows `(d.playedAt ?? d.uploadedAt) | date: 'MMM d, HH:mm'`.
+  2. In `LibraryComponent`, add `valve = signal<ValveStatus | null>(null)`, loaded on init with `ApiService.valveStatus()` (T-18) and errors ignored. `valveActive = computed(() => !!valve()?.download || !!valve()?.matches.some(m => m.status === 'queued' || m.status === 'downloading'))`. `busy` becomes `parse states || valveActive()`, and the 1.5 s tick refreshes both demos and the Valve status.
   3. While `valve()?.download` is set, show "Downloading a match from Valve… {{ pct }}%" (without the % when `pct` is null).
   4. The drop-zone hint becomes "or click to choose .dem files. To fetch your Premier and Competitive matches, use Valve matches.", with a `routerLink="/valve"` that has `(click)="$event.stopPropagation()"`.
 - Tests: TS-74, TS-44, TS-51 (Library part)
@@ -629,7 +690,7 @@ Conventions used below:
 
 ### T-22: Docs and final audits  [S]
 - Refs: FR-23, FR-24, FR-25, FR-27, FR-29, DoD
-- Depends on: T-1..T-21, T-23..T-28
+- Depends on: T-1..T-21, T-23..T-29
 - Files: `README.md`, `CLAUDE.md`
 - Steps:
   1. README:
@@ -639,20 +700,21 @@ Conventions used below:
      - `.env` keys `STEAM_API_KEY`, `APP_ORIGIN` and `HOST`.
      - The backend now binds to 127.0.0.1 only.
      - Manual download from CS2 becomes optional.
-  2. CLAUDE.md:
+  2. CLAUDE.md. The Playwright commands and the frontend file rules are already there. Add or change:
      - The `backend/src/steam/` folder and `data/steam.json` in the storage list.
      - The global guard and Host/Origin allowlist.
      - "Me" resolution is now the signed-in account (`settings.json` mirrors it). Replace the "Pick your player first" wording.
      - Env vars must be read at call time.
-     - The new test files and the `test/helpers/temp-data-dir` rule.
-     - Frontend `Api.auth`/`me` and `authInterceptor`.
+     - The new test files and the `test/helpers/temp-data-dir` rule. `npm test` runs all backend tests, not only the analyzer tests.
+     - Data files: `writeJson` retries a locked file for about 100 ms and then throws. `readJson` returns the default only for a missing file and otherwise throws `UnreadableFileError`, which must not be turned into a default. `SteamStore.update()` replaces the state object.
+     - Frontend `ApiService.auth`/`me` and `authInterceptor`, and `pages/valve/` in the list of lazy routes.
      - Parsing: replace "synchronous and CPU-heavy" with one child process per demo (`parse-child.ts`, `parse-runner.ts`, `PARSE_TIMEOUT_MS`, why `spawn` and not `fork`). Keep the queue, re-queue and `MATCH_DATA_VERSION` notes.
-     - Playwright: add `npm run e2e` and `npm run e2e:typecheck`, the `FakeApi` rule (a call with no fake answer fails the test) and port 4311. Replace the "there are no spec files" note. `npm test` still doesn't work in `frontend/`.
+     - Playwright: `FakeApi` answers `GET /api/valve/status` by default (T-21).
      - An account switch clears `steam.json` through `AuthService.clearAccount()`.
   3. Run TS-55, TS-56, TS-57 and TS-75, plus the full manual end-to-end walkthrough.
 - Tests: TS-55, TS-56, TS-57, TS-75
 - Verify: the commands under "Verification → Full feature".
-- Done when: README and CLAUDE.md mention `STEAM_API_KEY`, `APP_ORIGIN`, `HOST`, `data/steam.json` and the 127.0.0.1 default. CLAUDE.md mentions `parse-child.ts` and `npm run e2e`, and no longer says that parsing is synchronous or that there are no spec files. TS-55, TS-56, TS-57 and TS-75 pass. Every Definition of Done box is ticked.
+- Done when: README and CLAUDE.md mention `STEAM_API_KEY`, `APP_ORIGIN`, `HOST`, `data/steam.json` and the 127.0.0.1 default. CLAUDE.md mentions `parse-child.ts` and `UnreadableFileError`, and no longer says that parsing is synchronous. TS-55, TS-56, TS-57 and TS-75 pass. Every Definition of Done box is ticked.
 - [ ] Done
 
 ## Test scenarios
@@ -1204,6 +1266,32 @@ TS-39 and TS-41 to TS-44 are now also automated in `frontend/e2e/` (`auth`, `mat
 - Covers: FR-27 · Manual because it needs two real Steam accounts
 - **Given** signed in with (b) and (c) done and at least one match listed, **when** you open http://localhost:4310/api/auth/steam/login and sign in on Steam with the second account, **then** the topbar shows the second account, `/valve` shows (b) and (c) missing and no matches, and the Library still lists every demo.
 
+### Added for the failed sign-out (FR-7) and locked files (BUG-4 to BUG-7)
+
+#### TS-76: failed sign-out  [ui]
+- Covers: FR-7 · Spec: `auth.spec.ts` · Two tests
+- (a) **Given** signed in as ME on the Library (`GET /api/demos` → `[]`), and `POST /api/auth/steam/logout` → 500 `{ "statusCode": 500, "message": "Internal server error" }`:
+  - Click "Sign out" → "Sign-out failed, try again" shows, "Playing as Me" still shows, and the "Sign in through Steam" link does not.
+  - Change the logout answer to 200 `{ "ok": true }` and click "Sign out" again → the wall shows, without the message.
+  - Set the auth status to signed in again and load `/`, as the return from Steam does → "Playing as Me" shows, without the message.
+- (b) **Given** the same 500, but `GET /api/auth/status` answers signed out after the page has loaded, **when** you click "Sign out", **then** the wall shows, without the message.
+
+#### TS-77: valve lock: a sign-out or switch that fails leaves running work alone  [unit]
+- Covers: FR-7, FR-27, BUG-4
+- **Given** ME is signed in and `lockFile(t, 'steam.json')` is active, **when** `auth.logout()` or a switch to OTHER throws `EPERM`, **then** `store.get()` is unchanged, and:
+  - (a) A `waiting` QR flow stays `waiting`, and `cancelLoginAttempt` was not called.
+  - (b) A check held in `nextCode` isn't aborted and `checking` stays true. After the lock ends and `nextCode` returns `none`, `lastCheckAt` is set and `checking` is false.
+  - (c) A held download isn't aborted, and M2 stays `queued`. After the lock ends and the download is released, both matches end as `added`.
+- After the lock ends, `auth.logout()` succeeds and stops the work as in TS-29 and TS-66.
+
+#### TS-78: valve lock: steam.json locked while a job saves  [unit]
+- Covers: FR-13, FR-14, FR-17, FR-19
+- An unhandled rejection or uncaught error fails the test run, so each case also proves that the backend keeps running.
+  - (a) QR: locked when `authenticated` arrives for ME → state `failed`, error "Could not save the login, try again", `gc` is null. A new flow after the lock ends with `approved`.
+  - (b) Check: locked when `nextCode` returns `next C2` → the check ends with `checking: false`, `latestShareCode` is still C1 and C2 isn't in `matches`. A check after the lock finds C2.
+  - (c) Download: locked while the fake `download` is held, then released → the match is `downloading` while the lock lasts, and `added` with its `demoId` within 3 s after it ends. `demos.add` was called once. A `requestDownload` during a lock throws, and that match stays `available`.
+  - (d) Start: `steam.json` has M1 `downloading` and is locked for saving → the `ValveService` constructor doesn't throw, and M1 is `available` within 3 s after the lock ends.
+
 ## Verification
 
 ### Per task
@@ -1218,7 +1306,7 @@ cd frontend && npm run e2e:typecheck        # typecheck of the Playwright specs
 cd frontend && npm run e2e                  # all UI tests, no backend needed
 cd backend && node --test --test-name-pattern="runner:|demos queue:|BUG-1:" -r ts-node/register/transpile-only test/demos.test.ts
 cd backend && node --test --test-name-pattern="openid:|nonce:|guard:" -r ts-node/register/transpile-only test/steam.test.ts
-cd backend && node --test --test-name-pattern="valve check:|gc:" -r ts-node/register/transpile-only test/valve.test.ts
+cd backend && node --test --test-name-pattern="valve check:|valve switch:|valve lock:|gc:" -r ts-node/register/transpile-only test/valve.test.ts
 cd backend && npm run dev   +   cd frontend && npm start   # manual E2E at http://localhost:4310
 ```
 Then run the API scenarios TS-31 to TS-38 and TS-61 to TS-64, and the manual scenarios TS-39 to TS-57 and TS-75. The parts of TS-39 to TS-54 that a faked API can cover are automated in `frontend/e2e/`, so the user only walks through what needs real Steam, a phone, CS2 or Valve servers.
@@ -1252,7 +1340,7 @@ Before you start: `backend/.env` contains `STEAM_API_KEY=...`, the backend is st
 | FR-4 | T-7 | TS-9, TS-10, TS-31, TS-35 |
 | FR-5 | T-6, T-8 | TS-31, TS-39, TS-41 |
 | FR-6 | T-6, T-9 | TS-34 |
-| FR-7 | T-6, T-12, T-14, T-17 | TS-11, TS-29, TS-37, TS-54 |
+| FR-7 | T-6, T-12, T-14, T-17, T-29 | TS-11, TS-29, TS-37, TS-54, TS-76, TS-77 |
 | FR-8 | T-9 | TS-42 |
 | FR-9 | T-9 | TS-43 |
 | FR-10 | T-9 | TS-38, TS-44 |
@@ -1272,16 +1360,18 @@ Before you start: `backend/.env` contains `STEAM_API_KEY=...`, the backend is st
 | FR-24 | T-2 | TS-35 |
 | FR-25 | T-3, T-13 | TS-11, TS-21, TS-56 |
 | FR-26 | T-1, T-21 | TS-30, TS-44, TS-74 |
-| FR-27 | T-26, T-11, T-12, T-14, T-15, T-17 | TS-65, TS-66, TS-67, TS-68, TS-75 |
+| FR-27 | T-26, T-11, T-12, T-14, T-15, T-17 | TS-65, TS-66, TS-67, TS-68, TS-75, TS-77 |
 | FR-28 | T-27, T-28 | TS-69, TS-70 |
 | FR-29 | T-23, T-24, T-25, T-17 | TS-58 to TS-64, TS-74 |
 
-UI coverage added to earlier rows: FR-11 and FR-12 → TS-71, FR-13 → TS-72, FR-14, FR-17 and FR-22 → TS-73.
+UI coverage added to earlier rows: FR-11 and FR-12 → TS-71, FR-13 → TS-72, FR-14, FR-17 and FR-22 → TS-73. Locked-file coverage: FR-13, FR-14, FR-17 and FR-19 → TS-78.
 
 ## Definition of Done
-- [ ] Every task's "Done when" criteria are met, and every TS passes: unit TS-1 to TS-30, TS-58 to TS-60 and TS-65 to TS-68 run, API TS-31 to TS-38 and TS-61 to TS-64 run, UI TS-69 to TS-74 run, manual TS-39 to TS-57 and TS-75 walked through, including TS-47 with the second account. The one exception is TS-50(a), which is not run (PQ-5) and is covered by TS-19(b) and TS-22(b).
+- [ ] Every task's "Done when" criteria are met, and every TS passes: unit TS-1 to TS-30, TS-58 to TS-60, TS-65 to TS-68, TS-77 and TS-78 run, API TS-31 to TS-38 and TS-61 to TS-64 run, UI TS-69 to TS-74 and TS-76 run, manual TS-39 to TS-57 and TS-75 walked through, including TS-47 with the second account. The one exception is TS-50(a), which is not run (PQ-5) and is covered by TS-19(b) and TS-22(b).
 - [ ] `backend: npm test` and `npm run build` pass. `frontend: npm run build` passes with no new warnings, and `npm run e2e:typecheck` and `npm run e2e` pass. Only the BUG-2 test is marked `test.fail`.
 - [ ] No demo file can stop the backend or keep it from starting, and stopping the backend leaves no `parse-child` process (TS-60, TS-61, TS-63). The measured parse times are in `dev-log.md`.
+- [ ] A locked `steam.json` never stops the backend while it runs, never leaves a match stuck, and never leaves a sign-out or switch half done (`BUG-4:` tests, TS-77, TS-78). No code turns `UnreadableFileError` into a default.
+- [ ] New and changed components have separate `.component.ts`, `.html` and `.scss` files, with no inline templates or styles.
 - [ ] No test or agent check wrote to the real `data/` folder.
 - [ ] The new API shapes in `backend/src/types.ts` are mirrored in `frontend/src/app/types.ts`, and the `DemoMeta` fields are mirrored between `demos.service.ts` and the frontend copy.
 - [ ] `MATCH_DATA_VERSION` is unchanged, and existing demos are not re-parsed on restart (TS-57).
@@ -1307,6 +1397,7 @@ UI coverage added to earlier rows: FR-11 and FR-12 → TS-71, FR-13 → TS-72, F
   - [ ] QR only, renew and cancel (TS-46)
   - [ ] Loopback (TS-35)
   - [ ] Sign-out (TS-37, TS-54)
+  - [ ] FR-7: a failed sign-out keeps the user signed in and shows "Sign-out failed, try again", which is gone after a successful retry and after the next sign-in (TS-76)
   - [ ] FR-27: switch clears A, same account keeps everything, rejected sign-in changes nothing (TS-65)
   - [ ] FR-27: running work stops on a switch, nothing of A appears later (TS-66, TS-67, TS-68)
   - [ ] FR-28: no "you" for the viewed player, own match unchanged (TS-69, TS-70)
@@ -1322,6 +1413,7 @@ UI coverage added to earlier rows: FR-11 and FR-12 → TS-71, FR-13 → TS-72, F
 - **Deleting a demo right after its child is killed.** Windows may still hold the file. Mitigation: TS-62, and the fallback in T-25 step 3.
 - **ts-node start time in tests.** Each real child in TS-60 and in the existing BUG-1 test starts ts-node, so `npm test` gets slower by a few seconds. TS-58 and TS-59 avoid it with `.js` fakes and a fake `startParse`.
 - **A missed `epoch` check (FR-27).** One unguarded `await` in `ValveService` can store the old account's data. Mitigation: TS-67 and TS-68 hold every kind of work open across a switch.
+- **A save that fails in a background job (BUG-4 to BUG-6).** An uncaught throw from `store.update()` in a job or event handler ends the backend. Mitigation: the catch rules in T-12, T-14 and T-15, `saveWithRetry` in T-17, and TS-78.
 - **GC path doesn't work as documented (R-4, R-5).** This is the riskiest part. Mitigation: run T-15's real check as soon as T-12 gives a real token. If `requestGame` never answers with `matchList`, inspect the raw event payloads (log only redacted fields), then consider the fallbacks in ADR-3 before building the UI tasks T-20 and T-21. Matches stay `pending` instead of being lost.
 - **`game_type` values unknown (ADR-7).** Mitigation: T-15 logs the raw `gameType`/`playerCount`. Wingman filtering relies on the player count. Premier and Competitive show "mode unknown" until the table is filled (PQ-2).
 - **`unbzip2-stream` on a real 300 MB replay (ADR-5).** Mitigation: T-17's real download is the acceptance check. Fallback is `@commaai/unbzip2-stream`, swapped inside `download.ts` only.
@@ -1348,9 +1440,11 @@ UI coverage added to earlier rows: FR-11 and FR-12 → TS-71, FR-13 → TS-72, F
 8. **Design ADR-2 and `app.ts`, "no page chunk loads" while signed out.** Leaving out `<router-outlet>` stops the page from rendering and calling the API, but Angular's router still runs its initial navigation and resolves `loadComponent`, so the chunk may be fetched. This is harmless: the chunk holds no user data, and FR-5 only requires that pages are blocked. The plan doesn't test for it.
 9. **Design "Changes in `DemosService`", double queue entry.** Deleting and re-uploading a demo that is still `queued` leaves two queue entries for one id, and the object check alone would parse it twice. T-24 also skips any entry whose status isn't `queued`.
 10. **Design flow 2, `saveConfig` during a switch.** The design says to stop without writing but gives no answer for the request. T-11 returns 409 "Your account changed, try again".
+11. **Design flow 6, order in `clearAccount()`.** The design stops the running work first and clears the store last. Since the BUG-4 fix, a failed clear means the old account stays signed in, so its work must go on. T-12 clears the store first. The visible behavior is otherwise the same.
+12. **Design and spec, file names.** Both still name frontend files and classes from before commit 0aa3722 (`app.ts`, `pages/valve.ts`, `Api`). The open tasks here have the current names, so no change is needed.
 
 ## Planning questions
-All resolved by the user on 2026-12-21. The FR-27 to FR-29 update raised no new questions.
+All resolved by the user on 2026-12-21. The FR-27 to FR-29 update and the T-29 update raised no new questions.
 
 PQ-1 [decided by user: a] Should the plan add test seams to the Steam integrations (protected overridable `nextCode`, `gcSession`, `download` and `createSession`, plus a `deps` option on `withGcSession`)? (options: a) add the seams and unit-test FR-13 to FR-19 with fakes / b) keep the design's exact shapes and verify those FRs manually only; recommended: a, because the GC, QR and download paths are the riskiest and the manual checks need a real account, a phone and Valve servers.)
 

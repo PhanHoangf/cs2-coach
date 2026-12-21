@@ -42,3 +42,45 @@ test('TS-41: backend down shows Retry, which recovers', async ({ page, api }) =>
   await page.getByRole('button', { name: 'Retry' }).click();
   await expect(page.getByText('No demos yet.')).toBeVisible();
 });
+
+const LOGOUT = 'POST /api/auth/steam/logout';
+const logoutError = { status: 500, json: { statusCode: 500, message: 'Internal server error' } };
+
+test('TS-76: a failed sign-out shows a message until a retry succeeds', async ({ page, api }) => {
+  const signOut = page.getByRole('button', { name: 'Sign out' });
+  const message = page.getByText('Sign-out failed, try again');
+  const wallLink = page.getByRole('link', { name: 'Sign in through Steam' });
+  api.auth(signedIn());
+  api.on('GET /api/demos', { json: [] });
+  api.on(LOGOUT, logoutError);
+  api.expectStatus(500);
+  await page.goto('/');
+  await signOut.click();
+  await expect(message).toBeVisible();
+  await expect(page.getByText('Playing as Me')).toBeVisible();
+  await expect(wallLink).toHaveCount(0);
+
+  api.on(LOGOUT, { json: { ok: true } });
+  await signOut.click();
+  await expect(wallLink).toBeVisible();
+  await expect(message).toHaveCount(0);
+
+  // The return from Steam is a new page load.
+  api.auth(signedIn());
+  await page.goto('/');
+  await expect(page.getByText('Playing as Me')).toBeVisible();
+  await expect(message).toHaveCount(0);
+});
+
+test('TS-76: a failed sign-out that ends signed out shows the wall without the message', async ({ page, api }) => {
+  api.auth(signedIn());
+  api.on('GET /api/demos', { json: [] });
+  api.on(LOGOUT, logoutError);
+  api.expectStatus(500);
+  await page.goto('/');
+  await expect(page.getByText('Playing as Me')).toBeVisible();
+  api.auth(signedOut);
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('link', { name: 'Sign in through Steam' })).toBeVisible();
+  await expect(page.getByText('Sign-out failed, try again')).toHaveCount(0);
+});

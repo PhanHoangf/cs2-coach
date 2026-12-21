@@ -47,6 +47,8 @@ Out of scope:
   (*Where* parsing runs does change, see FR-29. Coach tab labels do change, see FR-28.)
 - BUG-2 (upload progress stays at 0%) and BUG-3 (Queued/Parsing rows never show), accepted by the
   user for now. FR-29 may fix BUG-3 as a side effect, but that is not required.
+- Extra saving or recovery of coach reviews and chat answers that can't be saved (BUG-5, see Edge
+  cases).
 
 ## User-facing behavior
 1. **Sign-in wall.** When no Steam identity is stored, every route (`/`, `/match/:id`, `/insights`,
@@ -101,7 +103,8 @@ Out of scope:
    match moves to `added` when the demo is in the library and queued for parsing. Fetched demos show a
    "Valve" badge in the Library.
 8. **Sign out.** Clears the Steam identity, the stored Steam token and the fetch credentials, then
-   shows the sign-in wall. Demos, parses and coach reports are kept (A-4).
+   shows the sign-in wall. Demos, parses and coach reports are kept (A-4). If it fails, the user stays
+   signed in and the page shows "Sign-out failed, try again" (FR-7).
 9. **Switching accounts without signing out.** If a different Steam account signs in, it starts with
    an empty Valve setup and match list, as if the previous account had signed out first. Signing in
    again with the same account changes nothing in the setup or list (FR-27).
@@ -143,6 +146,9 @@ FR-7 `POST /api/auth/steam/logout` deletes the identity, the GC refresh token, t
 share-code state from `data/steam.json`. It clears `settings.json` `steamId`/`name`, logs off any
 open GC session, and keeps `index.json`, demos, parses and reports. It stops any running check and
 download, and deletes their temp files.
+If sign-out fails, for example because the saved state can't be written, the user stays signed in and
+the page shows "Sign-out failed, try again". The message goes away once a retry succeeds, and it does
+not come back at the next sign-in. (Added 2026-12-21, from BUG-4.)
 
 **Match page and existing flows**
 
@@ -375,6 +381,10 @@ after a `MATCH_DATA_VERSION` change.
 - Logout during a check or download: both are aborted and cleaned up (FR-7).
 - Two tabs press Check now: one check (FR-14).
 - A demo already uploaded by hand: deduped (FR-21).
+- A coach review or chat answer can't be saved, for example because its file stays locked: the user
+  sees an error. The answer is not stored, a chat answer also disappears from the page, and getting
+  it again means asking (and paying) again. This is accepted behavior, not a bug. Ending without an
+  error would still be a bug (BUG-5).
 
 ## Risks and unknowns
 - **R-1 (accepted by user): the user's own account runs in a headless session.** During Check now
@@ -472,6 +482,10 @@ None.
 - 2026-12-21, BUG-1 → parse each demo in a separate child process (FR-29).
 - 2026-12-21, BUG-2 and BUG-3 → accepted for now, out of scope.
 - 2026-12-21, Playwright tests in `frontend/e2e/` → the user's own, to be used from now on.
+- 2026-12-21, failed sign-out (BUG-4) → the user stays signed in and sees "Sign-out failed, try again"
+  (FR-7).
+- 2026-12-21, unsaved coach answers (BUG-5) → accepted: the user sees an error, and losing a chat
+  answer is fine. No extra saving or recovery is built. Do not report it as a bug again.
 
 ## Acceptance criteria
 - [ ] With no Steam identity stored, every page shows the sign-in wall, and every `/api` route except
@@ -501,6 +515,10 @@ None.
       `localhost:3100`.
 - [ ] Sign-out removes the token and credentials from `data/steam.json`, shows the wall, and keeps all
       demos and reports.
+- [ ] FR-7: when `POST /api/auth/steam/logout` fails (e.g. a 500 because `data/steam.json` is locked),
+      the topbar still shows "Playing as <name>" and the page shows "Sign-out failed, try again".
+      Clicking "Sign out" again with a successful answer shows the wall without the message, and the
+      message is still gone after the next sign-in.
 - [ ] FR-27: with a token, auth code, latest share code, matches and `lastCheckAt` stored for account A,
       signing in as B leaves only B's identity in `data/steam.json`. Demos and reports are unchanged.
 - [ ] FR-27: the same setup, signing in again as A, keeps all of those values. A rejected sign-in
