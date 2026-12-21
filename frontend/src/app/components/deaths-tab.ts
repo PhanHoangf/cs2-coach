@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { Api } from '../api.service';
 import { DeathTag, DeathsResponse, MatchOverview, TAG_HELP, TAG_LABELS } from '../types';
 import { SnapshotComponent } from './snapshot';
@@ -42,6 +42,7 @@ const BAD_TAGS: DeathTag[] = ['untraded', 'team_flashed', 'isolated', 'moving', 
                   <span class="side-{{ x.side }}">{{ x.side }}</span>
                   <span>{{ clock(x.timeIntoRound) }}</span>
                   <span class="muted">{{ x.place || 'unknown spot' }}</span>
+                  <button class="small watch" (click)="watch.emit({ round: x.round, tick: x.tick - 6 * 64 })" title="Open the 2D replay 6 seconds before this death">▶ Watch</button>
                 </div>
                 <div class="line">Killed by <b>{{ x.killerName }}</b> ({{ x.killerWeapon }}) while holding {{ x.myWeapon || '?' }}</div>
                 <div class="line muted">
@@ -81,6 +82,7 @@ const BAD_TAGS: DeathTag[] = ['untraded', 'team_flashed', 'isolated', 'moving', 
     .line { overflow-wrap: anywhere; }
     .title { display: flex; flex-wrap: wrap; gap: 10px; font-weight: 600; font-size: 15px; margin-bottom: 6px; }
     .r { color: var(--accent); }
+    .watch { margin-left: auto; font-weight: 500; }
     .line { margin: 3px 0; }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
   `,
@@ -90,6 +92,8 @@ export class DeathsTab {
   demoId = input.required<string>();
   steamId = input.required<string>();
   match = input.required<MatchOverview>();
+  /** Asks the match page to open the 2D replay at this round / tick. */
+  watch = output<{ round: number; tick: number }>();
 
   data = signal<DeathsResponse | null>(null);
   error = signal<string | null>(null);

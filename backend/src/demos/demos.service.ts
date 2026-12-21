@@ -5,6 +5,8 @@ import * as path from 'path';
 import { DATA_DIR, DIRS, readJson, writeJson } from '../storage';
 import { MATCH_DATA_VERSION, parseDemo } from '../parser/parse-demo';
 import { MatchData } from '../types';
+import { buildReplays, REPLAY_VERSION } from '../replay/build-replay';
+import { ReplayRound } from '../replay/replay.types';
 
 export interface DemoMeta {
   id: string;
@@ -30,6 +32,8 @@ export class DemosService {
   private index: Record<string, DemoMeta> = readJson(INDEX, {});
   private queue: Promise<void> = Promise.resolve();
   private cache = new Map<string, MatchData>();
+  /** In-flight replay builds, so concurrent requests for one demo share a single pass over the file. */
+  private replayBuilds = new Map<string, Promise<void>>();
 
   constructor() {
     // Re-queue anything interrupted by a restart, and re-parse old cache versions.
@@ -75,6 +79,7 @@ export class DemosService {
     this.meta(id);
     for (const f of [path.join(DIRS.demos, `${id}.dem`), this.parsedFile(id), path.join(DIRS.reports, `${id}.md`), path.join(DIRS.reports, `${id}.chat.json`)])
       fs.rmSync(f, { force: true });
+    this.removeReplays(id);
     delete this.index[id];
     this.cache.delete(id);
     this.save();
@@ -93,6 +98,31 @@ export class DemosService {
     return data;
   }
 
+  /** Frame-by-frame data for one round. Built for all rounds on first request, then served from disk. */
+  async replay(id: string, round: number): Promise<ReplayRound> {
+    const match = this.match(id);
+    if (!match.rounds.some((r) => r.number === round)) throw new NotFoundException('Round not found');
+    const file = this.replayFile(id, round);
+    let data = readJson<ReplayRound | null>(file, null);
+    if (data?.version === REPLAY_VERSION) return data;
+
+    let build = this.replayBuilds.get(id);
+    if (!build) {
+      build = this.runQueued(() => {
+        const buf = fs.readFileSync(path.join(DIRS.demos, `${id}.dem`));
+        const started = Date.now();
+        const replays = buildReplays(buf, match);
+        for (const r of replays) writeJson(this.replayFile(id, r.round), r);
+        console.log(`Built replay for ${id} (${replays.length} rounds) in ${Date.now() - started} ms`);
+      }).finally(() => this.replayBuilds.delete(id));
+      this.replayBuilds.set(id, build);
+    }
+    await build;
+    data = readJson<ReplayRound | null>(file, null);
+    if (!data) throw new NotFoundException('Replay could not be built');
+    return data;
+  }
+
   readyIds(): string[] {
     return this.list().filter((m) => m.status === 'ready').map((m) => m.id);
   }
@@ -101,8 +131,25 @@ export class DemosService {
     return path.join(DIRS.parsed, `${id}.json`);
   }
 
+  private replayFile(id: string, round: number) {
+    return path.join(DIRS.replays, `${id}-r${round}.json`);
+  }
+
+  private removeReplays(id: string) {
+    for (const f of fs.readdirSync(DIRS.replays)) if (f.startsWith(`${id}-r`)) fs.rmSync(path.join(DIRS.replays, f), { force: true });
+  }
+
   private enqueue(id: string) {
-    this.queue = this.queue.then(() => new Promise<void>((resolve) => setImmediate(() => { this.parse(id); resolve(); })));
+    this.runQueued(() => this.parse(id));
+  }
+
+  /** Runs heavy, blocking demo work one job at a time. */
+  private runQueued<T>(fn: () => T): Promise<T> {
+    const job = this.queue.then(() => new Promise<T>((resolve, reject) => setImmediate(() => {
+      try { resolve(fn()); } catch (e) { reject(e); }
+    })));
+    this.queue = job.then(() => undefined, () => undefined);
+    return job;
   }
 
   private parse(id: string) {
@@ -112,6 +159,7 @@ export class DemosService {
     delete m.error;
     this.save();
     const started = Date.now();
+    this.removeReplays(id);
     try {
       const buf = fs.readFileSync(path.join(DIRS.demos, `${id}.dem`));
       const data = parseDemo(buf, id);

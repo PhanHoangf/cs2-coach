@@ -4,12 +4,13 @@ import { Api } from '../api.service';
 import { MatchOverview, PlayerStats } from '../types';
 import { DeathsTab } from '../components/deaths-tab';
 import { CoachTab } from '../components/coach-tab';
+import { ReplayStart, ReplayTab } from '../components/replay-tab';
 
-type Tab = 'overview' | 'deaths' | 'coach';
+type Tab = 'overview' | 'deaths' | 'replay' | 'coach';
 
 @Component({
   selector: 'app-match',
-  imports: [RouterLink, DeathsTab, CoachTab],
+  imports: [RouterLink, DeathsTab, CoachTab, ReplayTab],
   template: `
     <a routerLink="/" class="muted">← All demos</a>
     @if (error()) { <p class="loss">{{ error() }}</p> }
@@ -42,6 +43,7 @@ type Tab = 'overview' | 'deaths' | 'coach';
         <div class="tabs">
           <button [class.on]="tab() === 'overview'" (click)="tab.set('overview')">Overview</button>
           <button [class.on]="tab() === 'deaths'" (click)="tab.set('deaths')">My deaths</button>
+          <button [class.on]="tab() === 'replay'" (click)="tab.set('replay')">2D replay</button>
           <button [class.on]="tab() === 'coach'" (click)="tab.set('coach')">AI coach</button>
           <button class="link" (click)="forgetMe()">Not you? Change player</button>
         </div>
@@ -54,15 +56,15 @@ type Tab = 'overview' | 'deaths' | 'coach';
                 @for (r of m.rounds; track r.number) {
                   @let won = r.winnerTeam === meTeam();
                   @let side = mySide(r.number);
-                  <div class="rd" [class.w]="won" [class.l]="!won" [title]="'R' + r.number + ' ' + (side ?? '') + ' · ' + r.reason">
+                  <button class="rd" [class.w]="won" [class.l]="!won" [title]="'R' + r.number + ' ' + (side ?? '') + ' · ' + r.reason + ' · click to watch'" (click)="openReplay({ round: r.number })">
                     <span class="n">{{ r.number }}</span>
                     <span class="s side-{{ side }}">{{ side }}</span>
                     @if (diedIn().has(r.number)) { <span class="dead">✕</span> }
-                  </div>
+                  </button>
                   @if (r.number === 12) { <div class="half"></div> }
                 }
               </div>
-              <div class="muted small">Green = your team won · ✕ = you died that round</div>
+              <div class="muted small">Green = your team won · ✕ = you died that round · click a round to watch it</div>
             </div>
 
             <div class="card" style="margin-top: 16px">
@@ -88,7 +90,8 @@ type Tab = 'overview' | 'deaths' | 'coach';
               }
             </div>
           }
-          @case ('deaths') { <app-deaths-tab [demoId]="id()" [steamId]="api.settings().steamId!" [match]="m" /> }
+          @case ('deaths') { <app-deaths-tab [demoId]="id()" [steamId]="api.settings().steamId!" [match]="m" (watch)="openReplay($event)" /> }
+          @case ('replay') { <app-replay-tab [demoId]="id()" [match]="m" [me]="api.settings().steamId" [start]="replayStart()" /> }
           @case ('coach') { <app-coach-tab [demoId]="id()" [steamId]="api.settings().steamId!" /> }
         }
       }
@@ -104,7 +107,7 @@ type Tab = 'overview' | 'deaths' | 'coach';
     .tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
     .tabs .link { margin-left: auto; font-size: 12px; }
     .rounds { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
-    .rd { width: 34px; height: 46px; border-radius: 5px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 11px; position: relative; border: 1px solid var(--line); }
+    .rd { width: 34px; height: 46px; border-radius: 5px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 11px; position: relative; border: 1px solid var(--line); padding: 0; color: var(--text); }
     .rd.w { background: #183026; border-color: #2c5a44; }
     .rd.l { background: #2a1a19; border-color: #5a2f2c; }
     .rd .n { font-weight: 700; font-size: 12px; }
@@ -125,6 +128,8 @@ export class MatchPage implements OnInit {
   data = signal<MatchOverview | null>(null);
   error = signal<string | null>(null);
   tab = signal<Tab>('overview');
+  replayStart = signal<ReplayStart | null>(null);
+  private replayNonce = 0;
 
   meTeam = computed(() => this.data()?.players.find((p) => p.steamId === this.api.settings().steamId)?.team ?? null);
   otherTeam = computed(() => (this.meTeam() === 'A' ? 'B' : 'A'));
@@ -149,6 +154,11 @@ export class MatchPage implements OnInit {
 
   mySide(round: number) {
     return this.data()?.rounds[round - 1]?.players.find((p) => p.steamId === this.api.settings().steamId)?.side ?? null;
+  }
+
+  openReplay(s: ReplayStart) {
+    this.replayStart.set({ ...s, nonce: ++this.replayNonce });
+    this.tab.set('replay');
   }
 
   async pickMe(p: PlayerStats) {

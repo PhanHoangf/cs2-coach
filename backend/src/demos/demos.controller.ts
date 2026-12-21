@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, Delete, Get, Param, Post, Query, UploadedFiles, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Controller, Delete, Get, Param, ParseIntPipe, Post, Query, UploadedFiles, UseInterceptors } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { DIRS } from '../storage';
@@ -53,6 +53,12 @@ export class DemosController {
       walkable: m.walkable,
       bounds: m.bounds,
     };
+  }
+
+  /** 2D replay data for one round: positions every few ticks plus kills, shots, grenades and bomb events. */
+  @Get('demos/:id/replay/:round')
+  replay(@Param('id') id: string, @Param('round', ParseIntPipe) round: number) {
+    return this.demos.replay(id, round);
   }
 
   @Get('demos/:id/deaths')
