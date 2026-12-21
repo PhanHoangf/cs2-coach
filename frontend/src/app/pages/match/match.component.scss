@@ -1,0 +1,100 @@
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 14px 0 18px;
+}
+.bigscore {
+  font-size: 30px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.tabs button {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--muted);
+  padding: 10px 14px;
+}
+.tabs button.on {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+.tabs .link {
+  margin-left: auto;
+  font-size: 12px;
+}
+.rounds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.rd {
+  width: 34px;
+  height: 46px;
+  border-radius: 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  position: relative;
+  border: 1px solid var(--line);
+}
+.rd.w {
+  background: #183026;
+  border-color: #2c5a44;
+}
+.rd.l {
+  background: #2a1a19;
+  border-color: #5a2f2c;
+}
+.rd .n {
+  font-weight: 700;
+  font-size: 12px;
+}
+.rd .dead {
+  position: absolute;
+  top: -6px;
+  right: -4px;
+  color: var(--loss);
+  font-size: 11px;
+}
+.half {
+  width: 10px;
+}
+.small {
+  font-size: 12px;
+}
+table + table {
+  margin-top: 18px;
+}
+tr.me td {
+  background: #221d14;
+  color: var(--accent);
+}
+.pick {
+  margin-top: 10px;
+}
+.pickgrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.pickgrid > div {
+  display: grid;
+  gap: 6px;
+}
+.pbtn {
+  text-align: left;
+  display: flex;
+  justify-content: space-between;
+}

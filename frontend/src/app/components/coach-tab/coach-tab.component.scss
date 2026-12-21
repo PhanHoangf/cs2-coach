@@ -1,0 +1,47 @@
+.warn {
+  border-color: #6b4a2a;
+  margin-bottom: 16px;
+}
+pre {
+  background: var(--bg);
+  padding: 10px;
+  border-radius: 6px;
+}
+code {
+  background: var(--bg-3);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.intro button {
+  margin-top: 6px;
+}
+.chat {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+.msg {
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 16px;
+  max-width: 90%;
+}
+.msg.user {
+  justify-self: end;
+  background: #221d14;
+  border-color: #4a3b22;
+}
+.ask {
+  margin-top: 14px;
+  display: grid;
+  gap: 10px;
+}
+.sugg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.small {
+  font-size: 12px;
+}

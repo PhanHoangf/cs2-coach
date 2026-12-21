@@ -1,5 +1,5 @@
 import { Component, ElementRef, effect, input, viewChild } from '@angular/core';
-import { PlayerSnapshot } from '../types';
+import { PlayerSnapshot } from '../../types';
 
 /**
  * Top-down freeze frame of everyone's position at the moment of a death.
@@ -7,8 +7,8 @@ import { PlayerSnapshot } from '../types';
  */
 @Component({
   selector: 'app-snapshot',
-  template: `<canvas #c></canvas>`,
-  styles: `:host { display: block; } canvas { width: 100%; height: 100%; display: block; border-radius: 8px; background: #0b0e11; }`,
+  templateUrl: './snapshot.component.html',
+  styleUrl: './snapshot.component.scss',
 })
 export class SnapshotComponent {
   walkable = input.required<[number, number][]>();
@@ -16,6 +16,7 @@ export class SnapshotComponent {
   players = input.required<PlayerSnapshot[]>();
   victimId = input<string>();
   killerName = input<string>();
+  victimLabel = input('YOU');
   size = input(300);
 
   private canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('c');
@@ -84,7 +85,7 @@ export class SnapshotComponent {
       if (isVictim || isKiller) {
         ctx.font = '600 11px system-ui';
         ctx.fillStyle = isVictim ? '#fff' : '#f2b8b5';
-        const label = isVictim ? 'YOU' : p.name.slice(0, 14);
+        const label = (isVictim ? this.victimLabel() : p.name).slice(0, 14);
         const w = ctx.measureText(label).width;
         ctx.fillText(label, x + 11 + w > px - 2 ? x - 11 - w : x + 11, y + 4);
       }

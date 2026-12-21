@@ -1,0 +1,84 @@
+@if (data(); as d) {
+  @if (!d.deaths.length) {
+    <div class="card">
+      {{ viewedName() ?? 'You' }} didn't die once this match. Nothing to review here.
+    </div>
+  } @else {
+    <div class="card">
+      <div class="row" style="justify-content: space-between">
+        <h2>{{ d.summary.totalDeaths }} deaths — what they have in common</h2>
+        @if (filter()) {
+          <button class="small" (click)="filter.set(null)">Show all</button>
+        }
+      </div>
+      <div class="tags">
+        @for (t of tagRows(); track t.tag) {
+          <button
+            class="tagbar"
+            [class.sel]="filter() === t.tag"
+            [title]="help()[t.tag]"
+            (click)="filter.set(filter() === t.tag ? null : t.tag)"
+          >
+            <span class="lbl">{{ labels[t.tag] }}</span>
+            <span class="bar"><span [style.width.%]="t.pct" [class.bad]="t.bad"></span></span>
+            <span class="pct">{{ t.count }} · {{ t.pct }}%</span>
+          </button>
+        }
+      </div>
+      <div class="facts muted">
+        Deadliest spots: {{ placesText() }} · T side {{ d.summary.bySide.T }} / CT side
+        {{ d.summary.bySide.CT }}
+      </div>
+    </div>
+
+    <div class="deaths">
+      @for (x of shown(); track x.tick) {
+        <div class="card death">
+          <app-snapshot
+            [walkable]="match().walkable"
+            [bounds]="match().bounds"
+            [players]="x.snapshot"
+            [victimId]="x.victimSteamId"
+            [killerName]="x.killerName"
+            [victimLabel]="viewedName() ?? 'YOU'"
+            [size]="260"
+          />
+          <div class="body">
+            <div class="title">
+              <span class="r">R{{ x.round }}</span>
+              <span class="side-{{ x.side }}">{{ x.side }}</span>
+              <span>{{ clock(x.timeIntoRound) }}</span>
+              <span class="muted">{{ x.place || 'unknown spot' }}</span>
+            </div>
+            <div class="line">
+              Killed by <b>{{ x.killerName }}</b> ({{ x.killerWeapon }}) while holding
+              {{ x.myWeapon || '?' }}
+            </div>
+            <div class="line muted">
+              {{ x.teammatesAlive }} teammates vs {{ x.enemiesAlive }} enemies alive
+              @if (x.nearestTeammateDist !== null) {
+                · nearest teammate {{ x.nearestTeammateDist }}u
+              }
+              · {{ x.tradedBy ? 'traded by ' + x.tradedBy : 'not traded' }}
+            </div>
+            @if (x.attackersLast3s.length > 1) {
+              <div class="line muted">Damaged by: {{ x.attackersLast3s.join(', ') }}</div>
+            }
+            <div class="chips">
+              @for (t of x.tags; track t) {
+                <span class="chip" [class.bad]="isBad(t)" [title]="help()[t]">{{ labels[t] }}</span>
+              }
+              @for (f of x.flags; track f) {
+                <span class="chip flag">{{ f.replace('_', ' ') }}</span>
+              }
+            </div>
+          </div>
+        </div>
+      }
+    </div>
+  }
+} @else if (error()) {
+  <p class="loss">{{ error() }}</p>
+} @else {
+  <p class="muted">Analyzing…</p>
+}

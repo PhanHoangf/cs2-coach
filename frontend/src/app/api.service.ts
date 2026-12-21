@@ -1,7 +1,7 @@
 import { HttpClient, HttpEventType } from '@angular/common/http';
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { CoachView, DeathsResponse, DemoMeta, InsightsResponse, MatchOverview, Settings } from './types';
+import { AuthStatus, CoachView, DeathsResponse, DemoMeta, InsightsResponse, MatchOverview } from './types';
 
 export interface StreamEvent {
   type: 'text' | 'done' | 'error';
@@ -11,15 +11,28 @@ export interface StreamEvent {
 }
 
 @Injectable({ providedIn: 'root' })
-export class Api {
+export class ApiService {
   private http = inject(HttpClient);
-  readonly settings = signal<Settings>({ steamId: null, name: null });
+  /** null while the first status request is running. */
+  readonly auth = signal<AuthStatus | null>(null);
+  readonly backendDown = signal(false);
+  /** SteamID of the signed-in account. */
+  readonly me = computed(() => this.auth()?.steamId ?? null);
 
-  async loadSettings() {
-    this.settings.set(await firstValueFrom(this.http.get<Settings>('/api/settings')));
+  async loadAuth() {
+    try {
+      this.auth.set(await firstValueFrom(this.http.get<AuthStatus>('/api/auth/status')));
+      this.backendDown.set(false);
+    } catch {
+      this.backendDown.set(true);
+    }
   }
-  async saveSettings(s: Settings) {
-    this.settings.set(await firstValueFrom(this.http.put<Settings>('/api/settings', s)));
+  async logout() {
+    await firstValueFrom(this.http.post('/api/auth/steam/logout', null));
+    this.signedOut();
+  }
+  signedOut() {
+    this.auth.set({ signedIn: false, steamId: null, name: null });
   }
 
   demos() {
@@ -65,6 +78,7 @@ export class Api {
   async stream(url: string, body: unknown, onEvent: (e: StreamEvent) => void): Promise<void> {
     const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     if (!res.ok || !res.body) {
+      if (res.status === 401) this.signedOut();
       let message = `HTTP ${res.status}`;
       try { message = (await res.json()).message ?? message; } catch {}
       onEvent({ type: 'error', message });

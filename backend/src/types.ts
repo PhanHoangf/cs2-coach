@@ -176,3 +176,45 @@ export interface DeathSummary {
   bySide: Record<Side, number>;
   byTime: { bucket: string; deaths: number }[];
 }
+
+// ---- API shapes (Steam / Valve) ----
+
+export type ValveMatchStatus = 'pending' | 'available' | 'queued' | 'downloading' | 'added' | 'expired' | 'skipped' | 'failed';
+export type ValveMode = 'premier' | 'competitive' | 'wingman' | 'other';
+
+export interface AuthStatus {
+  signedIn: boolean;
+  steamId: string | null;
+  name: string | null;
+}
+
+export interface ValveMatchView {
+  shareCode: string;
+  matchId: string;
+  status: ValveMatchStatus;
+  playedAt?: string;
+  mode: ValveMode | null;
+  map?: string; // joined from DemoMeta once added
+  demoId?: string;
+  error?: string;
+}
+
+export interface ValveStatus {
+  setup: { apiKey: boolean; matchHistory: boolean; account: boolean };
+  authCodeMasked: string | null; // e.g. "ABCD-*****-**YZ"
+  latestShareCode: string | null;
+  lastCheckAt: string | null;
+  checking: boolean;
+  connectPending: boolean;
+  lastError: string | null;
+  download: { shareCode: string; pct: number | null } | null; // pct null if no content-length
+  matches: ValveMatchView[]; // newest first: playedAt ?? foundAt
+}
+
+export interface ConnectStatus {
+  flowId: string;
+  state: 'waiting' | 'scanned' | 'approved' | 'rejected' | 'expired' | 'cancelled' | 'failed';
+  qrUrl?: string; // only while waiting/scanned
+  expiresAt?: string;
+  error?: string;
+}

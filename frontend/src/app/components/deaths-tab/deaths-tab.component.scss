@@ -1,0 +1,82 @@
+.tags {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 12px;
+}
+.tagbar {
+  display: grid;
+  grid-template-columns: 170px 1fr 90px;
+  gap: 12px;
+  align-items: center;
+  background: none;
+  border: 1px solid transparent;
+  padding: 4px 8px;
+  text-align: left;
+}
+.tagbar:hover {
+  border-color: var(--line);
+}
+.tagbar.sel {
+  border-color: var(--accent);
+  background: #221d14;
+}
+.bar {
+  height: 8px;
+  background: var(--bg-3);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.bar span {
+  display: block;
+  height: 100%;
+  background: var(--muted);
+}
+.bar span.bad {
+  background: var(--warn);
+}
+.pct {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  font-size: 12px;
+}
+.facts {
+  font-size: 13px;
+}
+.deaths {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+.death {
+  display: grid;
+  grid-template-columns: 260px 1fr;
+  gap: 18px;
+  padding: 14px;
+}
+.body {
+  min-width: 0;
+}
+.line {
+  overflow-wrap: anywhere;
+}
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-weight: 600;
+  font-size: 15px;
+  margin-bottom: 6px;
+}
+.r {
+  color: var(--accent);
+}
+.line {
+  margin: 3px 0;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}

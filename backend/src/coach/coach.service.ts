@@ -80,17 +80,31 @@ export class CoachService {
   }
 
   async report(id: string, steamId: string, sink: StreamSink) {
+    try {
+      this.state(id); // a stored review that can't be read must not be replaced
+    } catch (e: any) {
+      return sink.error(e.message);
+    }
     const system = this.system(id, steamId);
     const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: 'user', content: REPORT_REQUEST }];
-    const msg = await this.run(system, messages, 'high', sink);
-    if (!msg) return;
-    const report = textOf(msg.content as StoredBlock[]);
-    writeJson(this.file(id), { steamId, report, reportContent: msg.content as StoredBlock[], chat: [] } satisfies CoachState);
-    fs.writeFileSync(path.join(DIRS.reports, `${id}.md`), report);
+    await this.run(system, messages, 'high', sink, (content) => {
+      const report = textOf(content);
+      writeJson(this.file(id), { steamId, report, reportContent: content, chat: [] } satisfies CoachState);
+      try {
+        fs.writeFileSync(path.join(DIRS.reports, `${id}.md`), report);
+      } catch (e) {
+        console.error(`Could not save the .md copy of the review for ${id}:`, e); // the app reads the JSON file
+      }
+    });
   }
 
   async chat(id: string, message: string, sink: StreamSink) {
-    const s = this.state(id);
+    let s: CoachState | null;
+    try {
+      s = this.state(id);
+    } catch (e: any) {
+      return sink.error(e.message);
+    }
     if (!s) return sink.error('Generate the review first.');
     const system = this.system(id, s.steamId);
     const messages: Anthropic.Beta.BetaMessageParam[] = [
@@ -99,10 +113,10 @@ export class CoachService {
       ...s.chat.map((t) => ({ role: t.role, content: t.content }) as Anthropic.Beta.BetaMessageParam),
       { role: 'user', content: message },
     ];
-    const msg = await this.run(system, messages, 'medium', sink);
-    if (!msg) return;
-    s.chat.push({ role: 'user', content: message }, { role: 'assistant', content: msg.content as StoredBlock[] });
-    writeJson(this.file(id), s);
+    await this.run(system, messages, 'medium', sink, (content) => {
+      s.chat.push({ role: 'user', content: message }, { role: 'assistant', content });
+      writeJson(this.file(id), s);
+    });
   }
 
   private system(id: string, steamId: string): Anthropic.Beta.BetaTextBlockParam[] {
@@ -113,12 +127,14 @@ export class CoachService {
     ];
   }
 
+  /** Streams the answer and stores it with `save` before it reports `done`. */
   private async run(
     system: Anthropic.Beta.BetaTextBlockParam[],
     messages: Anthropic.Beta.BetaMessageParam[],
     effort: 'medium' | 'high',
     sink: StreamSink,
-  ): Promise<Anthropic.Beta.BetaMessage | null> {
+    save: (content: StoredBlock[]) => void,
+  ): Promise<void> {
     try {
       this.client ??= new Anthropic();
       const stream = this.client.beta.messages.stream({
@@ -136,7 +152,14 @@ export class CoachService {
       const msg = await stream.finalMessage();
       if (msg.stop_reason === 'refusal') {
         sink.error('The model declined to answer this one. Try rephrasing.');
-        return null;
+        return;
+      }
+      try {
+        save(msg.content as StoredBlock[]);
+      } catch (e) {
+        console.error('Could not save the coach answer:', e);
+        sink.error('The answer could not be saved. Another program may be using its file. Try again.');
+        return;
       }
       sink.done({
         stopReason: msg.stop_reason,
@@ -149,10 +172,8 @@ export class CoachService {
           cacheWrite: msg.usage.cache_creation_input_tokens ?? 0,
         },
       });
-      return msg;
     } catch (e) {
       sink.error(describeError(e));
-      return null;
     }
   }
 
