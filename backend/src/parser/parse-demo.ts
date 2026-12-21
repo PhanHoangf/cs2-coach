@@ -15,6 +15,8 @@ import {
 
 export const MATCH_DATA_VERSION = 1;
 const TICK_RATE = 64;
+/** A demo starts with a 16-byte header. The native parser aborts the whole process on anything shorter. */
+const MIN_DEMO_BYTES = 16;
 
 type Row = Record<string, any>;
 
@@ -87,6 +89,7 @@ function cleanWeapon(w: unknown): string {
 }
 
 export function parseDemo(buf: Buffer, demoId: string): MatchData {
+  if (buf.length < MIN_DEMO_BYTES) throw new Error('File is too small to be a CS2 demo');
   const header = parseHeader(buf) ?? {};
   const map: string = header.map_name ?? 'unknown';
 

@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { Api } from '../api.service';
-import { DeathTag, DeathsResponse, MatchOverview, TAG_HELP, TAG_LABELS } from '../types';
+import { DeathTag, DeathsResponse, MatchOverview, TAG_HELP, TAG_HELP_NEUTRAL, TAG_LABELS } from '../types';
 import { SnapshotComponent } from './snapshot';
 
 const BAD_TAGS: DeathTag[] = ['untraded', 'team_flashed', 'isolated', 'moving', 'unused_util', 'eco_loss', 'late'];
@@ -11,7 +11,7 @@ const BAD_TAGS: DeathTag[] = ['untraded', 'team_flashed', 'isolated', 'moving', 
   template: `
     @if (data(); as d) {
       @if (!d.deaths.length) {
-        <div class="card">You didn't die once this match. Nothing to review here.</div>
+        <div class="card">{{ viewedName() ?? 'You' }} didn't die once this match. Nothing to review here.</div>
       } @else {
         <div class="card">
           <div class="row" style="justify-content: space-between">
@@ -20,7 +20,7 @@ const BAD_TAGS: DeathTag[] = ['untraded', 'team_flashed', 'isolated', 'moving', 
           </div>
           <div class="tags">
             @for (t of tagRows(); track t.tag) {
-              <button class="tagbar" [class.sel]="filter() === t.tag" [title]="help[t.tag]" (click)="filter.set(filter() === t.tag ? null : t.tag)">
+              <button class="tagbar" [class.sel]="filter() === t.tag" [title]="help()[t.tag]" (click)="filter.set(filter() === t.tag ? null : t.tag)">
                 <span class="lbl">{{ labels[t.tag] }}</span>
                 <span class="bar"><span [style.width.%]="t.pct" [class.bad]="t.bad"></span></span>
                 <span class="pct">{{ t.count }} · {{ t.pct }}%</span>
@@ -35,7 +35,7 @@ const BAD_TAGS: DeathTag[] = ['untraded', 'team_flashed', 'isolated', 'moving', 
         <div class="deaths">
           @for (x of shown(); track x.tick) {
             <div class="card death">
-              <app-snapshot [walkable]="match().walkable" [bounds]="match().bounds" [players]="x.snapshot" [victimId]="x.victimSteamId" [killerName]="x.killerName" [size]="260" />
+              <app-snapshot [walkable]="match().walkable" [bounds]="match().bounds" [players]="x.snapshot" [victimId]="x.victimSteamId" [killerName]="x.killerName" [victimLabel]="viewedName() ?? 'YOU'" [size]="260" />
               <div class="body">
                 <div class="title">
                   <span class="r">R{{ x.round }}</span>
@@ -51,7 +51,7 @@ const BAD_TAGS: DeathTag[] = ['untraded', 'team_flashed', 'isolated', 'moving', 
                 </div>
                 @if (x.attackersLast3s.length > 1) { <div class="line muted">Damaged by: {{ x.attackersLast3s.join(', ') }}</div> }
                 <div class="chips">
-                  @for (t of x.tags; track t) { <span class="chip" [class.bad]="isBad(t)" [title]="help[t]">{{ labels[t] }}</span> }
+                  @for (t of x.tags; track t) { <span class="chip" [class.bad]="isBad(t)" [title]="help()[t]">{{ labels[t] }}</span> }
                   @for (f of x.flags; track f) { <span class="chip flag">{{ f.replace('_', ' ') }}</span> }
                 </div>
               </div>
@@ -90,12 +90,14 @@ export class DeathsTab {
   demoId = input.required<string>();
   steamId = input.required<string>();
   match = input.required<MatchOverview>();
+  /** Name of the viewed player, or null when the match is the signed-in user's own. */
+  viewedName = input<string | null>(null);
 
   data = signal<DeathsResponse | null>(null);
   error = signal<string | null>(null);
   filter = signal<DeathTag | null>(null);
   labels = TAG_LABELS;
-  help = TAG_HELP;
+  help = computed(() => (this.viewedName() ? TAG_HELP_NEUTRAL : TAG_HELP));
 
   shown = computed(() => {
     const f = this.filter();

@@ -137,7 +137,7 @@ export class LibraryPage implements OnInit, OnDestroy {
   }
 
   score(d: DemoMeta): { text: string; result: 'W' | 'L' | 'D' | null } {
-    const me = this.api.settings().steamId;
+    const me = this.api.me();
     let mine = d.scoreA ?? 0, theirs = d.scoreB ?? 0, known = false;
     if (me && d.teamB?.includes(me)) { [mine, theirs] = [theirs, mine]; known = true; }
     else if (me && d.teamA?.includes(me)) known = true;

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Injectable, Put } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Injectable, Put } from '@nestjs/common';
 import * as path from 'path';
 import { DATA_DIR, readJson, writeJson } from '../storage';
 
@@ -27,7 +27,7 @@ export class SettingsController {
   @Get() get() {
     return this.settings.get();
   }
-  @Put() put(@Body() body: Partial<Settings>) {
-    return this.settings.set({ steamId: body.steamId ?? null, name: body.name ?? null });
+  @Put() put() {
+    throw new BadRequestException('Your player is your Steam account. Sign in with another account to change it.');
   }
 }

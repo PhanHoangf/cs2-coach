@@ -24,7 +24,7 @@ interface Turn {
     @if (!report() && !streaming()) {
       <div class="card intro">
         <h2>AI match review</h2>
-        <p class="muted">Claude reads the whole match from your point of view (every round, your deaths and their tags, economy, utility, trades) and writes a review focused on game sense, citing round numbers. Then you can ask follow-up questions.</p>
+        <p class="muted">Claude reads the whole match from {{ whose() }} point of view (every round, {{ whose() }} deaths and their tags, economy, utility, trades) and writes a review focused on game sense, citing round numbers. Then you can ask follow-up questions.</p>
         <button class="primary" (click)="generate()">Generate review</button>
       </div>
     }
@@ -35,7 +35,7 @@ interface Turn {
           <h2 style="margin: 0">Coach review</h2>
           @if (!streaming()) { <button class="small" (click)="generate()">Regenerate</button> }
         </div>
-        @if (streaming() === 'report' && !report()) { <p class="muted">Watching your match… this takes a minute.</p> }
+        @if (streaming() === 'report' && !report()) { <p class="muted">Watching {{ viewedName() ? 'the' : 'your' }} match… this takes a minute.</p> }
         <div class="markdown" [innerHTML]="html(report())"></div>
       </div>
     }
@@ -52,10 +52,10 @@ interface Turn {
       @if (!streaming()) {
         <div class="ask">
           <div class="sugg">
-            @for (s of suggestions; track s) { <button class="small" (click)="send(s)">{{ s }}</button> }
+            @for (s of suggestions(); track s) { <button class="small" (click)="send(s)">{{ s }}</button> }
           </div>
           <form class="row" (ngSubmit)="send(question)">
-            <input [(ngModel)]="question" name="q" placeholder="Ask the coach, e.g. what should I have done in round 14?" style="flex: 1" />
+            <input [(ngModel)]="question" name="q" [placeholder]="'Ask the coach, e.g. what should ' + (viewedName() ?? 'I') + ' have done in round 14?'" style="flex: 1" />
             <button class="primary" [disabled]="!question.trim()">Ask</button>
           </form>
         </div>
@@ -82,6 +82,8 @@ export class CoachTab {
   private api = inject(Api);
   demoId = input.required<string>();
   steamId = input.required<string>();
+  /** Name of the viewed player, or null when the match is the signed-in user's own. */
+  viewedName = input<string | null>(null);
 
   configured = signal<boolean | null>(null);
   report = signal('');
@@ -91,7 +93,13 @@ export class CoachTab {
   usage = signal<string | null>(null);
   question = '';
 
-  suggestions = ['Which of my deaths were avoidable?', 'How should I play my T side differently?', 'Was my utility usage good?', 'Where was my positioning worst?'];
+  whose = computed(() => (this.viewedName() ? `${this.viewedName()}'s` : 'your'));
+  suggestions = computed(() => {
+    const name = this.viewedName();
+    return name
+      ? [`Which of ${name}'s deaths were avoidable?`, `How should ${name} play the T side differently?`, `Was ${name}'s utility usage good?`, `Where was ${name}'s positioning worst?`]
+      : ['Which of my deaths were avoidable?', 'How should I play my T side differently?', 'Was my utility usage good?', 'Where was my positioning worst?'];
+  });
 
   lastAssistantText = computed(() => {
     const c = this.chat();

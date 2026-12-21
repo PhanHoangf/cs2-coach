@@ -193,6 +193,9 @@ export interface DemoMeta {
   scoreB?: number;
   teamA?: string[];
   teamB?: string[];
+  source?: 'upload' | 'valve';
+  shareCode?: string;
+  playedAt?: string;
 }
 
 export interface MatchOverview {
@@ -216,11 +219,6 @@ export interface InsightsResponse {
   steamId: string;
   demos: { id: string; map: string; deaths: number; kills: number; adr: number; summary: DeathSummary }[];
   summary: DeathSummary;
-}
-
-export interface Settings {
-  steamId: string | null;
-  name: string | null;
 }
 
 export interface CoachView {
@@ -256,3 +254,55 @@ export const TAG_HELP: Record<DeathTag, string> = {
   unused_util: 'Died holding 2+ grenades without throwing any that round',
   eco_loss: 'Your loadout was worth more than twice your killer\'s',
 };
+
+/** The same explanations for a match viewed as another player. Frontend only. */
+export const TAG_HELP_NEUTRAL: Record<DeathTag, string> = {
+  ...TAG_HELP,
+  untraded: 'No teammate killed the killer within 5 seconds',
+  flashed: 'An enemy flash blinded the player in the 2 seconds before the death',
+  team_flashed: 'A teammate (or the player\'s own flash) blinded the player in the 2 seconds before the death',
+  moving: 'The player was running (>110 u/s) while the killer stood still',
+  eco_loss: 'The player\'s loadout was worth more than twice the killer\'s',
+};
+
+// ---- API shapes (Steam / Valve) ----
+
+export type ValveMatchStatus = 'pending' | 'available' | 'queued' | 'downloading' | 'added' | 'expired' | 'skipped' | 'failed';
+export type ValveMode = 'premier' | 'competitive' | 'wingman' | 'other';
+
+export interface AuthStatus {
+  signedIn: boolean;
+  steamId: string | null;
+  name: string | null;
+}
+
+export interface ValveMatchView {
+  shareCode: string;
+  matchId: string;
+  status: ValveMatchStatus;
+  playedAt?: string;
+  mode: ValveMode | null;
+  map?: string; // joined from DemoMeta once added
+  demoId?: string;
+  error?: string;
+}
+
+export interface ValveStatus {
+  setup: { apiKey: boolean; matchHistory: boolean; account: boolean };
+  authCodeMasked: string | null; // e.g. "ABCD-*****-**YZ"
+  latestShareCode: string | null;
+  lastCheckAt: string | null;
+  checking: boolean;
+  connectPending: boolean;
+  lastError: string | null;
+  download: { shareCode: string; pct: number | null } | null; // pct null if no content-length
+  matches: ValveMatchView[]; // newest first: playedAt ?? foundAt
+}
+
+export interface ConnectStatus {
+  flowId: string;
+  state: 'waiting' | 'scanned' | 'approved' | 'rejected' | 'expired' | 'cancelled' | 'failed';
+  qrUrl?: string; // only while waiting/scanned
+  expiresAt?: string;
+  error?: string;
+}

@@ -16,6 +16,7 @@ export class SnapshotComponent {
   players = input.required<PlayerSnapshot[]>();
   victimId = input<string>();
   killerName = input<string>();
+  victimLabel = input('YOU');
   size = input(300);
 
   private canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('c');
@@ -84,7 +85,7 @@ export class SnapshotComponent {
       if (isVictim || isKiller) {
         ctx.font = '600 11px system-ui';
         ctx.fillStyle = isVictim ? '#fff' : '#f2b8b5';
-        const label = isVictim ? 'YOU' : p.name.slice(0, 14);
+        const label = (isVictim ? this.victimLabel() : p.name).slice(0, 14);
         const w = ctx.measureText(label).width;
         ctx.fillText(label, x + 11 + w > px - 2 ? x - 11 - w : x + 11, y + 4);
       }

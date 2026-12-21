@@ -24,15 +24,15 @@ type Tab = 'overview' | 'deaths' | 'coach';
         }
       </div>
 
-      @if (!meInMatch()) {
+      @if (!subject()) {
         <div class="card pick">
-          <h2>Which player are you?</h2>
-          <p class="muted">Pick yourself once. It's remembered for your other demos.</p>
+          <h2>You're not in this match</h2>
+          <p class="muted">View it as one of these players. This choice isn't saved.</p>
           <div class="pickgrid">
             @for (team of ['A', 'B']; track team) {
               <div>
                 @for (p of playersOf(team); track p.steamId) {
-                  <button class="pbtn" (click)="pickMe(p)">{{ p.name }} <span class="muted">{{ p.kills }}/{{ p.deaths }}</span></button>
+                  <button class="pbtn" (click)="viewAs.set(p.steamId)">{{ p.name }} <span class="muted">{{ p.kills }}/{{ p.deaths }}</span></button>
                 }
               </div>
             }
@@ -41,9 +41,11 @@ type Tab = 'overview' | 'deaths' | 'coach';
       } @else {
         <div class="tabs">
           <button [class.on]="tab() === 'overview'" (click)="tab.set('overview')">Overview</button>
-          <button [class.on]="tab() === 'deaths'" (click)="tab.set('deaths')">My deaths</button>
+          <button [class.on]="tab() === 'deaths'" (click)="tab.set('deaths')">{{ viewAs() ? 'Deaths' : 'My deaths' }}</button>
           <button [class.on]="tab() === 'coach'" (click)="tab.set('coach')">AI coach</button>
-          <button class="link" (click)="forgetMe()">Not you? Change player</button>
+          @if (viewAs()) {
+            <button class="link" (click)="viewAs.set(null)">Viewing as {{ viewAsName() }} · change</button>
+          }
         </div>
 
         @switch (tab()) {
@@ -62,7 +64,7 @@ type Tab = 'overview' | 'deaths' | 'coach';
                   @if (r.number === 12) { <div class="half"></div> }
                 }
               </div>
-              <div class="muted small">Green = your team won · ✕ = you died that round</div>
+              <div class="muted small">Green = {{ viewedName() ? viewedName() + "'s" : 'your' }} team won · ✕ = {{ viewedName() ?? 'you' }} died that round</div>
             </div>
 
             <div class="card" style="margin-top: 16px">
@@ -70,13 +72,13 @@ type Tab = 'overview' | 'deaths' | 'coach';
               @for (team of [meTeam()!, otherTeam()]; track team) {
                 <table>
                   <thead><tr>
-                    <th>{{ team === meTeam() ? 'Your team' : 'Enemy team' }}</th>
+                    <th>{{ team !== meTeam() ? 'Enemy team' : viewedName() ? viewedName() + "'s team" : 'Your team' }}</th>
                     <th class="num">K</th><th class="num">D</th><th class="num">A</th><th class="num">ADR</th><th class="num">HS%</th>
                     <th class="num" title="Opening kills / opening deaths">Opening</th><th class="num" title="Share of deaths a teammate traded within 5s">Traded %</th><th class="num">Util</th>
                   </tr></thead>
                   <tbody>
                     @for (p of playersOf(team); track p.steamId) {
-                      <tr [class.me]="p.steamId === api.settings().steamId">
+                      <tr [class.me]="p.steamId === subject()">
                         <td>{{ p.name }}</td>
                         <td class="num">{{ p.kills }}</td><td class="num">{{ p.deaths }}</td><td class="num">{{ p.assists }}</td>
                         <td class="num">{{ p.adr }}</td><td class="num">{{ p.hsPct }}</td>
@@ -88,8 +90,8 @@ type Tab = 'overview' | 'deaths' | 'coach';
               }
             </div>
           }
-          @case ('deaths') { <app-deaths-tab [demoId]="id()" [steamId]="api.settings().steamId!" [match]="m" /> }
-          @case ('coach') { <app-coach-tab [demoId]="id()" [steamId]="api.settings().steamId!" /> }
+          @case ('deaths') { <app-deaths-tab [demoId]="id()" [steamId]="subject()!" [match]="m" [viewedName]="viewedName()" /> }
+          @case ('coach') { <app-coach-tab [demoId]="id()" [steamId]="subject()!" [viewedName]="viewedName()" /> }
         }
       }
     } @else if (!error()) {
@@ -126,12 +128,20 @@ export class MatchPage implements OnInit {
   error = signal<string | null>(null);
   tab = signal<Tab>('overview');
 
-  meTeam = computed(() => this.data()?.players.find((p) => p.steamId === this.api.settings().steamId)?.team ?? null);
+  /** Player picked for a demo the signed-in account isn't in. Never saved. */
+  viewAs = signal<string | null>(null);
+
+  meInMatch = computed(() => !!this.data()?.players.some((p) => p.steamId === this.api.me()));
+  /** Whose point of view the page shows. */
+  subject = computed(() => (this.meInMatch() ? this.api.me() : this.viewAs()));
+  viewAsName = computed(() => this.data()?.players.find((p) => p.steamId === this.viewAs())?.name ?? '');
+  /** The viewed player's name in texts, or null when the page is about the signed-in user ("you"). */
+  viewedName = computed(() => (this.meInMatch() ? null : this.viewAsName() || 'this player'));
+  meTeam = computed(() => this.data()?.players.find((p) => p.steamId === this.subject())?.team ?? null);
   otherTeam = computed(() => (this.meTeam() === 'A' ? 'B' : 'A'));
-  meInMatch = computed(() => !!this.meTeam());
   myScore = computed(() => this.finalScore(this.meTeam()));
   theirScore = computed(() => this.finalScore(this.otherTeam()));
-  diedIn = computed(() => new Set(this.data()?.kills.filter((k) => k.victim === this.api.settings().steamId).map((k) => k.round) ?? []));
+  diedIn = computed(() => new Set(this.data()?.kills.filter((k) => k.victim === this.subject()).map((k) => k.round) ?? []));
 
   async ngOnInit() {
     try {
@@ -148,14 +158,7 @@ export class MatchPage implements OnInit {
   }
 
   mySide(round: number) {
-    return this.data()?.rounds[round - 1]?.players.find((p) => p.steamId === this.api.settings().steamId)?.side ?? null;
-  }
-
-  async pickMe(p: PlayerStats) {
-    await this.api.saveSettings({ steamId: p.steamId, name: p.name });
-  }
-  async forgetMe() {
-    await this.api.saveSettings({ steamId: null, name: null });
+    return this.data()?.rounds[round - 1]?.players.find((p) => p.steamId === this.subject())?.side ?? null;
   }
 
   prettyMap(m: string) {

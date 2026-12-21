@@ -8,11 +8,9 @@ import { DeathTag, InsightsResponse, TAG_HELP, TAG_LABELS } from '../types';
   imports: [RouterLink],
   template: `
     <h1>Your death patterns across all demos</h1>
-    @if (!api.settings().steamId) {
-      <p class="muted">Open a demo and pick your player first.</p>
-    } @else if (data(); as d) {
+    @if (data(); as d) {
       @if (!d.demos.length) {
-        <p class="muted">None of your parsed demos include you yet.</p>
+        <p class="muted">No parsed demos with you in them yet</p>
       } @else {
         <p class="muted">{{ d.summary.totalDeaths }} deaths over {{ d.demos.length }} matches.</p>
         <div class="grid two">
@@ -90,7 +88,7 @@ export class InsightsPage {
 
   constructor() {
     effect(() => {
-      const sid = this.api.settings().steamId;
+      const sid = this.api.me();
       if (sid) this.api.insights(sid).then((d) => this.data.set(d)).catch(() => {});
     });
   }
