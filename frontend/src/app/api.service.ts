@@ -40,6 +40,9 @@ export class Api {
   coachStatus() {
     return firstValueFrom(this.http.get<{ configured: boolean }>('/api/coach/status'));
   }
+  coachPrompt(id: string, steamId: string) {
+    return firstValueFrom(this.http.get(`/api/demos/${id}/coach/prompt`, { params: { steamId }, responseType: 'text' }));
+  }
   coach(id: string) {
     return firstValueFrom(this.http.get<CoachView>(`/api/demos/${id}/coach`));
   }

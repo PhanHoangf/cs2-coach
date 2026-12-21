@@ -73,6 +73,12 @@ export class CoachService {
     };
   }
 
+  /** The same instructions, match data and request the API call uses, as one text to paste into Claude.ai. */
+  prompt(id: string, steamId: string): string {
+    const digest = buildDigest(this.demos.match(id), steamId);
+    return `${SYSTEM_PROMPT}\n\n<match_data>\n${digest}\n</match_data>\n\n${REPORT_REQUEST}\n`;
+  }
+
   async report(id: string, steamId: string, sink: StreamSink) {
     const system = this.system(id, steamId);
     const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: 'user', content: REPORT_REQUEST }];

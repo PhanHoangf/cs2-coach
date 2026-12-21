@@ -2,7 +2,10 @@ import { AnalyzedDeath, MatchData, Side } from '../types';
 import { analyzeDeaths, TAG_LABELS } from '../analysis/death-analyzer';
 import { playerStats, summarizeDeaths } from '../analysis/aggregate';
 
-const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.max(0, Math.round(sec % 60))).padStart(2, '0')}`;
+const mmss = (sec: number) => {
+  const s = Math.max(0, Math.round(sec));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
 
 function buyLabel(avg: number): string {
   if (avg < 1500) return 'eco';
@@ -84,7 +87,7 @@ export function buildDigest(m: MatchData, steamId: string): string {
     const d = deathByRound.get(r.number);
     if (d) {
       lines.push(
-        `MY DEATH: ${mmss(d.timeIntoRound)} at ${d.place || '?'} by ${d.killerName} (${d.killerWeapon}) while holding ${d.myWeapon || '?'}; tags: ${d.tags.join(', ') || 'none'}; ${d.teammatesAlive} teammates vs ${d.enemiesAlive} enemies alive; nearest teammate ${d.nearestTeammateDist ?? 'n/a'}u; damaged by: ${d.attackersLast3s.join(', ') || '-'}; ${d.tradedBy ? `traded by ${d.tradedBy}` : 'not traded'}.`,
+        `MY DEATH: ${mmss(d.timeIntoRound)} at ${d.place || '?'} by ${d.killerName} (${d.killerWeapon}) while holding ${d.myWeapon || '?'}; tags: ${d.tags.join(', ') || 'none'}; ${d.teammatesAlive} teammates vs ${d.enemiesAlive} enemies alive; nearest teammate ${d.nearestTeammateDist == null ? 'n/a (none alive)' : `${d.nearestTeammateDist}u`}; damaged by: ${d.attackersLast3s.join(', ') || '-'}; ${d.tradedBy ? `traded by ${d.tradedBy}` : 'not traded'}.`,
       );
     } else lines.push('I survived this round.');
   }

@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { marked } from 'marked';
 import { Api, StreamEvent } from '../api.service';
@@ -18,6 +18,17 @@ interface Turn {
         <p>Create <code>backend/.env</code> with your Claude API key and restart the backend:</p>
         <pre>ANTHROPIC_API_KEY=sk-ant-...</pre>
         <p class="muted">Get a key at console.anthropic.com. The death analyzer works without it. Only the match summary (rounds, kills, positions as text) is sent to Claude, never the demo file.</p>
+        <p><strong>No key?</strong> Use "Copy prompt for Claude.ai" and paste it into a new chat at claude.ai. It holds the same instructions and match summary the app would send.</p>
+      </div>
+    }
+
+    @if (promptText()) {
+      <div class="card prompt-box">
+        <div class="row" style="justify-content: space-between">
+          <strong>Your browser blocked copying. The prompt is selected below: press Ctrl+C, then paste it into a new chat at claude.ai.</strong>
+          <button class="small" (click)="promptText.set(null)">Close</button>
+        </div>
+        <textarea #promptBox readonly rows="8" [value]="promptText()" (focus)="promptBox.select()"></textarea>
       </div>
     }
 
@@ -25,7 +36,10 @@ interface Turn {
       <div class="card intro">
         <h2>AI match review</h2>
         <p class="muted">Claude reads the whole match from your point of view (every round, your deaths and their tags, economy, utility, trades) and writes a review focused on game sense, citing round numbers. Then you can ask follow-up questions.</p>
-        <button class="primary" (click)="generate()">Generate review</button>
+        <div class="row">
+          <button class="primary" (click)="generate()" [disabled]="configured() === false">Generate review</button>
+          <button (click)="copyPrompt()">{{ copied() ? 'Copied ✓' : 'Copy prompt for Claude.ai' }}</button>
+        </div>
       </div>
     }
 
@@ -33,7 +47,12 @@ interface Turn {
       <div class="card">
         <div class="row" style="justify-content: space-between; margin-bottom: 4px">
           <h2 style="margin: 0">Coach review</h2>
-          @if (!streaming()) { <button class="small" (click)="generate()">Regenerate</button> }
+          @if (!streaming()) {
+            <div class="row" style="gap: 6px">
+              <button class="small" (click)="copyPrompt()">{{ copied() ? 'Copied ✓' : 'Copy prompt for Claude.ai' }}</button>
+              @if (configured() !== false) { <button class="small" (click)="generate()">Regenerate</button> }
+            </div>
+          }
         </div>
         @if (streaming() === 'report' && !report()) { <p class="muted">Watching your match… this takes a minute.</p> }
         <div class="markdown" [innerHTML]="html(report())"></div>
@@ -49,7 +68,9 @@ interface Turn {
         }
         @if (streaming() === 'chat' && !lastAssistantText()) { <div class="msg muted">Thinking…</div> }
       </div>
-      @if (!streaming()) {
+      @if (configured() === false) {
+        <p class="muted small" style="margin-top: 12px">Follow-up questions need an API key. Without one, paste the copied prompt into Claude.ai and ask there.</p>
+      } @else if (!streaming()) {
         <div class="ask">
           <div class="sugg">
             @for (s of suggestions; track s) { <button class="small" (click)="send(s)">{{ s }}</button> }
@@ -76,6 +97,8 @@ interface Turn {
     .ask { margin-top: 14px; display: grid; gap: 10px; }
     .sugg { display: flex; flex-wrap: wrap; gap: 6px; }
     .small { font-size: 12px; }
+    .prompt-box { margin-bottom: 16px; display: grid; gap: 10px; }
+    .prompt-box textarea { width: 100%; box-sizing: border-box; font: 12px/1.4 ui-monospace, monospace; background: var(--bg); color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 8px; resize: vertical; }
   `,
 })
 export class CoachTab {
@@ -89,6 +112,9 @@ export class CoachTab {
   streaming = signal<'report' | 'chat' | null>(null);
   error = signal<string | null>(null);
   usage = signal<string | null>(null);
+  copied = signal(false);
+  promptText = signal<string | null>(null);
+  promptBox = viewChild<ElementRef<HTMLTextAreaElement>>('promptBox');
   question = '';
 
   suggestions = ['Which of my deaths were avoidable?', 'How should I play my T side differently?', 'Was my utility usage good?', 'Where was my positioning worst?'];
@@ -115,6 +141,29 @@ export class CoachTab {
 
   html(md: string) {
     return marked.parse(md ?? '', { async: false }) as string;
+  }
+
+  async copyPrompt() {
+    this.error.set(null);
+    this.promptText.set(null);
+    let text: string;
+    try {
+      text = await this.api.coachPrompt(this.demoId(), this.steamId());
+    } catch (e: any) {
+      let msg = e?.message ?? String(e);
+      try { msg = JSON.parse(e.error).message ?? msg; } catch {}
+      this.error.set(`Couldn't load the prompt: ${msg}`);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      this.copied.set(true);
+      setTimeout(() => this.copied.set(false), 2500);
+    } catch {
+      // Clipboard blocked (permissions, embedded browser): show it selected so Ctrl+C works.
+      this.promptText.set(text);
+      setTimeout(() => this.promptBox()?.nativeElement.select());
+    }
   }
 
   async generate() {

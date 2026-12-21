@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Param, Post, Res } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, Param, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { CoachService, StreamSink } from './coach.service';
 import { DemosService } from '../demos/demos.service';
@@ -36,6 +36,15 @@ export class CoachController {
   get(@Param('id') id: string) {
     this.demos.meta(id);
     return this.coach.view(id);
+  }
+
+  /** Full review prompt as plain text, for pasting into Claude.ai when there is no API key. */
+  @Get('demos/:id/coach/prompt')
+  @Header('Content-Type', 'text/plain; charset=utf-8')
+  prompt(@Param('id') id: string, @Query('steamId') steamId?: string) {
+    const sid = steamId || this.settings.get().steamId;
+    if (!sid) throw new BadRequestException('Pick your player first');
+    return this.coach.prompt(id, sid);
   }
 
   @Post('demos/:id/coach/report')
