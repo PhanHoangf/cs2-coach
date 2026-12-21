@@ -237,3 +237,51 @@ Date: 2026-12-21
 - Unit TS-58 to TS-60 and TS-65, live TS-61 to TS-64, UI TS-69 and TS-70 → pass
 - `git status` shows only files the tasks changed, and the files in `data/` keep their timestamps
 - `MATCH_DATA_VERSION` unchanged, no dependency added
+
+---
+
+Bug fixes before M2 (BUG-4, BUG-5, BUG-6), approved by the user. `writeJson` now holds the retry that T-24 added to `DemosService`, so it covers every JSON file. Each bug also had its own cause. Shared verification for the three entries:
+- `cd backend && npm test` → pass (73/73, 7 runs in a row); `npm run build` → pass
+- Live, port 3187, throwaway `DATA_DIR`, real Windows locks, Steam and Claude faked: the repro steps of all three bugs → pass
+- Frontend not changed, so its build and e2e suite were not run
+- `ls -laR --time-style=full-iso data` → same output as before the live run
+- `MATCH_DATA_VERSION` unchanged, no dependency added
+
+## BUG-4 fix: sign-out or account switch can end half done — DONE
+Date: 2026-12-21
+Changed: `backend/src/storage.ts`, `backend/src/steam/steam-store.ts`, `backend/src/steam/auth.service.ts`, `backend/src/demos/demos.service.ts`, `backend/test/steam.test.ts`, `backend/test/helpers/lock-file.ts` (new)
+Tests added: five `BUG-4:` tests (failed before, pass after)
+Verification: see above; also 400 account switches without a pause → 0 failed
+Note for T-12: `clearAccount(next)` passes the new identity to `store.clear(next)`, so a switch is one save. Keep the parameter when adding the QR and Valve calls.
+Note for M2 and M3: `store.update()` now replaces the state object. Call `store.get()` again after an update instead of keeping the old reference.
+Open: whether the page should show an error when sign-out fails (FR-7 doesn't say).
+Suggested commit: "Make sign-out and account switch all or nothing when a file is locked"
+
+## BUG-5 fix: a finished coach answer is lost without a message — DONE
+Date: 2026-12-21
+Changed: `backend/src/coach/coach.service.ts`, `backend/test/coach.test.ts` (new)
+Tests added: four `BUG-5:` tests (failed before, pass after)
+Verification: see above
+Open: whether to do more than show an error when the lock lasts longer than about 100 ms (options in the bug file).
+Suggested commit: "Save the coach answer before reporting it as done"
+
+## BUG-6 fix: an upload can stay "Queued" — DONE
+Date: 2026-12-21
+Changed: `backend/src/demos/demos.service.ts`, `backend/test/demos.test.ts`
+Tests added: three `BUG-6:` tests (failed before, pass after)
+Verification: see above
+Suggested commit: "Keep parsing demos while index.json is locked"
+
+## BUG-7 fix: data is lost when a file can't be read at the start — DONE
+Date: 2026-12-21
+Changed: `backend/src/storage.ts`, `backend/src/demos/demos.service.ts`, `backend/src/steam/steam-store.ts`, `backend/src/settings/settings.service.ts`, `backend/src/coach/coach.service.ts`, `frontend/src/app/components/coach-tab/coach-tab.component.ts`, `backend/test/storage.test.ts` (new), `backend/test/demos.test.ts`, `backend/test/coach.test.ts`, `backend/test/helpers/lock-file.ts`, `frontend/e2e/match.spec.ts`
+Tests added: seven `BUG-7:` backend tests and one `BUG-7:` Playwright test (failed before, pass after)
+Verification:
+- `cd backend && npm test` → pass (80/80, 3 runs in a row); `npm run build` → pass
+- `cd frontend && npm run build`, `npm run e2e:typecheck`, `npm run e2e` → pass (23/23; the BUG-2 test is still `test.fail`)
+- Live, port 3187, throwaway `DATA_DIR`, real exclusive locks → pass (cases in the bug file)
+- `ls -laR --time-style=full-iso data` → same output as before the run
+- `MATCH_DATA_VERSION` unchanged, no dependency added
+Note for later tasks: `readJson` now throws `UnreadableFileError` for a locked or damaged file, and gives the default only for a missing one. Don't catch it and save a default. Pass `START_ATTEMPTS` for a file that is read once at the start.
+Open: whether the backend should start anyway and show the problem in the app (options in the bug file).
+Suggested commit: "Never treat an unreadable data file as empty"

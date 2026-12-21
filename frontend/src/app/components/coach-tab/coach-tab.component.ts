@@ -47,13 +47,14 @@ export class CoachTabComponent {
     this.api.coachStatus().then((s) => this.configured.set(s.configured)).catch(() => {});
     effect(() => {
       const id = this.demoId(), sid = this.steamId();
+      this.error.set(null);
       this.api.coach(id).then((v) => {
         // A review written for another player isn't shown.
         if (v.report && v.steamId === sid) {
           this.report.set(v.report);
           this.chat.set(v.chat);
         }
-      });
+      }).catch(() => this.error.set('Could not load the saved review. Reload the page to try again: a new review would replace it.'));
     });
   }
 

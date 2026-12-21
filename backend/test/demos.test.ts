@@ -1,4 +1,5 @@
 import './helpers/temp-data-dir';
+import { lockFile, lockReads } from './helpers/lock-file';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -303,6 +304,75 @@ test('demos queue: a locked index.json is retried, and never stops the queue', a
   const c = (await upload(service, 'C')).id;
   await settled();
   assert.equal(service.runs[2].id, c);
+});
+
+test('BUG-6: an upload while index.json is locked is parsed, and saved after the lock ends', async (t) => {
+  seed();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const service = new FakeParserService();
+  const lock = lockFile(t, 'index.json');
+  const { id } = await upload(service, 'A');
+  await settled();
+  assert.deepEqual(service.runs.map((r) => r.id), [id]);
+  service.runs[0].resolve(parsed(id));
+  await settled();
+  assert.equal(service.meta(id).status, 'ready');
+  t.mock.timers.tick(1000); // still locked, so it has to try once more
+  assert.deepEqual(savedIndex(), {});
+  lock.release();
+  t.mock.timers.tick(1000);
+  assert.equal(savedIndex()[id].status, 'ready');
+});
+
+test('BUG-6: a failed demo uploaded again while index.json is locked is parsed', async (t) => {
+  seed();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const service = new FakeParserService();
+  const { id } = await upload(service, 'A');
+  await settled();
+  service.runs[0].reject(new Error('boom'));
+  await settled();
+  const lock = lockFile(t, 'index.json');
+  await upload(service, 'A');
+  await settled();
+  assert.equal(service.runs.length, 2);
+  lock.release();
+  service.runs[1].resolve(parsed(id));
+  await settled();
+  assert.equal(savedIndex()[id].status, 'ready');
+});
+
+test('BUG-6: the backend starts and parses waiting demos while index.json is locked', async (t) => {
+  seed(meta({ id: 'a', status: 'parsing' }), meta({ id: 'b', status: 'queued' }));
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const lock = lockFile(t, 'index.json');
+  const service = new FakeParserService();
+  await settled();
+  assert.deepEqual(service.runs.map((r) => r.id), ['a']);
+  lock.release();
+  service.runs[0].resolve(parsed('a'));
+  await settled();
+  assert.deepEqual(service.runs.map((r) => r.id), ['a', 'b']);
+  assert.equal(savedIndex().a.status, 'ready');
+});
+
+test('BUG-7: a parsed match that cannot be read at the start stays ready, a damaged one is parsed again', async (t) => {
+  seed(meta({ id: 'locked', status: 'ready' }), meta({ id: 'damaged', status: 'ready' }), meta({ id: 'missing', status: 'ready' }));
+  fs.writeFileSync(parsedFile('locked'), JSON.stringify(parsed('locked')));
+  fs.writeFileSync(parsedFile('damaged'), '{"version":');
+  const lock = lockReads(t, 'locked.json');
+  const service = new FakeParserService();
+  await settled();
+  assert.equal(service.meta('locked').status, 'ready');
+  assert.throws(() => service.match('locked'), /Could not read locked\.json/);
+  lock.release();
+  assert.equal(service.match('locked').map, 'de_mirage');
+  for (const [i, id] of ['damaged', 'missing'].entries()) {
+    service.runs[i].resolve(parsed(id));
+    await settled();
+    assert.equal(service.match(id).map, 'de_mirage');
+  }
+  assert.deepEqual(service.runs.map((r) => r.id), ['damaged', 'missing']);
 });
 
 // A valid header, then a class id the native parser uses as an index without a check.

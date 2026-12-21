@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import * as crypto from 'crypto';
 import { DemosService } from '../demos/demos.service';
-import { SettingsService } from '../settings/settings.service';
+import { Settings, SettingsService } from '../settings/settings.service';
 import { AuthStatus } from '../types';
 import { buildLoginUrl, verifyAssertion } from './openid';
-import { SteamStore } from './steam-store';
+import { SteamState, SteamStore } from './steam-store';
 import { playerName } from './steam-web-api';
 
 const NONCE_TTL = 10 * 60_000;
@@ -57,20 +57,33 @@ export class AuthService {
     const name = await this.resolveName(steamId);
     // Read after the last await, so a sign-in that finished in the meantime counts too.
     const previous = this.store.get().identity;
-    if (previous && previous.steamId !== steamId) this.clearAccount();
-    this.store.update((s) => (s.identity = { steamId, name, signedInAt: new Date().toISOString() }));
-    this.settings.set({ steamId, name });
+    const identity = { steamId, name, signedInAt: new Date().toISOString() };
+    this.withPlayer({ steamId, name }, () => {
+      if (previous && previous.steamId !== steamId) this.clearAccount(identity);
+      else this.store.update((s) => (s.identity = identity));
+    });
     return true;
   }
 
   logout() {
-    this.clearAccount();
-    this.settings.set({ steamId: null, name: null });
+    this.withPlayer({ steamId: null, name: null }, () => this.clearAccount());
+  }
+
+  /** Changes settings.json and steam.json together: if steam.json can't be saved, settings.json is put back. */
+  private withPlayer(player: Settings, saveAccount: () => void) {
+    const before = this.settings.get();
+    this.settings.set(player);
+    try {
+      saveAccount();
+    } catch (e) {
+      this.settings.set(before);
+      throw e;
+    }
   }
 
   /** Removes everything that belongs to the signed-in account. Demos and reports stay. */
-  private clearAccount() {
-    this.store.clear();
+  private clearAccount(next: SteamState['identity'] = null) {
+    this.store.clear(next);
   }
 
   private async resolveName(steamId: string): Promise<string> {

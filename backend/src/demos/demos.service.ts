@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { DATA_DIR, DIRS, readJson, writeJson } from '../storage';
+import { DATA_DIR, DIRS, readJson, START_ATTEMPTS, writeJson } from '../storage';
 import { MATCH_DATA_VERSION } from '../parser/parse-demo';
 import { startParse } from '../parser/parse-runner';
 import { MatchData } from '../types';
@@ -51,9 +51,11 @@ const INDEX = path.join(DATA_DIR, 'index.json');
 
 @Injectable()
 export class DemosService {
-  private index: Record<string, DemoMeta> = readJson(INDEX, {});
+  private index: Record<string, DemoMeta> = readJson(INDEX, {}, START_ATTEMPTS);
   private queue: Promise<void> = Promise.resolve();
   private cache = new Map<string, MatchData>();
+  /** Set while a failed save of the index waits for its next try. */
+  private saveTimer?: NodeJS.Timeout;
   /** The parse that is running now. */
   private current: { id: string; kill(): void } | null = null;
   /** Replaced in tests. */
@@ -63,7 +65,7 @@ export class DemosService {
     // Re-queue anything interrupted by a restart, and re-parse old cache versions.
     for (const m of Object.values(this.index)) {
       if (m.status !== 'ready' && m.status !== 'error') this.enqueue(m.id);
-      else if (m.status === 'ready' && readJson<{ version?: number }>(this.parsedFile(m.id), {}).version !== MATCH_DATA_VERSION) this.enqueue(m.id);
+      else if (m.status === 'ready' && this.needsParse(m.id)) this.enqueue(m.id);
     }
   }
 
@@ -135,6 +137,16 @@ export class DemosService {
     return path.join(DIRS.parsed, `${id}.json`);
   }
 
+  /** Whether the parsed file is missing, damaged or from another version. */
+  private needsParse(id: string): boolean {
+    try {
+      return readJson<{ version?: number }>(this.parsedFile(id), {}).version !== MATCH_DATA_VERSION;
+    } catch (e: any) {
+      console.error(`${e.message} (parsed match)`);
+      return e.damaged; // a locked file is probably fine, and match() reads it again later
+    }
+  }
+
   private enqueue(id: string) {
     const m = this.index[id];
     m.status = 'queued';
@@ -165,7 +177,7 @@ export class DemosService {
     if (this.index[id] !== m) return;
     try {
       if (!data) throw error;
-      writeJsonRetry(this.parsedFile(id), data);
+      writeJson(this.parsedFile(id), data);
       this.cache.delete(id);
       const last = data.rounds[data.rounds.length - 1];
       Object.assign(m, {
@@ -186,19 +198,15 @@ export class DemosService {
     this.save();
   }
 
+  /** Never throws: the index in memory is what counts, so a locked file only delays the save. */
   private save() {
-    writeJsonRetry(INDEX, this.index);
-  }
-}
-
-/** Windows refuses the rename for a moment while another program, such as antivirus, has the file open. */
-function writeJsonRetry(file: string, data: unknown) {
-  for (let attempt = 1; ; attempt++) {
+    clearTimeout(this.saveTimer);
     try {
-      return writeJson(file, data);
-    } catch (e: any) {
-      if (attempt === 10 || !['EPERM', 'EACCES', 'EBUSY'].includes(e?.code)) throw e;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10); // a synchronous 10 ms pause
+      writeJson(INDEX, this.index);
+    } catch (e) {
+      console.error('Could not save index.json, trying again in a second:', e);
+      this.saveTimer = setTimeout(() => this.save(), 1000);
+      this.saveTimer.unref();
     }
   }
 }

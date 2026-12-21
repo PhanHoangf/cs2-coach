@@ -157,6 +157,17 @@ test('TS-69: my own match keeps "your" on Overview and AI coach', async ({ page,
   await expect(page.getByPlaceholder('Ask the coach, e.g. what should I have done in round 14?', { exact: true })).toBeVisible();
 });
 
+test('BUG-7: a saved review that cannot be loaded is reported, not shown as missing', async ({ page, api }) => {
+  api.auth(signedIn());
+  api.on(MATCH, { json: match() });
+  api.on('GET /api/coach/status', { json: { configured: true } });
+  api.on(COACH, { status: 500, json: { statusCode: 500, message: 'Internal server error' } });
+  api.expectStatus(500);
+  await page.goto(`/match/${DEMO_ID}`);
+  await page.getByRole('button', { name: 'AI coach' }).click();
+  await expect(page.getByText('Could not load the saved review. Reload the page to try again: a new review would replace it.')).toBeVisible();
+});
+
 const WORDED_TAGS: DeathTag[] = ['untraded', 'flashed', 'team_flashed', 'moving', 'eco_loss'];
 
 /** Records every text drawn on a canvas. Call before the page opens. */

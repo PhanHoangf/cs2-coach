@@ -1,7 +1,9 @@
 # Steam login and Valve match fetch — Test report
-Verdict: **PASS WITH MINOR BUGS** (milestones M1 and M1b)
-Date: 2026-12-21 · Commit: d37ff54 (+ uncommitted changes: yes)
+Verdict: **PASS WITH MINOR BUGS** (milestones M1 and M1b, with TS-40 still blocked)
+Date: 2026-12-21 · Commit: 0aa3722 (+ uncommitted changes: yes, the fixes for BUG-4 to BUG-7)
 
+- **BUG-7 is fixed and verified.** A locked or damaged data file is no longer treated as empty, and nothing is overwritten.
+- **BUG-4, BUG-5 and BUG-6 still hold** after the BUG-7 fix changed the code they share.
 - **TS-40 has not been run.** Real Steam sign-in needs the user, so sign-in against real Steam is still unproven.
 - M2 to M5 are not built and are out of scope.
 
@@ -11,43 +13,51 @@ Date: 2026-12-21 · Commit: d37ff54 (+ uncommitted changes: yes)
 | M1b | 10 | 10 | 0 | 0 |
 | M1 | 23 | 21 | 1 (TS-44, percentage only: BUG-2) | 1 (TS-40) |
 
-Open bugs: 4 Minor (BUG-2, BUG-4, BUG-5, BUG-6). BUG-1 (Critical) and BUG-3 are fixed and verified.
+Open bugs: 1 Minor (BUG-2, accepted).
 
-## How M1b was tested
-- No server used the real `data/` folder. Live runs used a throwaway `DATA_DIR` on port 3187 and a synthetic identity.
-- "dev" means ts-node-dev started directly with the arguments of `npm run dev`. "dist" means `node dist/main.js`.
-- The account switch and the coach checks used a preload script that faked only the network answers of Steam and the Claude API. No paid request was made.
-- The UI was also checked against the real backend with real demos, in Chrome through a throwaway Playwright script.
+## How this run was tested
+- This was a focused run: BUG-7, spot checks of BUG-4 to BUG-6, and all automated suites. The unit and Playwright scenarios were repeated. The `api` scenarios below were not repeated in full; their results come from earlier runs.
+- No server used the real `data/` folder. Live runs used a throwaway `DATA_DIR` on port 3187 and a synthetic identity, mostly with `node dist/main.js` ("dist"), and with ts-node-dev ("dev") where named.
+- Locks were real Windows file locks, held by a PowerShell process.
+- A preload script faked Steam and the Claude API. No paid request was made.
+- Chrome was not used by hand. The UI was tested only with Playwright and a faked API.
+
+## Bug re-verification
+All live checks passed: 65 in the main run, and 3 for the parsed file in a separate run.
+
+| Bug | Result | Main evidence |
+|---|---|---|
+| BUG-7 | Fixed-verified | long lock, short lock, damaged and missing file for `index.json`, `steam.json` and `settings.json`. Table in the bug file |
+| BUG-4 | still fixed | sign-out and switch, each with `steam.json` and `settings.json` locked: nothing changes, and repeating works. 100 rapid switches: 0 failed |
+| BUG-5 | still fixed | review and chat with the file locked: the stream ends with `error` and the stored file is unchanged. Without a lock the answer is stored |
+| BUG-6 | still fixed | 2 of 2 uploads finish during the lock and are saved after it. A valid demo parsed during the lock ends as `ready`. Delete during a lock: 200 and removed |
+
+Log and message check: fake secrets in `steam.json` never appeared in any server output or response.
 
 ## M1b scenario results
 | TS | Level | Result | Evidence |
 |---|---|---|---|
-| TS-58 | unit | PASS | `runner:`, 8 subtests |
-| TS-59 | unit | PASS | six `demos queue:` tests, plus one for the locked `index.json` |
-| TS-60 | unit | PASS | three `BUG-1:` tests |
-| TS-61 | api | PASS | dev and dist: four bad files end as `error`, the real demo as `ready`, same process ID. The crash file stored as `parsing` ends as `error` and isn't parsed again |
-| TS-62 | api | PASS | result byte-identical to the stored file; list calls within 7 ms during a parse; a delete while parsing removes both files; 4 quick deletes without `EBUSY` or `EPERM` |
-| TS-63 | api | PASS | no parser process left after (a) hard kill, dev; (b) hard kill, dist; (c) ts-node-dev restart; (d) a real Ctrl+C event, dev and dist. After (d) the demo is still `parsing`. The next start parsed all remaining demos. See note 1 |
-| TS-64 | api | PASS | 286,657,710 bytes, dev: 1805, 1781 and 1802 ms. Ten times the slowest is about 18 s, under the 5-minute limit. Not measured: overtime demos, first parse after a reboot |
-| TS-65 | unit | PASS | four `auth:` tests. Also live: the same account keeps everything, another account clears it |
-| TS-69 | ui | PASS | three Playwright tests |
-| TS-70 | ui | PASS | three Playwright tests |
-
-Note 1: for (c), the restart was triggered through an extra watched file instead of `touch backend/src/main.ts`, so that no product file was changed.
+| TS-58 | unit | PASS | `runner:` tests |
+| TS-59 | unit | PASS | `demos queue:` tests, plus the live `index.json` locks above |
+| TS-60 | unit | PASS | `BUG-1:` tests |
+| TS-61 | api | PASS | previous run, dev and dist: four bad files end as `error`, the real demo as `ready`, same process ID. The crash file isn't parsed again after a second restart |
+| TS-62 | api | PASS | previous run, dev and dist: result byte-identical to the stored file, list calls within 5 ms, both delete cases without `EBUSY` or `EPERM` |
+| TS-63 | api | PASS | previous run: hard kill in dev and dist leaves no parser, and the next start parses the rest. ts-node-dev restart and Ctrl+C: earlier M1b run |
+| TS-64 | api | PASS | previous run: 286,657,710 bytes. dev: 1977, 2541, 2123 ms. dist: 1982, 2105, 1992 ms. Ten times the slowest is about 25 s, under the 5-minute limit |
+| TS-65 | unit | PASS | `auth:` tests. Also live in dist |
+| TS-69, TS-70 | ui | PASS | Playwright |
 
 ## M1 scenario results
-All M1 unit and Playwright tests were run again. "Partly repeated" means that the rest of the result comes from the M1 run earlier the same day.
-
 | TS | Level | Result | Evidence / Bug |
 |---|---|---|---|
 | TS-1 to TS-5, TS-8 to TS-11, TS-30 | unit | PASS | repeated |
-| TS-31, TS-32, TS-34, TS-38 | api | PASS | repeated, main checks |
-| TS-33 | api | PASS | partly repeated: missing and bogus state. Forged and replayed returns: M1 run and unit tests |
-| TS-35 | api | PASS | partly repeated: address, Host and Origin checks. LAN access and `HOST=0.0.0.0`: M1 run |
-| TS-37 | api | PASS | repeated with fake `gc`, `fetch` and `matches`. The report file is kept, which the M1 run had not observed |
+| TS-31, TS-32, TS-34, TS-38 | api | PASS | previous run, dev and dist, main checks |
+| TS-33 | api | PASS | previous run: missing, bogus, cancelled, replayed, and one with a wrong provider address |
+| TS-35 | api | PASS | previous run: loopback only, Host and Origin checks. LAN access and `HOST=0.0.0.0`: M1 run |
+| TS-37 | api | PASS | previous run, dev and dist, with fake `gc`, `fetch` and `matches` |
 | TS-39, TS-41, TS-42, TS-43 | ui | PASS | repeated in Playwright |
 | TS-40 | browser | **BLOCKED (needs user)** | steps below |
-| TS-44 (M1 part) | ui | **FAIL** | only the percentage: BUG-2, accepted by the user, marked `test.fail`. Queued, Parsing… and score now show |
+| TS-44 (M1 part) | ui | **FAIL** | only the percentage: BUG-2, accepted by the user, marked `test.fail` |
 
 ### TS-40: steps for the user
 1. Run `npm run dev` in `backend/` and `npm start` in `frontend/`, then open http://localhost:4310. This uses the real `data/` folder: sign-in replaces the player in `data/settings.json` and creates `data/steam.json`.
@@ -59,24 +69,13 @@ All M1 unit and Playwright tests were run again. "Partly repeated" means that th
 ## Build & unit results
 | Command | Result |
 |---|---|
-| `cd backend && npm test` | pass, 61/61 |
-| `cd backend && npm run build` | pass, `dist/parser/parse-child.js` exists |
+| `cd backend && npm test` | pass, 80/80 |
+| `cd backend && npm run build` | pass |
 | `cd frontend && npm run build` | pass, no warnings |
 | `cd frontend && npm run e2e:typecheck` | pass |
-| `cd frontend && npm run e2e` | pass, 22/22 (the BUG-2 test is an expected failure) |
+| `cd frontend && npm run e2e` | pass, 23/23 (the BUG-2 test is an expected failure) |
 
-## The T-24 deviation: retried index writes
-**The deviation works as described.** A short lock on `index.json` is retried, and a save that still fails doesn't stop the queue: later uploads were parsed.
-
-Limits found with a lock that outlasts the 10 retries:
-- The demo being uploaded stays "Queued": BUG-6.
-- The backend doesn't start if `index.json` is locked while a demo needs parsing. It starts normally once the lock is gone. Not filed: it is a clear error and nothing is lost.
-
-**The other `writeJson` callers do have a defect:**
-- `steam.json` and `settings.json`: BUG-4. Sign-out can look successful but be undone by a restart. It appeared in 4 of 400 rapid account switches without any forced lock, and in 0 of 90 actions at normal speed.
-- Coach files: BUG-5. The answer is shown but not stored.
-
-BUG-4 should be decided before T-11 and T-12, because they store real credentials in `steam.json`.
+The styling after the refactor in 0aa3722 was not compared by eye.
 
 ## Definition of Done (M1 and M1b parts)
 | Item | Status | Note |
@@ -88,10 +87,10 @@ BUG-4 should be decided before T-11 and T-12, because they store real credential
 | API shapes mirrored in both `types.ts` files | met | M1 run |
 | `MATCH_DATA_VERSION` unchanged, no re-parse on restart | met | |
 | `steam.json` is the only new persistent file | met | |
-| Wall and match page: loading, empty and error states | met | the "Loading…" text was not captured in the M1 run |
+| Wall and match page: loading, empty and error states | met | earlier run |
 | No secrets in responses or logs | not verifiable | no real secrets before M2 |
-| Loopback by default, warning, proxy on 127.0.0.1 | met | |
-| Criteria: wall, forged assertions, upload, "View as", settings, loopback, sign-out | met | sign-out with a locked file: BUG-4 |
+| Loopback by default, warning, proxy on 127.0.0.1 | met | warning and proxy: M1 run |
+| Criteria: wall, forged assertions, upload, "View as", settings, loopback, sign-out | met | |
 | Criterion: sign-in persists | not verifiable | needs TS-40 |
 | Criterion FR-27: switch clears the old account | met | TS-65. Stopping running work (TS-66 to TS-68) is M2 and M3 |
 | Criterion FR-28: no "you" for the viewed player | met | TS-69, TS-70 |
@@ -99,13 +98,13 @@ BUG-4 should be decided before T-11 and T-12, because they store real credential
 | Valve items, README and CLAUDE.md | out of scope | M2 to M5 |
 
 ## Exploratory findings
-- "View as" with a real demo and a name with special characters: Overview and Deaths contain no "you" or "your". The AI coach tab has them only in text for the user ("your Claude API key", "you can ask follow-up questions").
-- No horizontal scrolling at 1280 and 800 px on the three match tabs. No console errors or failed requests.
-- In the snapshot, the name is cut after 14 characters, as designed.
+None in this run. The exploratory pass is skipped on a re-verification, and no new file-lock case turned up.
+Known limit from the previous run: if the backend is killed while `index.json` is still locked after a delete, the deleted demo is back as "Parse failed" after a restart.
 
-## Resolved items from the M1 run
-- Signing in as another account kept the old account's data: fixed by T-26 (TS-65).
-- "Your team" and "you died" while using "View as": fixed by T-27 and T-28 (TS-69, TS-70).
+## Open decisions for the user (not bugs)
+- A failed sign-out shows no message on the page (BUG-4).
+- A coach answer that can't be saved is reported, but still lost (BUG-5).
+- If a data file stays locked or is damaged, the backend stops with a message in the terminal. The app itself doesn't explain it (BUG-7).
 
 ## Bugs
 | Bug | Severity | Status | Title |
@@ -113,13 +112,16 @@ BUG-4 should be decided before T-11 and T-12, because they store real credential
 | BUG-1 | Critical (pre-existing) | Fixed-verified | An empty or tiny .dem file crashes the backend, and it crashes again on every restart |
 | BUG-2 | Minor | Open (accepted) | Upload progress stays at "Uploading… 0%" until the upload finishes |
 | BUG-3 | Minor | Fixed-verified | A newly uploaded demo doesn't appear until it is parsed |
-| BUG-4 | Minor | Open | Sign-out or sign-in can end half done when Windows briefly locks steam.json or settings.json |
-| BUG-5 | Minor (pre-existing) | Open | A finished AI review or chat answer is lost without a message when its file is locked |
-| BUG-6 | Minor | Open | A demo stays "Queued" when index.json is locked for longer than the retry during its upload |
+| BUG-4 | Minor | Fixed-verified | Sign-out or sign-in can end half done when Windows briefly locks steam.json or settings.json |
+| BUG-5 | Minor (pre-existing) | Fixed-verified | A finished AI review or chat answer is lost without a message when its file is locked |
+| BUG-6 | Minor | Fixed-verified | A demo stays "Queued" when index.json is locked for longer than the retry during its upload |
+| BUG-7 | Major (pre-existing) | Fixed-verified | The library list is lost if index.json can't be read when the backend starts |
 
 ## Integrity
-No changes outside `docs/steam-login-match-fetch/`. `git status`, the diff, and the sizes and timestamps of source files and `data/` match the start of the run. The builds rewrote the gitignored `dist/` folders.
+No changes outside `docs/steam-login-match-fetch/`. `git status`, the source diff, and the sizes and timestamps in `data/` match the start of the run. The builds rewrote the gitignored `dist/` folders.
 
 ## Run history
 - 2026-12-21: PASS WITH MINOR BUGS (M1 only, TS-40 blocked), 3 bugs open, 1 of them pre-existing Critical
 - 2026-12-21: PASS WITH MINOR BUGS (M1 and M1b, TS-40 blocked), 4 bugs open, all Minor
+- 2026-12-21: FAIL (re-verification after 0aa3722, TS-40 blocked), BUG-4 to BUG-6 verified, 2 bugs open: BUG-7 (Major, new, pre-existing) and BUG-2 (Minor, accepted)
+- 2026-12-21: PASS WITH MINOR BUGS (re-verification of BUG-7, TS-40 blocked), BUG-7 verified, 1 bug open: BUG-2 (Minor, accepted)

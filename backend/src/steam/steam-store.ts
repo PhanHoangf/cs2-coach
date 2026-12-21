@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import * as path from 'path';
-import { DATA_DIR, readJson, writeJson } from '../storage';
+import { DATA_DIR, readJson, START_ATTEMPTS, writeJson } from '../storage';
 import { ValveMatchStatus, ValveMode } from '../types';
 import { redactSecrets } from './redact';
 
@@ -43,20 +43,27 @@ export function emptyState(): SteamState {
 
 @Injectable()
 export class SteamStore {
-  private state: SteamState = { ...emptyState(), ...readJson<Partial<SteamState>>(FILE, {}) };
+  private state: SteamState = { ...emptyState(), ...readJson<Partial<SteamState>>(FILE, {}, START_ATTEMPTS) };
 
   get(): SteamState {
     return this.state;
   }
 
   update(fn: (s: SteamState) => void) {
-    fn(this.state);
-    writeJson(FILE, this.state);
+    const next = structuredClone(this.state);
+    fn(next);
+    this.save(next);
   }
 
-  clear() {
-    this.state = emptyState();
-    writeJson(FILE, this.state);
+  /** Removes everything. `identity` is the account that signs in instead, stored in the same write. */
+  clear(identity: SteamState['identity'] = null) {
+    this.save({ ...emptyState(), identity });
+  }
+
+  /** The file first, so memory never says something that a restart would undo. */
+  private save(next: SteamState) {
+    writeJson(FILE, next);
+    this.state = next;
   }
 
   redact(text: string): string {

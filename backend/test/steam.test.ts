@@ -1,4 +1,5 @@
 import './helpers/temp-data-dir';
+import { lockFile } from './helpers/lock-file';
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'fs';
@@ -221,7 +222,7 @@ function signedInAsMe(t: TestContext, opts: { valid?: boolean; onProfile?: () =>
     params.set('state', new URL(returnTo).searchParams.get('state')!);
     return auth.handleReturn(`/api/auth/steam/return?${params}`);
   };
-  return { store, settings, signIn };
+  return { auth, store, settings, signIn };
 }
 
 test('auth: signing in with another account clears the old account', async (t) => {
@@ -269,4 +270,49 @@ test('auth: the account is compared after the name lookup', async (t) => {
   const { identity, ...rest } = store.get();
   assert.equal(identity?.steamId, ME);
   assert.deepEqual({ identity: null, ...rest }, emptyState());
+});
+
+for (const file of ['steam.json', 'settings.json']) {
+  test(`BUG-4: a sign-out or sign-in that fails because ${file} is locked changes nothing`, async (t) => {
+    const { auth, store, settings, signIn } = signedInAsMe(t);
+    const before = structuredClone(store.get());
+    const unchanged = (action: string) => {
+      assert.deepEqual(store.get(), before, `${action}: memory`);
+      assert.deepEqual(new SteamStore().get(), before, `${action}: after a restart`);
+      assert.deepEqual(settings.get(), { steamId: ME, name: 'Old name' }, `${action}: settings.json`);
+    };
+    const lock = lockFile(t, file);
+    assert.throws(() => auth.logout(), { code: 'EPERM' });
+    unchanged('sign-out');
+    await assert.rejects(signIn(OTHER), { code: 'EPERM' });
+    unchanged('switch');
+    await assert.rejects(signIn(ME), { code: 'EPERM' });
+    unchanged('same account');
+
+    lock.release();
+    auth.logout();
+    assert.deepEqual(new SteamStore().get(), emptyState());
+    assert.deepEqual(settings.get(), { steamId: null, name: null });
+  });
+
+  test(`BUG-4: a short lock on ${file} does not stop a sign-out or account switch`, async (t) => {
+    const { auth, store, settings, signIn } = signedInAsMe(t);
+    const first = lockFile(t, file, 2);
+    assert.equal(await signIn(OTHER), true);
+    assert.equal(new SteamStore().get().identity?.steamId, OTHER);
+    assert.equal(settings.get().steamId, OTHER);
+    first.release();
+    lockFile(t, file, 2);
+    auth.logout();
+    assert.deepEqual(store.get(), emptyState());
+    assert.deepEqual(new SteamStore().get(), emptyState());
+    assert.equal(settings.get().steamId, null);
+  });
+}
+
+test('BUG-4: an account switch saves steam.json once, so a lock cannot leave it half done', async (t) => {
+  const { signIn } = signedInAsMe(t);
+  const rename = t.mock.method(require('fs'), 'renameSync');
+  assert.equal(await signIn(OTHER), true);
+  assert.equal(rename.mock.calls.filter((c) => c.arguments[1] === STEAM_FILE).length, 1);
 });
