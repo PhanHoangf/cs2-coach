@@ -4,9 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A local-only CS2 demo reviewer. A user drops `.dem` files into the app. The backend parses each one, tags every death of the chosen player with heuristic reasons, and can ask Claude for a coaching review. There are two separate npm projects (`backend/` and `frontend/`) and no root package.json.
+A local-only CS2 demo reviewer. A user drops `.dem` files into the app. The backend parses each one, tags every death of the chosen player with heuristic reasons, and can ask Claude for a coaching review. There are two separate npm projects (`backend/` and `frontend/`). The root package.json only holds scripts that run both; it is not an npm workspace.
 
 ## Commands
+
+Both servers (run from the repo root):
+- `npm run dev` starts the backend and frontend together with live reload, using `concurrently`. If either one exits, the other is stopped too.
+- `npm run setup` installs the dependencies of both projects. The root needs its own `npm install` first.
 
 Backend (NestJS, run from `backend/`):
 - `npm run dev` starts the server with ts-node-dev on http://localhost:3100. All routes are under `/api`.

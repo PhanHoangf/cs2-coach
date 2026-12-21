@@ -1,0 +1,11 @@
+{
+  "name": "cs2-coach",
+  "private": true,
+  "scripts": {
+    "setup": "npm install --prefix backend && npm install --prefix frontend",
+    "dev": "concurrently --kill-others --names backend,frontend --prefix-colors blue,green \"npm run dev --prefix backend\" \"npm start --prefix frontend\""
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
+}

@@ -11,9 +11,12 @@ Everything runs locally. Only the text summary of a match is sent to Claude, and
 ## Run
 
 ```powershell
-cd backend;  npm install; npm run dev     # http://localhost:3100
-cd frontend; npm install; npm start       # http://localhost:4310
+npm install       # first time only
+npm run setup     # first time only: installs backend and frontend
+npm run dev       # backend on http://localhost:3100, frontend on http://localhost:4310
 ```
+
+`npm run dev` runs both servers in one terminal and reloads them when the code changes. Ctrl+C stops both. Restart it after changing `backend/.env`. To run one server on its own, use `npm run dev` in `backend/` or `npm start` in `frontend/`.
 
 Open http://localhost:4310 and drag in `.dem` files. To download your Premier or matchmaking demos, go to CS2 → Watch → Your Matches → Download. They are saved in `...\Counter-Strike Global Offensive\game\csgo\replays`.
 
