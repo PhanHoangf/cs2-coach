@@ -5,68 +5,94 @@
     </div>
   } @else {
     <div class="card">
-      <div class="row" style="justify-content: space-between">
+      <div class="flex flex-wrap items-center gap-3 justify-between">
         <h2>{{ d.summary.totalDeaths }} deaths — what they have in common</h2>
         @if (filter()) {
           <button class="small" (click)="filter.set(null)">Show all</button>
         }
       </div>
-      <div class="tags">
+      <div class="mt-2 -mx-2 mb-3.5 grid gap-0.5">
         @for (t of tagRows(); track t.tag) {
           <button
-            class="tagbar"
+            class="tagbar group grid grid-cols-[1fr_70px] items-center gap-x-3.5 gap-y-1 rounded-md px-2 py-1.5 text-left min-[721px]:grid-cols-[180px_1fr_90px] min-[721px]:gap-y-3.5"
+            [class]="
+              filter() === t.tag
+                ? 'border-accent bg-accent-wash'
+                : 'border-transparent bg-transparent hover:border-transparent hover:bg-sunk'
+            "
             [class.sel]="filter() === t.tag"
             [title]="help()[t.tag]"
             (click)="filter.set(filter() === t.tag ? null : t.tag)"
           >
-            <span class="lbl">{{ labels[t.tag] }}</span>
-            <span class="bar"><span [style.width.%]="t.pct" [class.bad]="t.bad"></span></span>
-            <span class="pct">{{ t.count }} · {{ t.pct }}%</span>
+            <span>{{ labels[t.tag] }}</span>
+            <span
+              class="h-2 overflow-hidden rounded bg-sunk group-hover:bg-paper max-[720px]:col-span-full max-[720px]:row-start-2"
+              [class.bg-paper]="filter() === t.tag"
+              ><span
+                class="block h-full rounded"
+                [class]="t.bad ? 'bg-warn' : 'bg-muted'"
+                [style.width.%]="t.pct"
+              ></span
+            ></span>
+            <span class="text-right text-[12.5px] text-muted tabular-nums"
+              >{{ t.count }} · {{ t.pct }}%</span
+            >
           </button>
         }
       </div>
-      <div class="facts muted">
+      <div class="muted text-[13px]">
         Deadliest spots: {{ placesText() }} · T side {{ d.summary.bySide.T }} / CT side
         {{ d.summary.bySide.CT }}
       </div>
     </div>
 
     @if (current(); as x) {
-      <div class="study">
-        <ol class="rail" aria-label="Deaths in this match">
+      <div class="mt-4 grid grid-cols-1 items-start gap-4 min-[901px]:grid-cols-[210px_minmax(0,1fr)]">
+        <!-- The list of deaths: a film-roll you step through. -->
+        <ol
+          class="m-0 flex list-none gap-1.5 overflow-x-auto overflow-y-hidden p-0 pb-1.5 min-[901px]:sticky min-[901px]:top-[72px] min-[901px]:grid min-[901px]:max-h-[560px] min-[901px]:gap-0.5 min-[901px]:overflow-y-auto min-[901px]:pb-0"
+          aria-label="Deaths in this match"
+        >
           @for (y of shown(); track y.tick) {
             <li>
               <button
-                class="ritem"
+                class="ritem grid w-full grid-cols-[8px_auto_auto_1fr] items-center gap-2 rounded-md px-2.5 py-[7px] text-left text-[13px] whitespace-nowrap min-[901px]:whitespace-normal"
+                [class]="
+                  y.tick === x.tick
+                    ? 'border-accent bg-accent-wash'
+                    : 'border-line-soft bg-transparent hover:border-transparent hover:bg-sunk min-[901px]:border-transparent'
+                "
                 [id]="'death-' + y.tick"
                 [class.on]="y.tick === x.tick"
                 [attr.aria-current]="y.tick === x.tick ? 'true' : null"
                 (click)="select(y.tick)"
               >
-                <span class="dot" [class.bad]="hasBad(y)"></span>
-                <span class="rn">R{{ y.round }}</span>
+                <span class="size-2 rounded-full" [class]="hasBad(y) ? 'bg-warn' : 'bg-line'"></span>
+                <span class="font-display font-semibold">R{{ y.round }}</span>
                 <span class="side-{{ y.side }}">{{ y.side }}</span>
-                <span class="rp">{{ y.place || 'unknown spot' }}</span>
+                <span class="truncate text-muted">{{ y.place || 'unknown spot' }}</span>
               </button>
             </li>
           }
         </ol>
 
-        <div class="card stage death">
-          <div class="stagebar">
-            <div class="title">
-              <span class="r">R{{ x.round }}</span>
+        <div class="card death p-4">
+          <div class="stagebar mb-3.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <div
+              class="title flex flex-wrap items-baseline gap-x-3 gap-y-1 font-display text-xl font-semibold"
+            >
+              <span class="text-accent">R{{ x.round }}</span>
               <span class="side-{{ x.side }}">{{ x.side }}</span>
               <span>{{ clock(x.timeIntoRound) }}</span>
-              <span class="muted">{{ x.place || 'unknown spot' }}</span>
+              <span class="muted font-body text-sm font-normal">{{ x.place || 'unknown spot' }}</span>
             </div>
-            <div class="nav">
-              <span class="muted small">{{ position() }} of {{ shown().length }}</span>
+            <div class="flex items-center gap-1.5">
+              <span class="muted mr-1.5 text-[12.5px]">{{ position() }} of {{ shown().length }}</span>
               <button class="small" aria-label="Previous death" [disabled]="position() <= 1" (click)="step(-1)">←</button>
               <button class="small" aria-label="Next death" [disabled]="position() >= shown().length" (click)="step(1)">→</button>
             </div>
           </div>
-          <div class="stagebody">
+          <div class="grid grid-cols-1 items-start gap-[22px] min-[901px]:grid-cols-[auto_minmax(0,1fr)]">
             <app-snapshot
               [walkable]="match().walkable"
               [bounds]="match().bounds"
@@ -76,12 +102,12 @@
               [victimLabel]="viewedName() ?? 'YOU'"
               [size]="mapSize"
             />
-            <div class="body">
-              <div class="line">
+            <div class="min-w-0">
+              <div class="my-1 [overflow-wrap:anywhere]">
                 Killed by <b>{{ x.killerName }}</b> ({{ x.killerWeapon }}) while holding
                 {{ x.myWeapon || '?' }}
               </div>
-              <div class="line muted">
+              <div class="muted my-1 [overflow-wrap:anywhere]">
                 {{ x.teammatesAlive }} teammates vs {{ x.enemiesAlive }} enemies alive
                 @if (x.nearestTeammateDist !== null) {
                   · nearest teammate {{ x.nearestTeammateDist }}u
@@ -89,9 +115,11 @@
                 · {{ x.tradedBy ? 'traded by ' + x.tradedBy : 'not traded' }}
               </div>
               @if (x.attackersLast3s.length > 1) {
-                <div class="line muted">Damaged by: {{ x.attackersLast3s.join(', ') }}</div>
+                <div class="muted my-1 [overflow-wrap:anywhere]">
+                  Damaged by: {{ x.attackersLast3s.join(', ') }}
+                </div>
               }
-              <div class="chips">
+              <div class="mt-3.5 flex flex-wrap gap-1.5">
                 @for (t of x.tags; track t) {
                   <span class="chip" [class.bad]="isBad(t)" [title]="help()[t]">{{ labels[t] }}</span>
                 }
@@ -99,7 +127,7 @@
                   <span class="chip flag">{{ f.replace('_', ' ') }}</span>
                 }
               </div>
-              <p class="hint muted small">Use the ← → keys to step through deaths.</p>
+              <p class="muted mt-[18px] mb-0 text-[12.5px]">Use the ← → keys to step through deaths.</p>
             </div>
           </div>
         </div>

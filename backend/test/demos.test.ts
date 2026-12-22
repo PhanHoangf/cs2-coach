@@ -854,7 +854,25 @@ test('demos queue: version 2 re-parses a version 1 library once (TS-82)', async 
   assert.equal(service.meta('parsing').rankType, 11);
   assert.equal(service.meta('failed').error, 'boom');
   assert.equal((await (await testDb()).repo(ParsedMatchRow).findOneByOrFail({ demoId: 'v1' })).version, MATCH_DATA_VERSION);
-  assert.equal(MATCH_DATA_VERSION, 2);
+
+  const second = await fake();
+  await settled();
+  assert.deepEqual(second.runs, []);
+});
+
+test('demos queue: version 3 re-parses a version 2 library once [TS-129]', async () => {
+  await seed(meta({ id: 'v2', status: 'ready' }), meta({ id: 'current', status: 'ready' }));
+  await seedParsed('v2', { ...parsed('v2'), version: 2 });
+  await seedParsed('current', parsed('current'));
+  const service = await fake();
+  await settled();
+  assert.deepEqual(service.runs.map((r) => r.id), ['v2']);
+  await assert.rejects(service.match('v2'), (e: any) => e.status === 404 && /^Demo is (queued|parsing)$/.test(e.message));
+  service.runs[0].resolve({ ...parsed('v2'), rankType: 11 });
+  await idle(service);
+  assert.equal(service.meta('v2').status, 'ready');
+  assert.equal((await (await testDb()).repo(ParsedMatchRow).findOneByOrFail({ demoId: 'v2' })).version, MATCH_DATA_VERSION);
+  assert.equal(MATCH_DATA_VERSION, 3);
 
   const second = await fake();
   await settled();

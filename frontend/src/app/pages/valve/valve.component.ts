@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../api.service';
 import { ValveConnectComponent } from '../../components/valve-connect/valve-connect.component';
-import { ValveMode, ValveStatus } from '../../types';
+import { DemoMeta, ValveMatchStatus, ValveMode, ValveStatus } from '../../types';
 
 const POLL_MS = 1500;
 /** After this long without a check, matches may be lost. */
@@ -15,7 +15,6 @@ const STALE_MS = 7 * 86_400_000;
   selector: 'app-valve',
   imports: [DatePipe, FormsModule, RouterLink, ValveConnectComponent],
   templateUrl: './valve.component.html',
-  styleUrl: './valve.component.scss',
 })
 export class ValveComponent {
   private api = inject(ApiService);
@@ -50,6 +49,31 @@ export class ValveComponent {
     wingman: 'Wingman',
     other: 'Other mode',
   };
+
+  /** The newest match Valve told us about. */
+  protected latest = computed(() => this.status()?.matches[0] ?? null);
+  private demos = signal<DemoMeta[]>([]);
+  protected latestScore = computed(() => {
+    const id = this.latest()?.demoId;
+    const d = id ? this.demos().find((x) => x.id === id) : null;
+    if (!d || d.scoreA == null || d.scoreB == null) return null;
+    const me = this.api.me();
+    const swap = !!me && !!d.teamB?.includes(me);
+    const [mine, theirs] = swap ? [d.scoreB, d.scoreA] : [d.scoreA, d.scoreB];
+    const known = !!me && (swap || !!d.teamA?.includes(me));
+    return { text: `${mine}:${theirs}`, result: known ? (mine > theirs ? 'W' : mine < theirs ? 'L' : 'D') : null };
+  });
+  /** Matches Valve listed that are not in the library yet. */
+  protected notAdded = computed(
+    () => this.status()?.matches.filter((m) => ['available', 'queued', 'downloading', 'failed'].includes(m.status)).length ?? 0,
+  );
+  private static readonly LABELS: Record<ValveMatchStatus, string> = {
+    pending: 'Not resolved', available: 'Found', queued: 'Waiting', downloading: 'Downloading',
+    added: 'Added', expired: 'Expired', skipped: 'Skipped', failed: 'Failed',
+  };
+  protected statusLabel = (s: ValveMatchStatus) => ValveComponent.LABELS[s];
+  protected prettyMap = (m: string) => m.replace(/^de_/, '').replace(/^\w/, (c) => c.toUpperCase());
+  protected shortCode = (c: string) => (c.length > 20 ? `${c.slice(0, 11)}…${c.slice(-5)}` : c);
 
   protected setupDone = computed(() => {
     const setup = this.status()?.setup;
@@ -89,7 +113,9 @@ export class ValveComponent {
       this.setStatus(await this.api.valveStatus());
     } catch (e) {
       this.loadError.set(errorMessage(e));
+      return;
     }
+    if (this.latest()?.demoId) this.demos.set(await this.api.demos().catch(() => []));
   }
 
   /** A failed poll keeps the last status, and the next one tries again. */

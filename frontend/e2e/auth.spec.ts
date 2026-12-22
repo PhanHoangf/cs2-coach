@@ -1,7 +1,11 @@
 import { demo, DEMO_ID, signedIn, signedOut } from './support/data';
 import { expect, test } from './support/fixtures';
 
-for (const path of ['/', `/match/${DEMO_ID}`, '/insights', '/valve']) {
+test.beforeEach(({ api }) => {
+  api.on('GET /api/insights', { json: { steamId: '', demos: [], summary: {}, aim: null, reanalysing: [] } });
+});
+
+for (const path of ['/', '/matches', `/match/${DEMO_ID}`, '/overview', '/settings']) {
   test(`TS-39: signed out, ${path} shows only the wall`, async ({ page, api }) => {
     api.auth(signedOut);
     await page.goto(path);
@@ -22,11 +26,11 @@ test('TS-39: a failed sign-in shows the message and cleans the address', async (
 test('TS-41: a 401 brings the wall back without a reload', async ({ page, api }) => {
   api.auth(signedIn());
   api.on('GET /api/demos', { json: [demo()] });
-  api.on('GET /api/insights', { status: 401, json: { message: 'Sign in through Steam first' } });
   api.expectStatus(401);
-  await page.goto('/');
-  await expect(page.getByText('Playing as Me')).toBeVisible();
-  await page.getByRole('link', { name: 'Insights' }).click();
+  await page.goto('/matches');
+  await expect(page.getByText('Runs on this PC')).toBeVisible();
+  api.on('GET /api/insights', { status: 401, json: { message: 'Sign in through Steam first' } });
+  await page.getByRole('link', { name: 'Player overview' }).click();
   await expect(page.getByRole('link', { name: 'Sign in through Steam' })).toBeVisible();
   // Only one status call means the page was not reloaded.
   expect(api.calls.filter((c) => c === 'GET /api/auth/status')).toHaveLength(1);
@@ -36,7 +40,7 @@ test('TS-41: backend down shows Retry, which recovers', async ({ page, api }) =>
   api.auth(signedIn());
   api.on('GET /api/demos', { json: [] });
   api.down = true;
-  await page.goto('/');
+  await page.goto('/matches');
   await expect(page.getByText('Backend not reachable')).toBeVisible();
   api.down = false;
   await page.getByRole('button', { name: 'Retry' }).click();
@@ -54,10 +58,10 @@ test('TS-76: a failed sign-out shows a message until a retry succeeds', async ({
   api.on('GET /api/demos', { json: [] });
   api.on(LOGOUT, logoutError);
   api.expectStatus(500);
-  await page.goto('/');
+  await page.goto('/matches');
   await signOut.click();
   await expect(message).toBeVisible();
-  await expect(page.getByText('Playing as Me')).toBeVisible();
+  await expect(page.getByText('Runs on this PC')).toBeVisible();
   await expect(wallLink).toHaveCount(0);
 
   api.on(LOGOUT, { json: { ok: true } });
@@ -67,8 +71,8 @@ test('TS-76: a failed sign-out shows a message until a retry succeeds', async ({
 
   // The return from Steam is a new page load.
   api.auth(signedIn());
-  await page.goto('/');
-  await expect(page.getByText('Playing as Me')).toBeVisible();
+  await page.goto('/matches');
+  await expect(page.getByText('Runs on this PC')).toBeVisible();
   await expect(message).toHaveCount(0);
 });
 
@@ -77,8 +81,8 @@ test('TS-76: a failed sign-out that ends signed out shows the wall without the m
   api.on('GET /api/demos', { json: [] });
   api.on(LOGOUT, logoutError);
   api.expectStatus(500);
-  await page.goto('/');
-  await expect(page.getByText('Playing as Me')).toBeVisible();
+  await page.goto('/matches');
+  await expect(page.getByText('Runs on this PC')).toBeVisible();
   api.auth(signedOut);
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('link', { name: 'Sign in through Steam' })).toBeVisible();

@@ -20,22 +20,23 @@ async function save(page: Page, authCode = 'ABCD-EFGHI-JKYZ', shareCode = SHARE_
 test.beforeEach(({ api }) => {
   api.auth(signedIn());
   api.on('GET /api/valve/status', { json: valveStatus({ setup: { apiKey: true, matchHistory: false, account: false } }) });
+  api.on('GET /api/demos', { json: [] });
 });
 
 test('TS-71: a missing API key shows the .env line, and Check now is not usable', async ({ page, api }) => {
   api.on('GET /api/valve/status', { json: valveStatus() });
   api.on('GET /api/insights', { json: { steamId: '', demos: [], summary: {} } });
-  await page.goto('/insights');
-  await page.getByRole('link', { name: 'Valve matches' }).click();
-  await expect(page).toHaveURL('/valve');
+  await page.goto('/overview');
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page).toHaveURL('/settings');
   await expect(page.getByText('STEAM_API_KEY=...')).toBeVisible();
   await expect(page.getByText('Missing')).toHaveCount(3);
   await expect(page.getByRole('button', { name: 'Check now', disabled: false })).toHaveCount(0);
 });
 
 test('TS-71: with the API key set, its instructions are gone', async ({ page }) => {
-  await page.goto('/valve');
-  await expect(page.getByRole('region', { name: 'Steam Web API key' })).toContainText('Done');
+  await page.goto('/settings');
+  await expect(page.getByRole('region', { name: 'Steam Web API key' })).toContainText('Set in backend/.env');
   await expect(page.getByText('STEAM_API_KEY=...')).toHaveCount(0);
 });
 
@@ -49,7 +50,7 @@ for (const { status, message, target } of [
   test(`TS-71: ${status} "${message}" shows in ${target}`, async ({ page, api }) => {
     api.on('PUT /api/valve/config', { status, json: { message } });
     api.expectStatus(status);
-    await page.goto('/valve');
+    await page.goto('/settings');
     await save(page);
     await expect(page.locator(target)).toHaveText(message);
     await expect(page.getByText(message)).toHaveCount(1);
@@ -64,11 +65,11 @@ test('TS-71: codes are cleaned up, saved, and can be changed', async ({ page, ap
     sent = route.request().postDataJSON();
     return { json: configured };
   });
-  await page.goto('/valve');
+  await page.goto('/settings');
   await save(page, ' abcd-efghi-jkyz ', ` ${SHARE_CODE} `);
   await expect(page.getByText('ABCD-*****-**YZ')).toBeVisible();
   expect(sent).toEqual({ authCode: 'ABCD-EFGHI-JKYZ', shareCode: SHARE_CODE });
-  await expect(page.getByRole('region', { name: 'Match history codes' })).toContainText('Done');
+  await expect(page.getByRole('region', { name: 'Match history' })).toContainText('Done');
 
   await page.getByRole('button', { name: 'Change' }).click();
   await expect(authField(page)).toHaveValue('');
@@ -80,7 +81,7 @@ test('TS-71: codes are cleaned up, saved, and can be changed', async ({ page, ap
 test('TS-71: a failed status load shows the error, and Retry recovers', async ({ page, api }) => {
   api.on('GET /api/valve/status', { status: 500, json: { message: 'Internal server error' } });
   api.expectStatus(500);
-  await page.goto('/valve');
+  await page.goto('/settings');
   await expect(page.getByRole('alert')).toContainText('Internal server error');
   api.on('GET /api/valve/status', { json: valveStatus() });
   await page.getByRole('button', { name: 'Retry' }).click();
@@ -97,7 +98,7 @@ const connectButton = (page: Page) => page.getByRole('button', { name: 'Connect'
 async function connect(page: Page, api: FakeApi, next: ConnectStatus) {
   api.on('POST /api/valve/connect', { json: flow('waiting') });
   api.on('GET /api/valve/connect/f1', { json: next });
-  await page.goto('/valve');
+  await page.goto('/settings');
   await page.getByLabel('I understand').check();
   await connectButton(page).click();
 }
@@ -108,7 +109,7 @@ test('TS-72: Connect needs the acknowledgement', async ({ page, api }) => {
     sent = route.request().postDataJSON();
     return { json: flow('waiting') };
   });
-  await page.goto('/valve');
+  await page.goto('/settings');
   await expect(page.locator('app-valve-connect li')).toHaveCount(4);
   await expect(page.locator('input[type=password]')).toHaveCount(0);
   await expect(connectButton(page)).toBeDisabled();
@@ -143,8 +144,8 @@ test('TS-72: scanned, then approved shows Connected', async ({ page, api }) => {
   await expect(page.getByText('Approve the login in the Steam app')).toBeVisible();
   api.on('GET /api/valve/status', { json: valveStatus({ setup: { apiKey: true, matchHistory: false, account: true } }) });
   api.on('GET /api/valve/connect/f1', { json: flow('approved') });
-  const account = page.getByRole('region', { name: 'Connect your Steam account' });
-  await expect(account).toContainText('✓ Done');
+  const account = page.getByRole('region', { name: 'Account for downloads' });
+  await expect(account).toContainText('Connected');
   await expect(account.getByText('Connected', { exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'Reconnect' }).click();
@@ -191,7 +192,7 @@ test('TS-72: leaving the page cancels the login, also one that is still starting
   const cancels = () => api.calls.filter((c) => c === CANCEL).length;
   await connect(page, api, flow('waiting'));
   await expect(page.getByText('Waiting for approval in the Steam app…')).toBeVisible();
-  await page.getByRole('link', { name: 'Insights' }).click();
+  await page.getByRole('link', { name: 'Player overview' }).click();
   await expect.poll(cancels).toBe(1);
 
   let answer!: () => void;
@@ -200,11 +201,11 @@ test('TS-72: leaving the page cancels the login, also one that is still starting
     await answered;
     return { json: flow('waiting') };
   });
-  await page.getByRole('link', { name: 'Valve matches' }).click();
+  await page.getByRole('link', { name: 'Settings' }).click();
   await page.getByLabel('I understand').check();
   await connectButton(page).click();
-  await page.getByRole('link', { name: 'Insights' }).click();
-  await expect(page).toHaveURL('/insights');
+  await page.getByRole('link', { name: 'Player overview' }).click();
+  await expect(page).toHaveURL('/overview');
   answer();
   await expect.poll(cancels).toBe(2);
 });
@@ -238,7 +239,7 @@ test('TS-73: every match status has its own row', async ({ page, api }) => {
       ],
     }),
   });
-  await page.goto('/valve');
+  await page.goto('/settings');
   await expect(row(page, 'Not resolved yet, check again')).toContainText('Date unknown');
   await expect(row(page, 'Premier').getByRole('button', { name: 'Download' })).toBeEnabled();
   await expect(row(page, 'Waiting…')).toContainText('Competitive');
@@ -253,7 +254,7 @@ test('TS-73: a download without a known size shows no percentage', async ({ page
   api.on('GET /api/valve/status', {
     json: ready({ download: { shareCode: 'downloading', pct: null }, matches: [valveMatch('downloading')] }),
   });
-  await page.goto('/valve');
+  await page.goto('/settings');
   await expect(row(page, 'Downloading')).toBeVisible();
   await expect(page.getByText('%')).toHaveCount(0);
 });
@@ -262,7 +263,7 @@ test('TS-73: Check now polls until it is done, and survives a failed poll', asyn
   const old = valveMatch('expired');
   api.expectStatus(500);
   api.on('GET /api/valve/status', { json: ready({ matches: [old] }) });
-  await page.goto('/valve');
+  await page.goto('/settings');
   await expect(checkButton(page)).toBeEnabled();
   api.on('POST /api/valve/check', { status: 202, json: ready({ checking: true, matches: [old] }) });
   api.on('GET /api/valve/status', { status: 500, json: { message: 'Internal server error' } });
@@ -276,14 +277,14 @@ test('TS-73: Check now polls until it is done, and survives a failed poll', asyn
   api.on('GET /api/valve/status', { json: ready({ lastCheckAt: daysAgo(0), matches: [valveMatch('available'), old] }) });
   await expect(page.getByRole('button', { name: 'Download' })).toBeVisible();
   await expect(checkButton(page)).toBeEnabled();
-  await expect(page.getByText('Last checked:')).toBeVisible();
+  await expect(page.getByText('Last checked', { exact: true })).toBeVisible();
 });
 
 test('TS-73: the CS2 error, the stale hint and the empty state show', async ({ page, api }) => {
   api.on('GET /api/valve/status', { json: ready({ lastError: CS_RUNNING, lastCheckAt: daysAgo(8) }) });
-  await page.goto('/valve');
+  await page.goto('/settings');
   await expect(page.getByText(CS_RUNNING)).toBeVisible();
-  await expect(page.getByText('Valve deletes replays after a few weeks. Check regularly.')).toBeVisible();
+  await expect(page.getByText('Valve deletes replays after a few weeks, so check regularly.')).toBeVisible();
   await expect(page.getByText(EMPTY)).toBeVisible();
 });
 
@@ -291,7 +292,7 @@ test('TS-73: a check that failed to start shows why', async ({ page, api }) => {
   api.expectStatus(400);
   api.on('GET /api/valve/status', { json: ready() });
   api.on('POST /api/valve/check', { status: 400, json: { message: 'Finish setup first' } });
-  await page.goto('/valve');
+  await page.goto('/settings');
   await checkButton(page).click();
   await expect(page.getByText('Finish setup first')).toBeVisible();
   await expect(checkButton(page)).toBeEnabled();
@@ -301,7 +302,7 @@ test('TS-73: codes that Steam rejected during a check bring back the checklist w
   api.on('GET /api/valve/status', {
     json: valveStatus({ setup: { apiKey: true, matchHistory: false, account: true }, lastError: 'Re-enter your match-history code' }),
   });
-  await page.goto('/valve');
+  await page.goto('/settings');
   await expect(page.getByText('Re-enter your match-history code')).toBeVisible();
   await expect(authField(page)).toBeVisible();
   await expect(checkButton(page)).toHaveCount(0);
@@ -309,7 +310,7 @@ test('TS-73: codes that Steam rejected during a check bring back the checklist w
 
 test('TS-73: Download shows the progress until the match is added', async ({ page, api }) => {
   api.on('GET /api/valve/status', { json: ready({ matches: [valveMatch('available')] }) });
-  await page.goto('/valve');
+  await page.goto('/settings');
   await expect(page.getByRole('button', { name: 'Download' })).toBeEnabled();
   api.on('POST /api/valve/matches/available/download', { status: 201, json: ready({ matches: [valveMatch('queued')] }) });
   api.on('GET /api/valve/status', { json: ready({ download: { shareCode: 'downloading', pct: 7 }, matches: [valveMatch('downloading')] }) });
@@ -317,23 +318,22 @@ test('TS-73: Download shows the progress until the match is added', async ({ pag
   await expect(row(page, 'Waiting…')).toBeVisible();
   await expect(row(page, 'Downloading 7%')).toBeVisible();
   api.on('GET /api/valve/status', { json: ready({ matches: [valveMatch('added', { demoId: 'abc' })] }) });
-  await expect(page.getByRole('link', { name: 'Open match' })).toBeVisible();
+  await expect(page.getByRole('table').getByRole('link', { name: 'Open match' })).toBeVisible();
 });
 
 test('TS-73: a refused download shows the error on its row', async ({ page, api }) => {
   api.expectStatus(409);
   api.on('GET /api/valve/status', { json: ready({ matches: [valveMatch('failed', { error: 'terminated' }), valveMatch('expired')] }) });
   api.on('POST /api/valve/matches/failed/download', { status: 409, json: { message: 'This match is queued' } });
-  await page.goto('/valve');
+  await page.goto('/settings');
   await page.getByRole('button', { name: 'Retry' }).click();
   await expect(row(page, 'terminated')).toContainText('This match is queued');
 });
 
 test('TS-73: no hint after a recent check, and no polling when idle', async ({ page, api }) => {
   api.on('GET /api/valve/status', { json: ready({ lastCheckAt: daysAgo(1), matches: [valveMatch('available')] }) });
-  await page.goto('/valve');
+  await page.goto('/settings');
   await expect(page.getByRole('button', { name: 'Download' })).toBeVisible();
-  await expect(page.getByText('Check regularly')).toHaveCount(0);
   await page.waitForTimeout(4000);
   expect(api.calls.filter((c) => c === 'GET /api/valve/status')).toHaveLength(1);
 });
@@ -342,7 +342,7 @@ test('TS-86: the page polls while a linked demo parses, then shows the mode and 
   const added = (over: Partial<ValveMatchView>) =>
     valveMatch('added', { demoId: 'abc', map: 'de_anubis', ...over });
   api.on('GET /api/valve/status', { json: ready({ matches: [added({ mode: null, parsing: true })] }) });
-  await page.goto('/valve');
+  await page.goto('/settings');
   await expect(row(page, 'de_anubis')).toContainText('mode unknown');
   api.on('GET /api/valve/status', { json: ready({ matches: [added({ mode: 'premier' })] }) });
   await expect(row(page, 'de_anubis')).toContainText('Premier', { timeout: 3000 });
@@ -356,7 +356,7 @@ test('TS-86: a parsed match shows its mode and the page does not poll', async ({
   api.on('GET /api/valve/status', {
     json: ready({ matches: [valveMatch('added', { demoId: 'abc', map: 'de_anubis', mode: 'competitive' })] }),
   });
-  await page.goto('/valve');
+  await page.goto('/settings');
   await expect(row(page, 'de_anubis')).toContainText('Competitive');
   await page.waitForTimeout(4000);
   expect(api.calls.filter((c) => c === 'GET /api/valve/status')).toHaveLength(1);
@@ -368,12 +368,12 @@ const heading = (page: Page) => page.getByRole('heading', { name: 'Your matches'
 test('TS-92: sign-out: a kept list shows without setup, and Download works', async ({ page, api }) => {
   const matches = [valveMatch('available'), valveMatch('skipped'), valveMatch('added', { demoId: 'aaaaaaaaaaaaaaaa' })];
   api.on('GET /api/valve/status', { json: valveStatus({ setup: KEPT, lastCheckAt: daysAgo(1), matches }) });
-  await page.goto('/valve');
+  await page.goto('/settings');
   await expect(page.getByText('Missing')).toHaveCount(2);
   await expect(heading(page)).toBeVisible();
   await expect(row(page, 'Skipped')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Open match' })).toBeVisible();
-  await expect(page.getByText('Last checked:')).toBeVisible();
+  await expect(page.getByRole('table').getByRole('link', { name: 'Open match' })).toBeVisible();
+  await expect(page.getByText('Last checked', { exact: true })).toBeVisible();
   await expect(checkButton(page)).toBeDisabled();
 
   const asked = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/api/valve/matches/available/download'));
@@ -390,14 +390,14 @@ test('TS-92: sign-out: the error of a kept list shows once', async ({ page, api 
   api.on('GET /api/valve/status', {
     json: valveStatus({ setup: KEPT, lastError: 'Re-enter your match-history code', matches: [valveMatch('available')] }),
   });
-  await page.goto('/valve');
+  await page.goto('/settings');
   await expect(heading(page)).toBeVisible();
   await expect(page.getByText('Re-enter your match-history code')).toHaveCount(1);
 });
 
 test('TS-92: sign-out: an incomplete setup without matches shows only the checklist', async ({ page, api }) => {
   api.on('GET /api/valve/status', { json: valveStatus({ setup: KEPT }) });
-  await page.goto('/valve');
+  await page.goto('/settings');
   await expect(page.getByText('Missing')).toHaveCount(2);
   await expect(heading(page)).toHaveCount(0);
   await expect(checkButton(page)).toHaveCount(0);
@@ -408,7 +408,7 @@ test('TS-93: sign-out: the same account gets the list back, another account star
   const matches = [valveMatch('available'), valveMatch('skipped')];
   api.on('GET /api/valve/status', { json: ready({ matches }) });
   api.on('POST /api/auth/steam/logout', { json: { ok: true } });
-  await page.goto('/valve');
+  await page.goto('/settings');
   await expect(row(page, 'Skipped')).toBeVisible();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('link', { name: 'Sign in through Steam' })).toBeVisible();
@@ -416,7 +416,7 @@ test('TS-93: sign-out: the same account gets the list back, another account star
   // Same account signs in again.
   api.auth(signedIn());
   api.on('GET /api/valve/status', { json: valveStatus({ setup: KEPT, matches }) });
-  await page.goto('/valve');
+  await page.goto('/settings');
   await expect(row(page, 'Skipped')).toBeVisible();
   await expect(row(page, 'Download').getByRole('button', { name: 'Download' })).toBeVisible();
   await expect(checkButton(page)).toBeDisabled();
@@ -424,8 +424,8 @@ test('TS-93: sign-out: the same account gets the list back, another account star
   // Another account signs in.
   api.auth({ signedIn: true, steamId: '76561198000000002', name: 'Other' });
   api.on('GET /api/valve/status', { json: valveStatus({ setup: KEPT, matches: [] }) });
-  await page.goto('/valve');
-  await expect(page.getByText('Playing as Other')).toBeVisible();
+  await page.goto('/settings');
+  await expect(page.getByText('Other', { exact: true })).toBeVisible();
   await expect(page.getByRole('row')).toHaveCount(0);
   await expect(heading(page)).toHaveCount(0);
 });

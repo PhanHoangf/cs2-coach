@@ -5,8 +5,9 @@ import { DeathTag, DeathsResponse, MatchOverview, PlayerStats, Round } from '../
 import { verdict } from '../../verdict';
 import { DeathsTabComponent } from '../../components/deaths-tab/deaths-tab.component';
 import { CoachTabComponent } from '../../components/coach-tab/coach-tab.component';
+import { AimTabComponent } from '../../components/aim-tab/aim-tab.component';
 
-type Tab = 'overview' | 'deaths' | 'coach';
+type Tab = 'overview' | 'deaths' | 'aim' | 'coach';
 
 /** Equipment value at the start of a round, in dollars. */
 const FORCE_BUY = 1500;
@@ -15,9 +16,8 @@ const MAX_BUY = 5500;
 
 @Component({
   selector: 'app-match',
-  imports: [RouterLink, DeathsTabComponent, CoachTabComponent],
+  imports: [RouterLink, DeathsTabComponent, CoachTabComponent, AimTabComponent],
   templateUrl: './match.component.html',
-  styleUrl: './match.component.scss',
 })
 export class MatchComponent implements OnInit {
   protected api = inject(ApiService);

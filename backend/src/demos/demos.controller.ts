@@ -5,6 +5,8 @@ import { DIRS } from '../storage';
 import { DemosService } from './demos.service';
 import { analyzeDeaths } from '../analysis/death-analyzer';
 import { playerStats, summarizeDeaths } from '../analysis/aggregate';
+import { AimSamples, collectAimSamples, hasAimData, matchAim, summarizeAim } from '../analysis/aim';
+import { InsightsResponse } from '../types';
 import { ResolvePlayerPipe } from '../settings/resolve-player.pipe';
 
 /** A demo id is the first 16 hex characters of the file's SHA-1. */
@@ -71,19 +73,42 @@ export class DemosController {
     return { steamId: sid, deaths, summary: summarizeDeaths(deaths) };
   }
 
+  /** Aim and mechanics for every player of one demo, plus the match-wide figures. */
+  @Get('demos/:id/aim')
+  async aim(@Param('id', DemoIdPipe) id: string, @Query('steamId', ResolvePlayerPipe) sid: string) {
+    return matchAim(await this.demos.match(id), sid);
+  }
+
   /** Death patterns across every parsed demo you appear in. */
   @Get('insights')
-  async insights(@Query('steamId', ResolvePlayerPipe) sid: string) {
+  async insights(@Query('steamId', ResolvePlayerPipe) sid: string): Promise<InsightsResponse> {
     const all = [];
-    const perDemo = [];
+    const perDemo: InsightsResponse['demos'] = [];
+    const pool: AimSamples[] = [];
+    const reanalysing: InsightsResponse['reanalysing'] = [];
     for (const id of this.demos.readyIds()) {
       const m = await this.demos.match(id);
       if (!m.players.some((p) => p.steamId === sid)) continue;
+      if (!hasAimData(m)) {
+        reanalysing.push({ id, map: m.map ?? null });
+        continue;
+      }
       const d = analyzeDeaths(m, sid);
       all.push(...d);
       const me = playerStats(m).find((p) => p.steamId === sid);
-      perDemo.push({ id, map: m.map, deaths: d.length, kills: me?.kills ?? 0, adr: me?.adr ?? 0, summary: summarizeDeaths(d) });
+      const samples = collectAimSamples(m, sid);
+      pool.push(samples);
+      const meta = this.demos.meta(id);
+      perDemo.push({
+        id, map: m.map, playedAt: meta.playedAt ?? meta.uploadedAt, deaths: d.length, kills: me?.kills ?? 0, adr: me?.adr ?? 0,
+        summary: summarizeDeaths(d), aim: summarizeAim([samples]).overall,
+      });
     }
-    return { steamId: sid, demos: perDemo, summary: summarizeDeaths(all) };
+    for (const meta of this.demos.list()) {
+      if ((meta.status === 'queued' || meta.status === 'parsing') && (meta.teamA?.includes(sid) || meta.teamB?.includes(sid))) {
+        reanalysing.push({ id: meta.id, map: meta.map ?? null });
+      }
+    }
+    return { steamId: sid, demos: perDemo, summary: summarizeDeaths(all), aim: pool.length ? summarizeAim(pool) : null, reanalysing };
   }
 }

@@ -1,0 +1,86 @@
+@let panel = 'rounded-2xl border border-line-soft bg-card';
+@let panelHead = 'flex items-baseline justify-between gap-3 px-5 pt-4 pb-3';
+@let panelTitle = 'm-0 text-lg font-bold tracking-tight';
+@if (loading()) {
+  <p class="muted">Loading aim stats…</p>
+} @else if (error()) {
+  <p class="loss">{{ error() }}</p>
+} @else if (data(); as d) {
+  @if (d.status === 'reanalysing') {
+    <div class="card">
+      <strong class="font-display text-[15px] font-semibold">Re-analysing this demo for aim stats</strong>
+      <p class="muted mt-1 mb-0">The demo is being parsed again. Aim stats appear here when it finishes.</p>
+    </div>
+  } @else if (!d.viewed) {
+    <div class="card">
+      <strong class="font-display text-[15px] font-semibold">No aim stats for this player in this match.</strong>
+      <p class="muted mt-1 mb-0">Pick a player who played in this demo to see their aim.</p>
+    </div>
+  } @else {
+    <div class="flex flex-col gap-5">
+      <dl class="m-0 grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-3" [attr.aria-label]="possessive() + ' aim'">
+        @for (t of tiles(); track t.label) {
+          <div class="rounded-2xl border border-line-soft bg-card p-4">
+            <dt class="text-xs font-semibold tracking-widest text-muted uppercase" [attr.title]="t.tip">{{ t.label }}</dt>
+            <dd class="m-0 mt-1 font-display text-3xl font-bold tracking-tight tabular-nums" [class.win]="t.tone === 'good'" [class.loss]="t.tone === 'bad'">{{ t.value }}</dd>
+            <dd class="m-0 mt-1 text-xs text-muted">{{ t.note }}</dd>
+          </div>
+        }
+      </dl>
+
+      <section [class]="panel" aria-labelledby="by-weapon">
+        <div [class]="panelHead">
+          <h2 id="by-weapon" [class]="panelTitle">Aim by weapon</h2>
+          <span class="text-xs text-muted">{{ viewedName() ? viewedName() + "'s shots" : 'Your shots' }}</span>
+        </div>
+        <app-aim-table [rows]="classRows()" firstCol="Weapon" />
+      </section>
+
+      <div class="flex flex-wrap items-start gap-4">
+        @if (economyRows().length) {
+          <section [class]="panel + ' min-w-0 flex-[1_1_420px]'" aria-labelledby="economy">
+            <div [class]="panelHead">
+              <h2 id="economy" [class]="panelTitle">Economy</h2>
+              <span class="text-xs text-muted">{{ viewedName() ? viewedName() + "'s team" : 'Your team' }}</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="min-w-[360px] text-sm">
+                <thead><tr><th scope="col">Buy</th><th scope="col" class="num">Rounds</th><th scope="col" class="num">Won</th><th scope="col" class="num">Win %</th></tr></thead>
+                <tbody>
+                  @for (e of economyRows(); track e.name) {
+                    <tr><td>{{ e.name }}</td><td class="num">{{ e.rounds }}</td><td class="num">{{ e.won }}</td><td class="num">{{ e.pct }}%</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </section>
+        }
+      </div>
+
+      @if (duelRows().length) {
+        <section [class]="panel" aria-labelledby="duels">
+          <div [class]="panelHead">
+            <h2 id="duels" [class]="panelTitle">Duels and trades</h2>
+            <span class="text-xs text-muted">{{ viewedName() ? viewedName() + "'s team" : 'Your team' }}</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="min-w-[640px] text-sm">
+              <thead><tr><th scope="col">Player</th><th scope="col" class="num">Opening won</th><th scope="col" class="num">Opening lost</th><th scope="col" class="num">Deaths traded</th><th scope="col" class="num">Aim: first hit</th></tr></thead>
+              <tbody>
+                @for (r of duelRows(); track r.name) {
+                  <tr [class.me]="r.me" [class]="r.me ? '[&>td]:bg-sunk [&>td]:font-semibold [&>td]:text-accent' : ''">
+                    <td>{{ r.name }}</td>
+                    <td class="num">{{ r.won }}</td>
+                    <td class="num">{{ r.lost }}</td>
+                    <td class="num">{{ r.traded }}%</td>
+                    <td class="num">{{ r.firstHit === null ? '–' : (r.firstHit | number: '1.0-0') + ' ms' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+      }
+    </div>
+  }
+}

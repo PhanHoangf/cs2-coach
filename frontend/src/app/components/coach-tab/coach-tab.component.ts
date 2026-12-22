@@ -12,7 +12,6 @@ interface Turn {
   selector: 'app-coach-tab',
   imports: [FormsModule],
   templateUrl: './coach-tab.component.html',
-  styleUrl: './coach-tab.component.scss',
 })
 export class CoachTabComponent {
   private api = inject(ApiService);

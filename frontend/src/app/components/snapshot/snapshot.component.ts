@@ -8,7 +8,7 @@ import { PlayerSnapshot } from '../../types';
 @Component({
   selector: 'app-snapshot',
   templateUrl: './snapshot.component.html',
-  styleUrl: './snapshot.component.scss',
+  host: { class: 'block' },
 })
 export class SnapshotComponent {
   walkable = input.required<[number, number][]>();

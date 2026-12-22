@@ -8,12 +8,16 @@ import {
   PlayerRoundState,
   PlayerSnapshot,
   Round,
+  Shot,
   Side,
+  Sighting,
   UtilityEvent,
   UtilityType,
 } from '../types';
 
-export const MATCH_DATA_VERSION = 2;
+import { weaponClass } from '../analysis/aim';
+import { MATCH_DATA_VERSION, SIGHTING_GAP_SEC, VIS_STEP } from './constants';
+export { MATCH_DATA_VERSION } from './constants';
 const TICK_RATE = 64;
 /** A demo starts with a 16-byte header. The native parser aborts the whole process on anything shorter. */
 const MIN_DEMO_BYTES = 16;
@@ -89,10 +93,95 @@ const GRENADES: Record<string, UtilityType> = {
 const GRENADE_INVENTORY = /smoke|flash|explosive|hegrenade|molotov|incendiary|incgrenade|decoy/i;
 /** Ticks between the two samples used to estimate speed (the parser doesn't expose velocity props). */
 const SPEED_DT = 8;
+/** Props read in the aim detail pass (one parseTicks call over shot ticks). */
+const DETAIL_PROPS = ['X', 'Y', 'pitch', 'yaw', 'active_weapon_name'];
 
 function num(v: unknown, d = 0): number {
   const n = typeof v === 'number' ? v : Number(v);
   return Number.isFinite(n) ? n : d;
+}
+
+/** Horizontal speed in units/s from the position change between two samples of one player. */
+export function horizontalSpeed(cur: Row | undefined, prev: Row | undefined, tickRate: number): number {
+  if (!cur || !prev) return 0;
+  const dt = (num(cur.tick) - num(prev.tick)) / tickRate;
+  return dt > 0 ? Math.hypot(num(cur.X) - num(prev.X), num(cur.Y) - num(prev.Y)) / dt : 0;
+}
+
+/** Ticks to sample visibility on: multiples of `step` inside each round window (never aligned to startTick). */
+export function visTicks(rounds: { startTick: number; endTick: number }[], step: number): number[] {
+  const out: number[] = [];
+  for (const r of rounds) {
+    for (let t = Math.ceil(r.startTick / step) * step; t <= r.endTick; t += step) out.push(t);
+  }
+  return out;
+}
+
+export interface VisCols {
+  tick: number[];
+  steamid: unknown[];
+  team_num: number[];
+  is_alive: boolean[];
+  approximate_spotted_by: unknown[][];
+}
+
+/** "P sees E" holds when P is in the spotted-by list of E's row. Only alive opposite-side pairs count. */
+export function visibleSamples(cols: VisCols): { tick: number; viewer: string; target: string }[] {
+  const byTick = new Map<number, number[]>();
+  for (let i = 0; i < cols.tick.length; i++) {
+    const list = byTick.get(cols.tick[i]);
+    if (list) list.push(i);
+    else byTick.set(cols.tick[i], [i]);
+  }
+  const out: { tick: number; viewer: string; target: string }[] = [];
+  for (const [tick, idx] of byTick) {
+    const alive = new Map<string, number>();
+    for (const i of idx) {
+      const id = sid(cols.steamid[i]);
+      if (id && cols.is_alive[i]) alive.set(id, cols.team_num[i]);
+    }
+    for (const i of idx) {
+      const target = sid(cols.steamid[i]);
+      if (!target || !cols.is_alive[i]) continue;
+      for (const v of cols.approximate_spotted_by[i] ?? []) {
+        const viewer = sid(v);
+        if (!viewer || !alive.has(viewer) || alive.get(viewer) === cols.team_num[i]) continue;
+        out.push({ tick, viewer, target });
+      }
+    }
+  }
+  return out;
+}
+
+/** Merges visible samples of each (viewer, target) pair into spans; samples closer than gapTicks continue a span. */
+export function buildSightingSpans(
+  samples: { tick: number; viewer: string; target: string }[],
+  round: number,
+  gapTicks: number,
+): { round: number; player: string; enemy: string; start: number; end: number }[] {
+  const pairs = new Map<string, number[]>();
+  for (const s of samples) {
+    const key = `${s.viewer}|${s.target}`;
+    const list = pairs.get(key);
+    if (list) list.push(s.tick);
+    else pairs.set(key, [s.tick]);
+  }
+  const spans: { round: number; player: string; enemy: string; start: number; end: number }[] = [];
+  for (const [key, ticks] of pairs) {
+    const [player, enemy] = key.split('|');
+    ticks.sort((a, b) => a - b);
+    let start = ticks[0];
+    let end = ticks[0];
+    for (const t of ticks.slice(1)) {
+      if (t - end < gapTicks) end = t;
+      else {
+        spans.push({ round, player, enemy, start, end });
+        start = end = t;
+      }
+    }
+    spans.push({ round, player, enemy, start, end });
+  }
+  return spans.sort((a, b) => a.start - b.start);
 }
 
 function cleanWeapon(w: unknown): string {
@@ -251,13 +340,8 @@ export function parseDemo(buf: Buffer, demoId: string): MatchData {
     const earlier = rowsAt(Math.max(1, t2 - SPEED_DT));
     const vRow = rows.find((r) => sid(r.steamid) === victim);
     const aRow = attacker ? rows.find((r) => sid(r.steamid) === attacker) : undefined;
-    // Horizontal speed in units/s from the position change over SPEED_DT ticks.
-    const speed = (r?: Row) => {
-      const prev = r && earlier.find((e) => sid(e.steamid) === sid(r.steamid));
-      if (!r || !prev) return 0;
-      const dt = (num(r.tick) - num(prev.tick)) / TICK_RATE;
-      return dt > 0 ? Math.hypot(num(r.X) - num(prev.X), num(r.Y) - num(prev.Y)) / dt : 0;
-    };
+    const speed = (r?: Row) =>
+      horizontalSpeed(r, r && earlier.find((e) => sid(e.steamid) === sid(r.steamid)), TICK_RATE);
     const snapshot: PlayerSnapshot[] = rows.map((r) => ({
       steamId: sid(r.steamid)!,
       name: r.name ?? names.get(sid(r.steamid)!) ?? '?',
@@ -323,6 +407,73 @@ export function parseDemo(buf: Buffer, demoId: string): MatchData {
     utility.push({ tick: w.tick, round, thrower, type, x: Math.round(num(w.user_X)), y: Math.round(num(w.user_Y)) });
   }
 
+  // ---------- Shots with speed and view angles (aim detail pass) ----------
+  const rawShots: { tick: number; round: number; shooter: string; weapon: string }[] = [];
+  for (const w of get('weapon_fire')) {
+    const weapon = cleanWeapon(w.weapon);
+    const shooter = sid(w.user_steamid);
+    const round = roundOf(w.tick);
+    if (weaponClass(weapon) === null || !shooter || !round || w.is_warmup_period) continue;
+    rawShots.push({ tick: w.tick, round, shooter, weapon });
+  }
+  // ---------- Sightings (visibility pass) ----------
+  const visRound = new Map<number, number>();
+  roundSkeleton.forEach((r, i) => {
+    for (const t of visTicks([r], VIS_STEP)) visRound.set(t, i + 1);
+  });
+  const visSampleTicks = [...visRound.keys()];
+  const visCols: VisCols | null = visSampleTicks.length
+    ? parseTicks(buf, ['approximate_spotted_by', 'team_num', 'is_alive'], visSampleTicks, undefined, true)
+    : null;
+  const samplesByRound = new Map<number, { tick: number; viewer: string; target: string }[]>();
+  if (visCols?.tick) {
+    for (const s of visibleSamples(visCols)) {
+      const round = visRound.get(s.tick);
+      if (round === undefined) continue;
+      const list = samplesByRound.get(round);
+      if (list) list.push(s);
+      else samplesByRound.set(round, [s]);
+    }
+  }
+  const spans = [...samplesByRound].flatMap(([round, samples]) =>
+    buildSightingSpans(samples, round, SIGHTING_GAP_SEC * TICK_RATE),
+  );
+
+  const detailTicks = Array.from(
+    new Set([
+      ...rawShots.flatMap((s) => [s.tick, Math.max(1, s.tick - SPEED_DT)]),
+      ...spans.map((sp) => sp.start),
+    ]),
+  ).sort((a, b) => a - b);
+  const detailRows: Row[] = detailTicks.length ? parseTicks(buf, DETAIL_PROPS, detailTicks) ?? [] : [];
+  const detailAt = new Map<string, Row>();
+  for (const r of detailRows) {
+    const id = sid(r.steamid);
+    if (id) detailAt.set(`${r.tick}:${id}`, r);
+  }
+  const round1 = (v: unknown) => Math.round(num(v) * 10) / 10;
+  const shots: Shot[] = rawShots.map((s) => {
+    const cur = detailAt.get(`${s.tick}:${s.shooter}`);
+    const prev = detailAt.get(`${Math.max(1, s.tick - SPEED_DT)}:${s.shooter}`);
+    return {
+      tick: s.tick,
+      round: s.round,
+      shooter: s.shooter,
+      weapon: s.weapon,
+      speed: Math.round(horizontalSpeed(cur, prev, TICK_RATE)),
+      pitch: round1(cur?.pitch),
+      yaw: round1(cur?.yaw),
+    };
+  });
+
+  const sightings: Sighting[] = [];
+  for (const sp of spans) {
+    const row = detailAt.get(`${sp.start}:${sp.player}`);
+    if (!row) continue;
+    sightings.push({ ...sp, pitch: round1(row.pitch), yaw: round1(row.yaw), weapon: cleanWeapon(row.active_weapon_name) });
+  }
+  sightings.sort((a, b) => a.start - b.start);
+
   // ---------- Walkable area (rough map outline) ----------
   const walkable = buildWalkable(buf, roundSkeleton);
 
@@ -339,6 +490,8 @@ export function parseDemo(buf: Buffer, demoId: string): MatchData {
     kills,
     hurts,
     blinds,
+    sightings,
+    shots,
     utility,
     walkable: walkable.points,
     bounds: walkable.bounds,

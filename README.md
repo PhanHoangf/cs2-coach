@@ -3,6 +3,7 @@
 Review your CS2 demos without starting the game:
 
 - **My deaths**: every death tagged with why it likely happened (untraded, isolated, crossfired, flashed by enemy or by your own team, opening, early/late, moving, unused utility, lost to a cheaper buy), shown with a top-down freeze frame of everyone's position.
+- **Aim stats**: approximate crosshair placement, time to first hit, time to kill, accuracy and counter-strafing, per weapon class and compared with the other players, on the match page (Aim tab) and pooled across demos in Insights.
 - **AI coach**: Claude reads the match from your point of view and writes a game-sense review that cites round numbers. You can ask follow-up questions.
 - **Insights**: your death patterns across every demo you've added.
 
@@ -91,7 +92,7 @@ No API key? In the AI coach tab, click **Copy prompt for Claude.ai** and paste i
 - `backend/src/analysis/` holds the death tagging rules (`THRESHOLDS` in `death-analyzer.ts`) and the stats.
 - `backend/src/coach/` builds the match summary for Claude (`digest.ts`) and handles the review and chat streaming.
 - `backend/src/steam/` holds Steam sign-in, the request guard and the Valve match fetch.
-- `frontend/` is the Angular app (Library, Match: Overview / My deaths / AI coach, Insights, Valve matches).
+- `frontend/` is the Angular app (Library, Match: Overview / My deaths / Aim / AI coach, Insights, Valve matches).
 - `backend/src/db/` holds the PostgreSQL connection, the tables and the one-time import of old JSON files.
 - `data/` holds the uploaded demos (`demos/`), temporary files (`tmp/`), the report texts (`reports/*.md`) and `legacy-json/`. It is gitignored. Everything else is in the database.
 

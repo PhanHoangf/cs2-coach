@@ -2,35 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { analyzeDeaths } from '../src/analysis/death-analyzer';
 import { playerStats, summarizeDeaths } from '../src/analysis/aggregate';
-import { Kill, MatchData, PlayerSnapshot, Side } from '../src/types';
-
-const ME = 'me', MATE = 'mate', E1 = 'e1', E2 = 'e2';
-const START = 1000;
-const sec = (s: number) => START + s * 64;
-
-function snap(id: string, side: Side, x: number, y: number, extra: Partial<PlayerSnapshot> = {}): PlayerSnapshot {
-  return { steamId: id, name: id, side, alive: true, health: 100, x, y, z: 0, yaw: 0, place: 'Mid', weapon: 'ak47', ...extra };
-}
-
-function kill(p: Partial<Kill> & Pick<Kill, 'tick' | 'victim' | 'attacker'>): Kill {
-  return {
-    round: 1, assister: null, weapon: 'ak47', headshot: false, wallbang: false, throughSmoke: false, attackerBlind: false, noscope: false,
-    distance: 500, victimSide: 'T', attackerSide: 'CT', victimPlace: 'Mid', victimSpeed: 0, victimFlashDuration: 0, victimEquipValue: 4000,
-    victimGrenades: [], attackerSpeed: 0, attackerEquipValue: 4000, attackerHealth: 100,
-    snapshot: [snap(ME, 'T', 0, 0), snap(MATE, 'T', 300, 0), snap(E1, 'CT', 1000, 0), snap(E2, 'CT', 1000, 500)],
-    ...p,
-  };
-}
-
-function match(kills: Kill[], extra: Partial<MatchData> = {}): MatchData {
-  return {
-    version: 1, rankType: null, demoId: 'x', map: 'de_test', tickRate: 64,
-    players: [ME, MATE].map((s) => ({ steamId: s, name: s, team: 'B' as const })).concat([E1, E2].map((s) => ({ steamId: s, name: s, team: 'A' as const }))),
-    rounds: [{ number: 1, startTick: START, endTick: sec(100), winnerSide: 'CT', winnerTeam: 'A', reason: 't_eliminated', bombPlantTick: null, bombSite: null, players: [], scoreA: 1, scoreB: 0 }],
-    kills, hurts: [], blinds: [], utility: [], walkable: [], bounds: { minX: 0, maxX: 1, minY: 0, maxY: 1 },
-    ...extra,
-  };
-}
+import { ME, MATE, E1, E2, sec, snap, kill, match } from './helpers/match-builders';
 
 test('death traded within 5s is not untraded', () => {
   const m = match([kill({ tick: sec(30), victim: ME, attacker: E1 }), kill({ tick: sec(33), victim: E1, attacker: MATE, victimSide: 'CT', attackerSide: 'T' })]);

@@ -1,0 +1,93 @@
+<div class="flex flex-col gap-8">
+  <header>
+    <p class="m-0 text-xs font-semibold uppercase tracking-widest text-muted">{{ today }}</p>
+    <h1 class="m-0 mt-1 text-3xl font-bold tracking-tight">What to fix before you queue</h1>
+  </header>
+
+  @if (failed()) {
+    <p class="loss" role="alert">Could not load your matches. Reload the page to try again.</p>
+  } @else if (data(); as d) {
+    @if (!d.demos.length) {
+      <section class="rounded-2xl border border-dashed border-line p-8 text-center">
+        <p class="muted mt-0">No parsed matches with you in them yet.</p>
+        <a class="btn primary" routerLink="/matches">Add a match</a>
+      </section>
+    } @else {
+      <section class="flex flex-col gap-3">
+        <div class="flex items-baseline justify-between gap-3">
+          <h2 class="m-0 text-lg font-bold tracking-tight">Your focus</h2>
+          <span class="text-xs text-muted">From your last {{ d.demos.length }} matches</span>
+        </div>
+        @if (focus(); as f) {
+          <div class="focus flex flex-wrap gap-8 rounded-3xl bg-accent p-8 text-accent-ink">
+            <div class="min-w-0 flex-[2_1_380px]">
+              <p class="m-0 font-display text-5xl leading-[1] font-bold tracking-tight max-[640px]:text-4xl">
+                {{ labels[f.tag] }}
+              </p>
+              <p class="mt-4 mb-1 max-w-md text-base font-semibold">{{ f.headline }}.</p>
+              <p class="m-0 max-w-md text-base">{{ help[f.tag] }}.</p>
+              @if (f.where) {
+                <p class="mt-1 mb-0 max-w-md text-base">{{ f.where }}</p>
+              }
+              <a
+                routerLink="/leaks"
+                class="mt-6 inline-flex min-h-11 items-center rounded-xl bg-paper px-5 text-sm font-bold text-accent hover:no-underline"
+                >See where it happens</a
+              >
+            </div>
+            <div class="flex min-w-0 flex-[1_1_220px] flex-col justify-between gap-4 rounded-2xl bg-paper p-5 text-ink">
+              <div class="text-xs font-semibold uppercase tracking-widest text-muted">Share of all your deaths</div>
+              <div class="font-display text-7xl font-bold tracking-tight text-accent">{{ focusShare() }}%</div>
+              <div
+                class="h-3 rounded-full bg-sunk"
+                role="img"
+                [attr.aria-label]="focusShare() + ' percent of deaths'"
+              >
+                <div class="h-3 rounded-full bg-loss" [style.width.%]="focusShare()"></div>
+              </div>
+            </div>
+          </div>
+        } @else {
+          <p class="muted m-0">Nothing stands out. Your deaths show no repeating pattern yet.</p>
+        }
+      </section>
+
+      <section class="flex flex-col gap-3">
+        <div class="flex items-baseline justify-between gap-3">
+          <h2 class="m-0 text-lg font-bold tracking-tight">Recent matches</h2>
+          <a routerLink="/matches" class="text-xs font-semibold">All matches</a>
+        </div>
+        <div class="overflow-x-auto rounded-2xl border border-line-soft bg-card">
+          <table class="min-w-[520px]">
+            <thead>
+              <tr>
+                <th scope="col">Map</th>
+                <th scope="col">Date</th>
+                <th scope="col" class="num">K / D</th>
+                <th scope="col" class="num">ADR</th>
+                <th scope="col"><span class="sr-only">Open</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (m of recent(); track m.id) {
+                <tr>
+                  <td class="font-display font-bold">{{ m.map }}</td>
+                  <td class="muted">{{ m.date | date: 'MMM d' }}</td>
+                  <td class="num">{{ m.kd }}</td>
+                  <td class="num">{{ m.adr }}</td>
+                  <td class="text-right">
+                    <a class="inline-flex min-h-11 items-center rounded-xl border border-line px-4 font-semibold text-ink hover:border-accent hover:no-underline" [routerLink]="['/match', m.id]" [attr.aria-label]="'Open ' + m.map + ', ' + m.date"
+                      >Open</a
+                    >
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+  } @else {
+    <p class="muted">Loading…</p>
+  }
+</div>

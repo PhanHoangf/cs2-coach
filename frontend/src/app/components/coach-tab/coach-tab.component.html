@@ -1,8 +1,11 @@
 @if (configured() === false) {
-  <div class="card warn">
+  <div class="card mb-4 border-warn">
     <h2>Connect Claude to use the AI coach</h2>
-    <p>Create <code>backend/.env</code> with your Claude API key and restart the backend:</p>
-    <pre>ANTHROPIC_API_KEY=sk-ant-...</pre>
+    <p>
+      Create <code class="rounded-sm bg-sunk px-[5px] py-px">backend/.env</code> with your Claude
+      API key and restart the backend:
+    </p>
+    <pre class="overflow-x-auto rounded-md bg-paper px-3.5 py-3">ANTHROPIC_API_KEY=sk-ant-...</pre>
     <p class="muted">
       Get a key at console.anthropic.com. The death analyzer works without it. Only the match
       summary (rounds, kills, positions as text) is sent to Claude, never the demo file.
@@ -11,22 +14,26 @@
 }
 
 @if (!report() && !streaming()) {
-  <div class="card intro">
+  <div class="card intro max-w-[62ch]">
     <h2>AI match review</h2>
     <p class="muted">
       Claude reads the whole match from {{ whose() }} point of view (every round,
       {{ whose() }} deaths and their tags, economy, utility, trades) and writes a review focused on
       game sense, citing round numbers. Then you can ask follow-up questions.
     </p>
-    <button class="primary" (click)="generate()">Generate review</button>
+    <button class="primary mt-1.5" (click)="generate()">Generate review</button>
   </div>
 }
 
-<div class="cgrid" [class.split]="report()">
+<!-- Reading column on the left; the conversation stays in view on the right. -->
+<div
+  class="grid items-start gap-4"
+  [class]="report() ? 'min-[1001px]:grid-cols-[minmax(0,1fr)_380px]' : ''"
+>
   @if (report() || streaming() === 'report') {
-    <div class="card reading">
-      <div class="row" style="justify-content: space-between; margin-bottom: 4px">
-        <h2 style="margin: 0">Coach review</h2>
+    <div class="card px-7 py-6">
+      <div class="flex flex-wrap items-center gap-3 mb-1 justify-between">
+        <h2 class="m-0">Coach review</h2>
         @if (!streaming()) {
           <button class="small" (click)="generate()">Regenerate</button>
         }
@@ -39,10 +46,17 @@
   }
 
   @if (report()) {
-    <aside class="side">
-      <div class="chat">
+    <aside
+      class="flex flex-col gap-2.5 min-[1001px]:sticky min-[1001px]:top-[72px] min-[1001px]:max-h-[calc(100vh-88px)] min-[1001px]:overflow-y-auto"
+    >
+      <div class="grid gap-3">
         @for (t of chat(); track $index) {
-          <div class="msg" [class.user]="t.role === 'user'">
+          <div
+            class="msg max-w-full rounded-card border border-line-soft bg-card px-[18px] py-3.5"
+            [class.user]="t.role === 'user'"
+            [class.bg-accent-wash]="t.role === 'user'"
+            [class.border-line]="t.role === 'user'"
+          >
             @if (t.role === 'user') {
               {{ t.text }}
             } @else {
@@ -51,24 +65,28 @@
           </div>
         }
         @if (streaming() === 'chat' && !lastAssistantText()) {
-          <div class="msg muted">Thinking…</div>
+          <div
+            class="msg muted max-w-full rounded-card border border-line-soft bg-card px-[18px] py-3.5"
+          >
+            Thinking…
+          </div>
         }
       </div>
       @if (!streaming()) {
-        <div class="ask">
-          <div class="sugg">
+        <div class="mt-4 grid gap-2.5">
+          <div class="sugg flex flex-wrap gap-1.5">
             @for (s of suggestions(); track s) {
               <button class="small" (click)="send(s)">{{ s }}</button>
             }
           </div>
-          <form class="row" (ngSubmit)="send(question)">
+          <form class="flex flex-wrap items-center gap-3" (ngSubmit)="send(question)">
             <input
+              class="flex-1"
               [(ngModel)]="question"
               name="q"
               [placeholder]="
                 'Ask the coach, e.g. what should ' + (viewedName() ?? 'I') + ' have done in round 14?'
               "
-              style="flex: 1"
             />
             <button class="primary" [disabled]="!question.trim()">Ask</button>
           </form>
@@ -82,5 +100,5 @@
   <p class="loss">{{ error() }}</p>
 }
 @if (usage()) {
-  <p class="muted small">{{ usage() }}</p>
+  <p class="muted text-[12.5px]">{{ usage() }}</p>
 }

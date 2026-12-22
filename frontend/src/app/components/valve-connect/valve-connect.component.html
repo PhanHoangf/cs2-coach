@@ -1,32 +1,32 @@
 @switch (flow()?.state) {
   @case ('waiting') {
-    <canvas #qr role="img" aria-label="Steam login QR code"></canvas>
-    <p role="status">Waiting for approval in the Steam app…</p>
-    <p class="muted">Scan the code with the Steam mobile app within 2 minutes.</p>
+    <canvas #qr class="size-60 rounded-md [image-rendering:pixelated]" role="img" aria-label="Steam login QR code"></canvas>
+    <p class="m-0" role="status">Waiting for approval in the Steam app…</p>
+    <p class="m-0 muted">Scan the code with the Steam mobile app within 2 minutes.</p>
     <button [disabled]="busy()" (click)="cancel()">Cancel</button>
   }
   @case ('scanned') {
-    <p role="status">Approve the login in the Steam app</p>
+    <p class="m-0" role="status">Approve the login in the Steam app</p>
     <button [disabled]="busy()" (click)="cancel()">Cancel</button>
   }
   @case ('approved') {
-    <p class="win" role="status">Connected</p>
+    <p class="m-0 win" role="status">Connected</p>
   }
   @case ('expired') {
-    <p role="status">The code has expired.</p>
+    <p class="m-0" role="status">The code has expired.</p>
     <button class="primary" [disabled]="busy()" (click)="connect()">Show new code</button>
   }
   @case ('rejected') {
-    <p class="loss" role="alert">This is not the account you signed in with</p>
+    <p class="m-0 loss" role="alert">This is not the account you signed in with</p>
     <button [disabled]="busy()" (click)="connect()">Try again</button>
   }
   @case ('failed') {
-    <p class="loss" role="alert">{{ flow()?.error || 'The login failed' }}</p>
+    <p class="m-0 loss" role="alert">{{ flow()?.error || 'The login failed' }}</p>
     <button [disabled]="busy()" (click)="connect()">Try again</button>
   }
   @default {
-    <p>Before you connect:</p>
-    <ul>
+    <p class="m-0">Before you connect:</p>
+    <ul class="m-0 pl-5">
       <li>This signs your own Steam account into a background Steam session on this PC</li>
       <li>During "Check now" it can interrupt CS2 if you are playing on this account</li>
       <li>
@@ -37,12 +37,12 @@
         You can revoke it at any time with Sign out, or on Steam via "Deauthorize all other devices"
       </li>
     </ul>
-    <label><input type="checkbox" [(ngModel)]="ack" /> I understand</label>
+    <label class="flex items-center gap-2"><input type="checkbox" [(ngModel)]="ack" /> I understand</label>
     <button class="primary" [disabled]="!ack() || busy()" (click)="connect()">
       {{ busy() ? 'Connecting…' : 'Connect' }}
     </button>
   }
 }
 @if (error()) {
-  <p class="loss" role="alert">{{ error() }}</p>
+  <p class="m-0 loss" role="alert">{{ error() }}</p>
 }

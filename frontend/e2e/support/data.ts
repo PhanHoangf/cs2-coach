@@ -1,5 +1,5 @@
 import type {
-  AuthStatus, DeathsResponse, DeathSummary, DeathTag, DemoMeta, InsightsResponse, MatchOverview, PlayerInfo, PlayerSnapshot, PlayerStats, ValveStatus,
+  AimMetrics, AimResponse, AuthStatus, DeathsResponse, DeathSummary, DeathTag, DemoMeta, InsightsResponse, MatchOverview, PlayerInfo, PlayerSnapshot, PlayerStats, ValveStatus,
 } from '../../src/app/types';
 import { TAG_LABELS } from '../../src/app/types';
 
@@ -84,9 +84,63 @@ export function valveStatus(over: Partial<ValveStatus> = {}): ValveStatus {
   };
 }
 
+export function emptyMetrics(): AimMetrics {
+  return {
+    placement: { deg: null, n: 0 },
+    firstHit: { ms: null, n: 0 },
+    ttk: { ms: null, n: 0 },
+    accuracy: { pct: null, hits: 0, shots: 0 },
+    counterStrafe: { pct: null, medianSpeed: null, n: 0 },
+  };
+}
+
+/** The spec example values; `over` replaces whole metric blocks. */
+export function aimMetrics(over: Partial<AimMetrics> = {}): AimMetrics {
+  return {
+    placement: { deg: 6.4, n: 11 },
+    firstHit: { ms: 94, n: 14 },
+    ttk: { ms: 180, n: 9 },
+    accuracy: { pct: 21, hits: 87, shots: 412 },
+    counterStrafe: { pct: 64, medianSpeed: 52, n: 140 },
+    ...over,
+  };
+}
+
+export function aim(steamId: string, over: Partial<AimResponse> = {}): AimResponse {
+  return {
+    steamId,
+    status: 'ready',
+    viewed: {
+      overall: aimMetrics(),
+      byClass: { rifle: aimMetrics(), pistol: aimMetrics({ firstHit: { ms: null, n: 2 } }) },
+    },
+    players: players.map((p) => ({ steamId: p.steamId, name: p.name, team: p.team, aim: aimMetrics() })),
+    match: aimMetrics({ placement: { deg: 7.9, n: 60 } }),
+    ...over,
+  };
+}
+
 export function insights(matches: number): InsightsResponse {
   const demos = Array.from({ length: matches }, (_, i) => ({
-    id: `demo${i}`, map: 'de_mirage', deaths: 13, kills: 10, adr: 80, summary: summary(13),
+    id: `demo${i}`, map: 'de_mirage', playedAt: '2026-12-01T10:00:00.000Z', deaths: 13, kills: 10, adr: 80, summary: summary(13),
+    aim: emptyMetrics(),
   }));
-  return { steamId: ME, demos, summary: summary(13 * matches) };
+  return { steamId: ME, demos, summary: summary(13 * matches), aim: null, reanalysing: [] };
+}
+
+export function insightsWithAim(): InsightsResponse {
+  const base = insights(2);
+  base.demos[0].map = 'de_mirage';
+  base.demos[0].playedAt = '2026-12-01T10:00:00.000Z';
+  base.demos[1].map = 'de_inferno';
+  base.demos[1].playedAt = '2026-12-02T10:00:00.000Z';
+  base.demos.forEach((d) => (d.aim = aimMetrics()));
+  return {
+    ...base,
+    aim: {
+      overall: aimMetrics(),
+      byClass: { rifle: aimMetrics(), pistol: aimMetrics({ firstHit: { ms: null, n: 2 } }) },
+    },
+    reanalysing: [{ id: 'q', map: 'de_nuke' }],
+  };
 }

@@ -1,6 +1,7 @@
 import { AnalyzedDeath, MatchData, Side } from '../types';
 import { analyzeDeaths, TAG_LABELS } from '../analysis/death-analyzer';
 import { playerStats, summarizeDeaths } from '../analysis/aggregate';
+import { collectAimSamples, hasAimData, summarizeAim } from '../analysis/aim';
 
 const mmss = (sec: number) => {
   const s = Math.max(0, Math.round(sec));
@@ -41,6 +42,21 @@ export function buildDigest(m: MatchData, steamId: string): string {
     lines.push(`| ${s.name}${s.steamId === steamId ? ' (YOU)' : ''} | ${s.team === me.team ? 'mine' : 'enemy'} | ${s.kills} | ${s.deaths} | ${s.assists} | ${s.adr} | ${s.hsPct} | ${s.openingKills}/${s.openingDeaths} | ${s.tradedDeathPct} | ${s.utilityThrown} |`);
   }
   lines.push('');
+  if (hasAimData(m)) {
+    const own = summarizeAim([collectAimSamples(m, steamId)]).overall;
+    const all = summarizeAim(m.players.map((p) => collectAimSamples(m, p.steamId))).overall;
+    const val = (v: number | null, fmt: (n: number) => string) => (v == null ? 'n/a' : fmt(v));
+    const deg = (n: number) => `${n.toFixed(1)}°`;
+    const ms = (n: number) => `${Math.round(n)} ms`;
+    const pct = (n: number) => `${Math.round(n)}%`;
+    const pair = (a: number | null, b: number | null, fmt: (n: number) => string, bracketFmt = fmt) =>
+      `${val(a, fmt)} (${val(b, bracketFmt)})`;
+    const plain = (n: number) => String(Math.round(n));
+    lines.push(
+      `Aim (approximate; match value in brackets): crosshair placement ${pair(own.placement.deg, all.placement.deg, deg)}, time to first hit ${pair(own.firstHit.ms, all.firstHit.ms, ms, plain)}, time to kill ${pair(own.ttk.ms, all.ttk.ms, ms, plain)}, accuracy ${pair(own.accuracy.pct, all.accuracy.pct, pct)}, counter-strafed shots ${pair(own.counterStrafe.pct, all.counterStrafe.pct, pct)}.`,
+    );
+    lines.push('');
+  }
   lines.push(`## Death patterns of ${me.name} (automatic tags, heuristic)`);
   lines.push(`Total deaths: ${summary.totalDeaths}. By side: T ${summary.bySide.T}, CT ${summary.bySide.CT}.`);
   lines.push(

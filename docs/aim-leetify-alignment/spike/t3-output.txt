@@ -1,0 +1,66 @@
+
+=== 1bdc6da8df585b41 ===
+  map de_inferno, rounds 24, kills 160, hurts 733, shots 3883, version 3
+ V-5..V-7 (T-3)
+  eligible kills: match 140, me 13
+  V-5/V-6 at CONE_YAW 45 CONE_PITCH 35 LOOKBACK 0.5 (rule A):
+  MATCH pooled   ttd 672 (n88) | plc 8.0 (n108) | acc 25.9 (450/1739) | spray 28.3 (300/1061) | headS 3.5 (61/1724) headH 16.8 (93/555) headH-sight 13.8 | strafe 65.4 (285/436) | all 14.5 (564/3883) kept 44.8%
+  ME             ttd 719 (n8) | plc 7.4 (n10) | acc 21.1 (28/133) | spray 23.9 (26/109) | headS 5.3 (7/133) headH 23.7 (9/38) headH-sight 25.0 | strafe 73.9 (34/46) | all 14.5 (38/262) kept 50.8%
+  GOHAN          ttd 531 (n13) | plc 9.5 (n16) | acc 31.3 (71/227) | spray 30.4 (52/171) | headS 4.0 (9/227) headH 15.0 (12/80) headH-sight 12.7 | strafe 55.1 (38/69) | all 28.9 (80/277) kept 81.9%
+  Finn           ttd 750 (n5) | plc 5.3 (n5) | acc 18.7 (23/123) | spray 20.4 (11/54) | headS 2.5 (3/120) headH 13.0 (3/23) headH-sight 13.6 | strafe 80.8 (21/26) | all 9.3 (24/257) kept 47.9%
+  Luân           ttd 609 (n6) | plc 15.8 (n6) | acc 23.6 (46/195) | spray 37.1 (33/89) | headS 1.5 (3/195) headH 7.1 (4/56) headH-sight 6.5 | strafe 75.0 (27/36) | all 11.8 (56/476) kept 41.0%
+  ULS | mONESỸ   ttd 688 (n12) | plc 6.7 (n15) | acc 33.7 (57/169) | spray 37.0 (34/92) | headS 3.0 (5/169) headH 12.1 (8/66) headH-sight 8.8 | strafe 59.6 (28/47) | all 16.9 (66/391) kept 43.2%
+  fOrmula 1      ttd 594 (n7) | plc 26.9 (n9) | acc 27.5 (38/138) | spray 28.6 (34/119) | headS 3.0 (4/135) headH 17.3 (9/52) headH-sight 10.8 | strafe 50.0 (15/30) | all 10.4 (53/510) kept 27.1%
+  ᶰᵛ勝Nekoツ°      ttd 688 (n10) | plc 6.7 (n13) | acc 21.8 (39/179) | spray 20.7 (12/58) | headS 4.1 (7/170) headH 29.2 (14/48) headH-sight 21.2 | strafe 58.8 (10/17) | all 18.5 (55/297) kept 60.3%
+  HanNah         ttd 625 (n15) | plc 10.4 (n19) | acc 27.8 (91/327) | spray 31.7 (58/183) | headS 4.3 (14/327) headH 15.5 (16/103) headH-sight 15.4 | strafe 64.1 (41/64) | all 18.0 (103/571) kept 57.3%
+  kyosuko        ttd 781 (n6) | plc 5.7 (n7) | acc 27.8 (27/97) | spray 23.0 (14/61) | headS 8.2 (8/97) headH 27.1 (13/48) headH-sight 29.6 | strafe 70.6 (24/34) | all 14.4 (48/334) kept 29.0%
+  Maresh         ttd 656 (n6) | plc 7.8 (n8) | acc 19.9 (30/151) | spray 20.8 (26/125) | headS 0.7 (1/151) headH 12.2 (5/41) headH-sight 3.3 | strafe 70.1 (47/67) | all 8.1 (41/508) kept 29.7%
+  reference marks MATCH: ttd in, plc in, acc in, spray in, headS OUT, headH in, strafe in, all in
+  reference marks ME: ttd OUT, plc in, acc in, spray in, headS in, headH in, strafe in, all in
+  per-player in range: ttd 5/10 in [531.3..781.3]; plc 7/10 in [5.3..26.9]; acc 8/10 in [18.7..33.7]; spray 10/10 in [20.4..37.1]; headS 2/10 in [0.7..8.2]; headH 8/10 in [7.1..29.2]; strafe 5/10 in [50.0..80.8]; all 6/10 in [8.1..28.9]
+  V-7 size: v3 992051 B, rounds 24, spans(0.25s) 379, shots 3883, hurts 733; extra 160075 B, scaled to 30 rds 0.19 MB (budget 1 MB) => within; v4 total at 30 rds 1.37 MB
+  V-7 time: vis call 3 props median 1462 ms, 9 props median 1760 ms (diff 299 ms); detail call over 3742 shot ticks: v3 5 props 433 ms, v4 velocity+duck props 431 ms; FS walk + sight maths are in-memory (not timed here, see T-7) => extra ~ 0.7 s (budget 30 s)
+
+=== b613b969282fd665 ===
+  map de_anubis, rounds 24, kills 175, hurts 812, shots 3352, version 3
+ V-5..V-7 (T-3)
+  eligible kills: match 162, me 24
+  V-5/V-6 at CONE_YAW 45 CONE_PITCH 35 LOOKBACK 0.5 (rule A):
+  MATCH pooled   ttd 719 (n113) | plc 8.9 (n136) | acc 25.5 (587/2299) | spray 26.1 (343/1314) | headS 3.2 (74/2295) headH 13.9 (94/675) headH-sight 12.6 | strafe 60.9 (316/519) | all 20.3 (682/3352) kept 68.6%
+  ME             ttd 672 (n22) | plc 11.7 (n22) | acc 29.5 (67/227) | spray 29.4 (58/197) | headS 7.0 (16/227) headH 23.9 (17/71) headH-sight 23.9 | strafe 71.1 (59/83) | all 24.6 (71/289) kept 78.5%
+  El Monggo      ttd 609 (n9) | plc 6.9 (n14) | acc 19.2 (45/234) | spray 20.5 (27/132) | headS 4.3 (10/234) headH 19.4 (12/62) headH-sight 22.2 | strafe 74.5 (41/55) | all 14.4 (63/437) kept 53.5%
+  RollBinHood    ttd 766 (n7) | plc 24.3 (n7) | acc 22.1 (56/253) | spray 33.3 (10/30) | headS 2.4 (6/253) headH 11.3 (7/62) headH-sight 10.7 | strafe 62.1 (18/29) | all 20.4 (63/309) kept 81.9%
+  PHOTOSHOP      ttd 703 (n5) | plc 5.9 (n5) | acc 17.3 (35/202) | spray 17.6 (21/119) | headS 2.5 (5/201) headH 17.1 (7/41) headH-sight 14.3 | strafe 43.2 (19/44) | all 14.9 (42/281) kept 71.9%
+  z5zk1D         ttd 656 (n12) | plc 16.6 (n18) | acc 30.8 (76/247) | spray 32.2 (37/115) | headS 3.2 (8/247) headH 11.0 (9/82) headH-sight 10.5 | strafe 68.0 (17/25) | all 19.2 (82/427) kept 57.8%
+  Trung Kinn     ttd 734 (n14) | plc 5.1 (n17) | acc 31.7 (57/180) | spray 34.5 (40/116) | headS 2.8 (5/177) headH 9.8 (6/61) headH-sight 8.9 | strafe 56.4 (22/39) | all 30.0 (64/213) kept 84.5%
+  DK:">          ttd 750 (n8) | plc 7.7 (n9) | acc 28.8 (64/222) | spray 25.7 (27/105) | headS 0.9 (2/222) headH 5.3 (4/75) headH-sight 3.1 | strafe 61.7 (29/47) | all 19.0 (75/395) kept 56.2%
+  Levi Ackerman  ttd 750 (n11) | plc 9.7 (n14) | acc 24.0 (62/258) | spray 25.0 (45/180) | headS 2.3 (6/258) headH 13.7 (10/73) headH-sight 9.7 | strafe 61.2 (52/85) | all 20.3 (73/360) kept 71.7%
+  Nigkao         ttd 672 (n16) | plc 5.9 (n17) | acc 24.5 (58/237) | spray 21.4 (36/168) | headS 4.2 (10/237) headH 21.4 (15/70) headH-sight 17.2 | strafe 52.9 (27/51) | all 23.3 (70/300) kept 79.0%
+  Aleksibau      ttd 766 (n9) | plc 10.9 (n13) | acc 28.0 (67/239) | spray 27.6 (42/152) | headS 2.5 (6/239) headH 9.0 (7/78) headH-sight 9.0 | strafe 52.5 (32/61) | all 23.2 (79/341) kept 70.1%
+  reference marks MATCH: ttd OUT, plc in, acc in, spray in, headS OUT, headH in, strafe OUT, all in
+  reference marks ME: ttd in, plc in, acc in, spray in, headS in, headH in, strafe in, all in
+  per-player in range: ttd 4/10 in [609.4..765.6]; plc 7/10 in [5.1..24.3]; acc 8/10 in [17.3..31.7]; spray 10/10 in [17.6..34.5]; headS 1/10 in [0.9..7.0]; headH 10/10 in [5.3..23.9]; strafe 3/10 in [43.2..74.5]; all 9/10 in [14.4..30.0]
+  V-7 size: v3 965994 B, rounds 24, spans(0.25s) 387, shots 3352, hurts 812; extra 155530 B, scaled to 30 rds 0.19 MB (budget 1 MB) => within; v4 total at 30 rds 1.34 MB
+  V-7 time: vis call 3 props median 1325 ms, 9 props median 1550 ms (diff 225 ms); detail call over 3178 shot ticks: v3 5 props 379 ms, v4 velocity+duck props 321 ms; FS walk + sight maths are in-memory (not timed here, see T-7) => extra ~ 0.5 s (budget 30 s)
+
+=== 2d12d40e8645e03a ===
+  map de_dust2, rounds 22, kills 156, hurts 584, shots 3222, version 3
+ V-5..V-7 (T-3)
+  eligible kills: match 137, me 19
+  V-5/V-6 at CONE_YAW 45 CONE_PITCH 35 LOOKBACK 0.5 (rule A):
+  MATCH pooled   ttd 641 (n75) | plc 11.2 (n93) | acc 20.5 (359/1752) | spray 21.6 (205/950) | headS 3.1 (53/1721) headH 17.4 (80/459) headH-sight 15.4 | strafe 61.1 (324/530) | all 15.3 (493/3222) kept 54.4%
+  ME             ttd 609 (n11) | plc 8.5 (n15) | acc 18.6 (30/161) | spray 20.0 (26/130) | headS 6.8 (11/161) headH 28.3 (13/46) headH-sight 36.7 | strafe 63.6 (35/55) | all 15.4 (46/299) kept 53.8%
+  DK:">          ttd 531 (n6) | plc 24.9 (n7) | acc 20.8 (44/212) | spray 27.4 (23/84) | headS 1.9 (4/210) headH 8.7 (4/46) headH-sight 9.3 | strafe 51.6 (16/31) | all 17.1 (47/275) kept 77.1%
+  Raay           ttd 734 (n6) | plc 11.2 (n8) | acc 20.6 (41/199) | spray 18.8 (28/149) | headS 2.6 (5/192) headH 13.0 (6/46) headH-sight 12.5 | strafe 50.5 (54/107) | all 17.8 (52/292) kept 68.2%
+  Tedefred       ttd 641 (n10) | plc 9.1 (n13) | acc 18.0 (42/233) | spray 44.4 (4/9) | headS 2.2 (5/227) headH 9.5 (7/74) headH-sight 13.5 | strafe 0.0 (0/2) | all 9.7 (80/829) kept 28.1%
+  C13GE          ttd 797 (n10) | plc 25.3 (n10) | acc 21.2 (28/132) | spray 27.6 (16/58) | headS 5.0 (6/120) headH 33.3 (9/27) headH-sight 27.3 | strafe 57.8 (26/45) | all 19.2 (39/203) kept 65.0%
+  HalcyonN       ttd 688 (n8) | plc 11.9 (n11) | acc 23.3 (41/176) | spray 22.2 (28/126) | headS 2.8 (5/176) headH 18.5 (10/54) headH-sight 12.2 | strafe 54.4 (37/68) | all 14.6 (54/370) kept 47.6%
+  br0E           ttd 641 (n6) | plc 11.9 (n9) | acc 25.9 (29/112) | spray 22.9 (11/48) | headS 2.8 (3/108) headH 12.9 (4/31) headH-sight 11.1 | strafe 73.5 (25/34) | all 21.4 (40/187) kept 59.9%
+  GREEN FROG     ttd 594 (n6) | plc 3.8 (n8) | acc 21.4 (37/173) | spray 22.5 (29/129) | headS 2.9 (5/173) headH 20.0 (10/50) headH-sight 13.5 | strafe 78.1 (82/105) | all 23.0 (50/217) kept 79.7%
+  Kiryu Coco (gr ttd 766 (n6) | plc 32.0 (n6) | acc 18.3 (35/191) | spray 14.8 (13/88) | headS 0.5 (1/191) headH 9.3 (4/43) headH-sight 2.9 | strafe 42.1 (8/19) | all 15.6 (43/275) kept 69.5%
+  Nigkao         ttd 734 (n6) | plc 15.4 (n6) | acc 19.6 (32/163) | spray 20.9 (27/129) | headS 4.9 (8/163) headH 31.0 (13/42) headH-sight 25.0 | strafe 64.1 (41/64) | all 15.3 (42/275) kept 59.3%
+  reference marks MATCH: ttd in, plc in, acc OUT, spray in, headS OUT, headH in, strafe OUT, all in
+  reference marks ME: ttd in, plc in, acc OUT, spray in, headS in, headH OUT, strafe OUT, all in
+  per-player in range: ttd 5/10 in [531.3..796.9]; plc 5/10 in [3.8..32.0]; acc 4/10 in [18.0..25.9]; spray 9/10 in [14.8..44.4]; headS 2/10 in [0.5..6.8]; headH 7/10 in [8.7..33.3]; strafe 2/10 in [0.0..78.1]; all 9/10 in [9.7..23.0]
+  V-7 size: v3 889931 B, rounds 22, spans(0.25s) 339, shots 3222, hurts 584; extra 137980 B, scaled to 30 rds 0.18 MB (budget 1 MB) => within; v4 total at 30 rds 1.34 MB
+  V-7 time: vis call 3 props median 961 ms, 9 props median 1175 ms (diff 214 ms); detail call over 3087 shot ticks: v3 5 props 349 ms, v4 velocity+duck props 306 ms; FS walk + sight maths are in-memory (not timed here, see T-7) => extra ~ 0.5 s (budget 30 s)

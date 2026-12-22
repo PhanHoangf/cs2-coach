@@ -100,7 +100,7 @@ test('TS-69: AI coach names the viewed player', async ({ page, api }) => {
     return route.fulfill(sse('Round 1.'));
   });
   await viewAsBob(page, api);
-  await page.getByRole('button', { name: 'AI coach' }).click();
+  await page.getByRole('button', { name: 'Coach', exact: true }).click();
   await expect(page.locator('.intro p')).toContainText("from Bob's point of view (every round, Bob's deaths and their tags,");
   await expectNoYou(page);
 
@@ -113,7 +113,7 @@ test('TS-69: AI coach names the viewed player', async ({ page, api }) => {
   // Open the page again with that review stored.
   api.on(COACH, { json: { steamId: BOB, report: 'Bob peeked too early.', chat: [] } });
   await viewAsBob(page, api);
-  await page.getByRole('button', { name: 'AI coach' }).click();
+  await page.getByRole('button', { name: 'Coach', exact: true }).click();
   await expect(page.locator('.sugg button')).toHaveText([
     "Which of Bob's deaths were avoidable?",
     'How should Bob play the T side differently?',
@@ -144,7 +144,7 @@ test('TS-69: my own match keeps "your" on Overview and AI coach', async ({ page,
   await expect(page.getByText('Green = your team won · ✕ = you died that round', { exact: true })).toBeVisible();
   await expect(page.locator('thead th:first-child')).toHaveText(['Your team', 'Enemy team']);
 
-  await page.getByRole('button', { name: 'AI coach' }).click();
+  await page.getByRole('button', { name: 'Coach', exact: true }).click();
   await expect(page.locator('.intro p')).toHaveText(
     'Claude reads the whole match from your point of view (every round, your deaths and their tags, economy, utility, trades) and writes a review focused on game sense, citing round numbers. Then you can ask follow-up questions.',
   );
@@ -168,7 +168,7 @@ test('BUG-7: a saved review that cannot be loaded is reported, not shown as miss
   api.on(COACH, { status: 500, json: { statusCode: 500, message: 'Internal server error' } });
   api.expectStatus(500);
   await page.goto(`/match/${DEMO_ID}`);
-  await page.getByRole('button', { name: 'AI coach' }).click();
+  await page.getByRole('button', { name: 'Coach', exact: true }).click();
   await expect(page.getByText('Could not load the saved review. Reload the page to try again: a new review would replace it.')).toBeVisible();
 });
 
@@ -285,7 +285,7 @@ test('Round references in the coach text link to deaths in those rounds only', a
   api.on('GET /api/coach/status', { json: { configured: true } });
   api.on(COACH, { json: { steamId: ME, report: 'Died in round 1 and again in R7.', chat: [] } });
   await page.goto(`/match/${DEMO_ID}`);
-  await page.getByRole('button', { name: 'AI coach' }).click();
+  await page.getByRole('button', { name: 'Coach', exact: true }).click();
   await expect(page.locator('a.rref')).toHaveCount(1);
   await expect(page.locator('a.rref')).toHaveText('round 1');
   await page.locator('a.rref').click();

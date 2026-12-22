@@ -103,6 +103,53 @@ export interface UtilityEvent {
   y: number;
 }
 
+/** A span in which `enemy` is flagged as spotted by `player` (approximate_spotted_by), samples < 3 s apart merged. */
+export interface Sighting {
+  round: number;
+  player: string; // P (viewer)
+  enemy: string; // E
+  start: number; // first visible sampled tick (on the VIS_STEP grid)
+  end: number; // last visible sampled tick of the span
+  pitch: number; // P's view at `start`, 0.1°
+  yaw: number;
+  weapon: string; // P's active weapon at `start`, cleaned
+}
+
+/** One firearm weapon_fire. */
+export interface Shot {
+  tick: number;
+  round: number;
+  shooter: string;
+  weapon: string; // cleaned fire name
+  speed: number; // horizontal u/s at the shot, rounded
+  pitch: number; // shooter's view at the shot, 0.1°
+  yaw: number;
+}
+
+export type WeaponClass = 'rifle' | 'sniper' | 'pistol' | 'smg' | 'other'; // 'sniper' = AWP/Scout
+
+export interface AimMetrics {
+  placement: { deg: number | null; n: number }; // crosshair placement, approximate (D-12)
+  firstHit: { ms: number | null; n: number }; // "Time to first hit" (D-13)
+  ttk: { ms: number | null; n: number };
+  accuracy: { pct: number | null; hits: number; shots: number };
+  counterStrafe: { pct: number | null; medianSpeed: number | null; n: number }; // n = counted shots
+}
+
+export interface AimBreakdown {
+  overall: AimMetrics;
+  /** Only classes with at least one sample in any metric (spec: empty classes hidden). */
+  byClass: Partial<Record<WeaponClass, AimMetrics>>;
+}
+
+export interface AimResponse {
+  steamId: string;
+  status: 'ready' | 'reanalysing';
+  viewed: AimBreakdown | null; // null when the player is not in the match
+  players: { steamId: string; name: string; team: 'A' | 'B'; aim: AimMetrics }[];
+  match: AimMetrics | null; // pooled raw samples of all players (A-7)
+}
+
 export interface MatchData {
   version: number;
   demoId: string;
@@ -115,6 +162,8 @@ export interface MatchData {
   kills: Kill[];
   hurts: Hurt[];
   blinds: Blind[];
+  sightings: Sighting[];
+  shots: Shot[];
   utility: UtilityEvent[];
   /** Quantized walkable area [x, y] pairs, used to draw a rough map outline. */
   walkable: [number, number][];
@@ -220,8 +269,19 @@ export interface DeathsResponse {
 
 export interface InsightsResponse {
   steamId: string;
-  demos: { id: string; map: string; deaths: number; kills: number; adr: number; summary: DeathSummary }[];
+  demos: {
+    id: string;
+    map: string;
+    playedAt: string;
+    deaths: number;
+    kills: number;
+    adr: number;
+    summary: DeathSummary;
+    aim: AimMetrics;
+  }[];
   summary: DeathSummary;
+  aim: AimBreakdown | null; // pooled raw samples over the listed demos
+  reanalysing: { id: string; map: string | null }[];
 }
 
 export interface CoachView {

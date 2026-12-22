@@ -1,209 +1,204 @@
-<h1>Valve matches</h1>
+<header class="mb-5">
+  <p class="m-0 text-xs font-semibold uppercase tracking-widest text-muted">Settings</p>
+  <h1 class="m-0 mt-1 text-3xl font-bold tracking-tight">Steam match sync</h1>
+  <p class="mt-2 mb-0 text-sm text-muted">Set this up once to fetch your Premier and Competitive matches from Valve.</p>
+</header>
 @if (loadError()) {
-  <div class="row">
+  <div class="flex flex-wrap items-center gap-3">
     <span class="loss" role="alert">Could not load the Valve setup: {{ loadError() }}</span>
     <button class="small" (click)="load()">Retry</button>
   </div>
 } @else if (status(); as s) {
-  <p class="muted">Set this up once to fetch your Premier and Competitive matches from Valve.</p>
   @if (s.lastError && !setupDone()) {
     <p class="loss" role="alert">{{ s.lastError }}</p>
   }
-  <div class="grid">
-    <section class="card" aria-labelledby="step-key">
-      <div class="row head">
-        <h2 id="step-key">1. Steam Web API key</h2>
-        <span class="chip" [class.done]="s.setup.apiKey">{{
-          s.setup.apiKey ? '✓ Done' : 'Missing'
-        }}</span>
-      </div>
-      @if (!s.setup.apiKey) {
-        <p>
-          Get a key at
-          <a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noopener"
-            >steamcommunity.com/dev/apikey</a
-          >
-          and add this line to <code>backend/.env</code>:
-        </p>
-        <pre>STEAM_API_KEY=...</pre>
-        <p class="muted">Restart the backend after editing .env, then reload this page.</p>
-      }
-    </section>
-
-    <section class="card" aria-labelledby="step-codes">
-      <div class="row head">
-        <h2 id="step-codes">2. Match history codes</h2>
-        <span class="chip" [class.done]="s.setup.matchHistory">{{
-          s.setup.matchHistory ? '✓ Done' : 'Missing'
-        }}</span>
-      </div>
-      @if (s.setup.matchHistory && !editing()) {
-        <div class="row">
-          <span
-            >Match-history code: <code>{{ s.authCodeMasked }}</code></span
-          >
-          <button class="small" (click)="change()">Change</button>
+  <div class="flex flex-wrap items-start gap-4">
+    <div class="flex min-w-0 flex-[3_1_480px] flex-col gap-4">
+      <section class="flex flex-col gap-4 rounded-2xl border border-line-soft bg-card p-5" aria-labelledby="step-key">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="step-key" class="m-0 text-lg font-bold tracking-tight">1 · Steam Web API key</h2>
+          <span class="rounded-full border px-3 py-1 text-xs font-semibold" [class]="s.setup.apiKey ? 'border-win text-win' : 'border-line text-muted'">{{ s.setup.apiKey ? 'Set in backend/.env' : 'Missing' }}</span>
         </div>
-      } @else {
-        <p>
-          Create the match-history code on
-          <a
-            href="https://help.steampowered.com/en/wizard/HelpWithGameIssue/?appid=730&issueid=128"
-            target="_blank"
-            rel="noopener"
-            >Steam's authentication code page</a
-          >. For the share code, pick an older match in CS2 under Watch → Your Matches and copy its
-          share link. The app finds that match and every later one, but none before it. Paste only
-          the part that starts with CSGO-.
-        </p>
-        <form (ngSubmit)="save()">
-          <label for="auth-code">Match-history code</label>
-          <input
-            id="auth-code"
-            name="authCode"
-            placeholder="XXXX-XXXXX-XXXX"
-            autocomplete="off"
-            spellcheck="false"
-            [(ngModel)]="authCode"
-            [attr.aria-invalid]="!!authCodeError()"
-            aria-describedby="auth-code-error"
-          />
-          <p class="loss error" id="auth-code-error" role="alert">{{ authCodeError() }}</p>
-
-          <label for="share-code">Share code of the oldest match you want</label>
-          <input
-            id="share-code"
-            name="shareCode"
-            placeholder="CSGO-xxxxx-xxxxx-xxxxx-xxxxx-xxxxx"
-            autocomplete="off"
-            spellcheck="false"
-            [(ngModel)]="shareCode"
-            [attr.aria-invalid]="!!shareCodeError()"
-            aria-describedby="share-code-error"
-          />
-          <p class="loss error" id="share-code-error" role="alert">{{ shareCodeError() }}</p>
-
-          <div class="row">
-            <button class="primary" type="submit" [disabled]="!canSave()">
-              {{ saving() ? 'Checking with Steam…' : 'Save' }}
-            </button>
-            @if (editing()) {
-              <button type="button" [disabled]="saving()" (click)="editing.set(false)">
-                Cancel
-              </button>
-            }
-          </div>
-          <p class="loss error" id="form-error" role="alert">{{ formError() }}</p>
-        </form>
-      }
-    </section>
-
-    <section class="card" aria-labelledby="step-account">
-      <div class="row head">
-        <h2 id="step-account">3. Connect your Steam account for downloads</h2>
-        <span class="chip" [class.done]="s.setup.account">{{
-          s.setup.account ? '✓ Done' : 'Missing'
-        }}</span>
-      </div>
-      <p class="muted">The Steam mobile app is required to fetch matches.</p>
-      @if (s.setup.account) {
-        <div class="row">
-          <span>Connected</span>
-          <button class="small" (click)="reconnecting.set(!reconnecting())">
-            {{ reconnecting() ? 'Close' : 'Reconnect' }}
-          </button>
-        </div>
-      }
-      @if (!s.setup.account || reconnecting()) {
-        <app-valve-connect (connected)="onConnected()" />
-      }
-    </section>
-
-    @if (setupDone() || s.matches.length) {
-      <section class="card" aria-labelledby="matches">
-        <h2 id="matches">Your matches</h2>
-        <div class="row">
-          <button class="primary" [disabled]="!canCheck()" (click)="checkNow()">
-            {{ checking() ? 'Checking…' : 'Check now' }}
-          </button>
-          @if (s.lastCheckAt) {
-            <span class="muted">Last checked: {{ s.lastCheckAt | date: 'MMM d, HH:mm' }}</span>
-          }
-        </div>
-        @if (stale()) {
-          <p class="muted">Valve deletes replays after a few weeks. Check regularly.</p>
-        }
-        @if (setupDone() && !checking() && (checkError() || s.lastError); as error) {
-          <p class="loss" role="alert">{{ error }}</p>
-        }
-        @if (s.matches.length) {
-          <table>
-            <thead>
-              <tr>
-                <th>Played</th>
-                <th>Mode</th>
-                <th>Map</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (m of s.matches; track m.shareCode) {
-                <tr>
-                  <td>{{ m.playedAt ? (m.playedAt | date: 'MMM d, HH:mm') : 'Date unknown' }}</td>
-                  <td>{{ m.mode ? modes[m.mode] : 'mode unknown' }}</td>
-                  <td>{{ m.map ?? '–' }}</td>
-                  <td class="state">
-                    @switch (m.status) {
-                      @case ('pending') {
-                        <span class="muted">Not resolved yet, check again</span>
-                      }
-                      @case ('queued') {
-                        Waiting…
-                      }
-                      @case ('downloading') {
-                        Downloading
-                        @if (s.download?.shareCode === m.shareCode && s.download?.pct != null) {
-                          {{ s.download?.pct }}%
-                        }
-                      }
-                      @case ('added') {
-                        <a [routerLink]="['/match', m.demoId]">Open match</a>
-                      }
-                      @case ('expired') {
-                        <span class="muted">Valve no longer has this demo</span>
-                      }
-                      @case ('skipped') {
-                        <span class="muted">Skipped</span>
-                      }
-                      @default {
-                        <div class="row">
-                          @if (m.status === 'failed') {
-                            <span class="loss">Download failed: {{ m.error }}</span>
-                          }
-                          <button
-                            class="small"
-                            [disabled]="!!requesting()"
-                            (click)="download(m.shareCode)"
-                          >
-                            {{ m.status === 'failed' ? 'Retry' : 'Download' }}
-                          </button>
-                          @if (rowErrors()[m.shareCode]; as error) {
-                            <span class="loss" role="alert">{{ error }}</span>
-                          }
-                        </div>
-                      }
-                    }
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        } @else if (!checking()) {
-          <p class="muted">No matches yet. Play a Premier or Competitive match, then Check now.</p>
+        @if (s.setup.apiKey) {
+          <p class="m-0 text-sm text-muted">Read from <code>STEAM_API_KEY</code>. To change it, edit the file and restart the backend.</p>
+        } @else {
+          <p class="m-0 text-sm">
+            Get a key at
+            <a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noopener">steamcommunity.com/dev/apikey</a>
+            and add this line to <code class="rounded-sm bg-sunk px-[5px] py-px">backend/.env</code>:
+          </p>
+          <pre class="m-0 rounded-xl bg-paper px-3 py-2.5">STEAM_API_KEY=...</pre>
+          <p class="m-0 text-sm text-muted">Restart the backend after editing .env, then reload this page.</p>
         }
       </section>
+
+      <section class="flex flex-col gap-4 rounded-2xl border border-line-soft bg-card p-5" aria-labelledby="step-codes">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="step-codes" class="m-0 text-lg font-bold tracking-tight">2 · Match history</h2>
+          <span class="rounded-full border px-3 py-1 text-xs font-semibold" [class]="s.setup.matchHistory ? 'border-win text-win' : 'border-line text-muted'">{{ s.setup.matchHistory ? 'Done' : 'Missing' }}</span>
+        </div>
+        @if (s.setup.matchHistory && !editing()) {
+          <div class="flex flex-wrap items-center gap-3">
+            <span class="text-sm">Match-history code: <code class="rounded-sm bg-sunk px-[5px] py-px">{{ s.authCodeMasked }}</code></span>
+            <button class="inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-sunk px-4 text-sm font-semibold text-ink hover:no-underline" (click)="change()">Change</button>
+          </div>
+        } @else {
+          <form class="flex flex-col gap-4" (ngSubmit)="save()">
+            <div class="flex flex-col gap-1">
+              <label for="auth-code" class="text-sm font-semibold">Match-history code</label>
+              <input id="auth-code" class="min-h-11 w-full rounded-xl border border-line bg-paper px-3 font-mono text-sm text-ink placeholder:text-muted aria-invalid:border-loss" name="authCode" placeholder="XXXX-XXXXX-XXXX" autocomplete="off" spellcheck="false" [(ngModel)]="authCode" [attr.aria-invalid]="!!authCodeError()" aria-describedby="auth-code-error" />
+              <span class="text-xs text-muted">
+                Create a code on
+                <a href="https://help.steampowered.com/en/wizard/HelpWithGameIssue/?appid=730&issueid=128" target="_blank" rel="noopener">Steam's authentication code page</a>.
+              </span>
+              <p class="loss m-0 min-h-[21px]" id="auth-code-error" role="alert">{{ authCodeError() }}</p>
+            </div>
+            <div class="flex flex-col gap-1">
+              <label for="share-code" class="text-sm font-semibold">Share code of the oldest match you want</label>
+              <input id="share-code" class="min-h-11 w-full rounded-xl border border-line bg-paper px-3 font-mono text-sm text-ink placeholder:text-muted aria-invalid:border-loss" name="shareCode" placeholder="CSGO-xxxxx-xxxxx-xxxxx-xxxxx-xxxxx" autocomplete="off" spellcheck="false" [(ngModel)]="shareCode" [attr.aria-invalid]="!!shareCodeError()" aria-describedby="share-code-error" />
+              <span class="text-xs text-muted">In CS2: Watch → Your Matches → copy share link. Paste the part starting with CSGO-. The app finds that match and every later one, but none before it.</span>
+              <p class="loss m-0 min-h-[21px]" id="share-code-error" role="alert">{{ shareCodeError() }}</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+              <button class="inline-flex min-h-11 items-center justify-center rounded-xl border-0 bg-accent px-5 text-sm font-bold text-accent-ink hover:bg-accent-hover hover:no-underline disabled:opacity-45" type="submit" [disabled]="!canSave()">{{ saving() ? 'Checking with Steam…' : 'Save' }}</button>
+              @if (editing()) {
+                <button type="button" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-sunk px-4 text-sm font-semibold text-ink hover:no-underline" [disabled]="saving()" (click)="editing.set(false)">Cancel</button>
+              }
+            </div>
+            <p class="loss m-0 min-h-[21px]" id="form-error" role="alert">{{ formError() }}</p>
+          </form>
+        }
+      </section>
+
+      <section class="flex flex-col gap-4 rounded-2xl border border-line-soft bg-card p-5" aria-labelledby="step-account">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="step-account" class="m-0 text-lg font-bold tracking-tight">3 · Account for downloads</h2>
+          <span class="rounded-full border px-3 py-1 text-xs font-semibold" [class]="s.setup.account ? 'border-win text-win' : 'border-line text-muted'">{{ s.setup.account ? 'Connected' : 'Missing' }}</span>
+        </div>
+        @if (s.setup.account) {
+          <p class="m-0 text-sm text-muted">Approved with the Steam mobile app. Checking for matches can interrupt CS2 if you are playing on this account.</p>
+          <div class="flex flex-wrap gap-2">
+            <button class="inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-sunk px-4 text-sm font-semibold text-ink hover:no-underline" (click)="reconnecting.set(!reconnecting())">{{ reconnecting() ? 'Close' : 'Reconnect with QR code' }}</button>
+          </div>
+        } @else {
+          <p class="m-0 text-sm text-muted">The Steam mobile app is required to fetch matches.</p>
+        }
+        @if (!s.setup.account || reconnecting()) {
+          <app-valve-connect (connected)="onConnected()" />
+        }
+      </section>
+    </div>
+
+    @if (setupDone() || s.matches.length) {
+      <div class="min-w-0 flex-[2_1_320px]">
+        <section class="flex flex-col gap-4 rounded-2xl border border-line-soft bg-card p-5" aria-labelledby="latest">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="latest" class="m-0 text-lg font-bold tracking-tight">Latest match</h2>
+            @if (latest(); as l) {
+              <span class="rounded-full border px-3 py-1 text-xs font-semibold" [class]="l.status === 'added' ? 'border-win text-win' : l.status === 'failed' ? 'border-loss text-loss' : 'border-line text-muted'">{{ statusLabel(l.status) }}</span>
+            }
+          </div>
+          @if (latest(); as l) {
+            <div class="rounded-xl bg-paper p-4">
+              <div class="flex items-center justify-between gap-3">
+                <span class="font-display text-2xl font-bold tracking-tight">{{ l.map ? prettyMap(l.map) : 'Map unknown' }}</span>
+                @if (latestScore(); as sc) {
+                  <span class="font-display text-3xl font-bold tracking-tight tabular-nums" [class.win]="sc.result === 'W'" [class.loss]="sc.result === 'L'">{{ sc.text }}</span>
+                }
+              </div>
+              <div class="mt-1 text-sm text-muted">{{ l.mode ? modes[l.mode] : 'Mode unknown' }}, {{ l.playedAt ? (l.playedAt | date: 'MMM d, HH:mm') : 'date unknown' }}</div>
+            </div>
+          } @else {
+            <p class="m-0 text-sm text-muted">No matches yet. Play a Premier or Competitive match, then Check now.</p>
+          }
+          <div>
+            <div class="flex flex-wrap justify-between gap-3 border-b border-line-soft py-2 text-sm"><span class="text-muted">Latest share code</span><span class="font-semibold">{{ s.latestShareCode ? shortCode(s.latestShareCode) : 'None' }}</span></div>
+            <div class="flex flex-wrap justify-between gap-3 border-b border-line-soft py-2 text-sm"><span class="text-muted">Last checked</span><span class="font-semibold">{{ s.lastCheckAt ? (s.lastCheckAt | date: 'MMM d, HH:mm') : 'Never' }}</span></div>
+            <div class="flex flex-wrap justify-between gap-3 border-b border-line-soft py-2 text-sm"><span class="text-muted">Not added yet</span><span class="font-semibold">{{ notAdded() || 'None' }}</span></div>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button class="inline-flex min-h-11 items-center justify-center rounded-xl border-0 bg-accent px-5 text-sm font-bold text-accent-ink hover:bg-accent-hover hover:no-underline disabled:opacity-45" [disabled]="!canCheck()" (click)="checkNow()">{{ checking() ? 'Checking…' : 'Check now' }}</button>
+            @if (latest()?.demoId; as demoId) {
+              <a class="inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-sunk px-4 text-sm font-semibold text-ink hover:no-underline" [routerLink]="['/match', demoId]">Open match</a>
+            }
+          </div>
+          @if (setupDone() && !checking() && (checkError() || s.lastError); as error) {
+            <p class="loss m-0" role="alert">{{ error }}</p>
+          }
+          <p class="m-0 text-xs text-muted">Valve deletes replays after a few weeks, so check regularly.</p>
+        </section>
+      </div>
     }
   </div>
+
+  @if (s.matches.length) {
+    <section class="card mt-4" aria-labelledby="matches">
+      <h2 id="matches" class="mb-3 text-lg font-bold tracking-tight">Your matches</h2>
+      @if (s.matches.length) {
+        <table>
+          <thead>
+            <tr>
+              <th>Played</th>
+              <th>Mode</th>
+              <th>Map</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (m of s.matches; track m.shareCode) {
+              <tr>
+                <td>{{ m.playedAt ? (m.playedAt | date: 'MMM d, HH:mm') : 'Date unknown' }}</td>
+                <td>{{ m.mode ? modes[m.mode] : 'mode unknown' }}</td>
+                <td>{{ m.map ?? '–' }}</td>
+                <td class="whitespace-normal">
+                  @switch (m.status) {
+                    @case ('pending') {
+                      <span class="muted">Not resolved yet, check again</span>
+                    }
+                    @case ('queued') {
+                      Waiting…
+                    }
+                    @case ('downloading') {
+                      Downloading
+                      @if (s.download?.shareCode === m.shareCode && s.download?.pct != null) {
+                        {{ s.download?.pct }}%
+                      }
+                    }
+                    @case ('added') {
+                      <a [routerLink]="['/match', m.demoId]">Open match</a>
+                    }
+                    @case ('expired') {
+                      <span class="muted">Valve no longer has this demo</span>
+                    }
+                    @case ('skipped') {
+                      <span class="muted">Skipped</span>
+                    }
+                    @default {
+                      <div class="flex flex-wrap items-center gap-3">
+                        @if (m.status === 'failed') {
+                          <span class="loss">Download failed: {{ m.error }}</span>
+                        }
+                        <button
+                          class="small"
+                          [disabled]="!!requesting()"
+                          (click)="download(m.shareCode)"
+                        >
+                          {{ m.status === 'failed' ? 'Retry' : 'Download' }}
+                        </button>
+                        @if (rowErrors()[m.shareCode]; as error) {
+                          <span class="loss" role="alert">{{ error }}</span>
+                        }
+                      </div>
+                    }
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    </section>
+  }
 } @else {
   <p class="muted">Loading…</p>
 }

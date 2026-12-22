@@ -1,40 +1,62 @@
 @if (api.backendDown()) {
-  <div class="center">
+  <div class="grid min-h-screen place-content-center justify-items-center gap-2 p-6">
     <p class="loss">Backend not reachable. Is it running on port 3100?</p>
     <button (click)="api.loadAuth()">Retry</button>
   </div>
 } @else if (api.auth(); as auth) {
   @if (auth.signedIn) {
-    <header class="topbar">
-      <a routerLink="/" class="brand"><span class="logo">◆</span> CS2 Coach</a>
-      <nav>
-        <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }"
-          >Demos</a
-        >
-        <a routerLink="/insights" routerLinkActive="active">Insights</a>
-        <a routerLink="/valve" routerLinkActive="active">Valve matches</a>
-      </nav>
-      <span class="me"
-        >Playing as <b>{{ auth.name }}</b></span
+    <div class="flex min-h-screen flex-wrap">
+      <aside
+        class="flex flex-[1_0_200px] flex-col gap-1 border-r border-line-soft p-4 min-[900px]:sticky min-[900px]:top-0 min-[900px]:h-screen min-[900px]:max-w-[240px] min-[900px]:self-start"
       >
-      @if (signOutFailed()) {
-        <span class="loss" role="alert">Sign-out failed, try again</span>
-      }
-      <button class="small" (click)="signOut()">Sign out</button>
-    </header>
-    <main><router-outlet /></main>
+        <a routerLink="/" class="mb-5 px-3 font-display text-xl font-bold tracking-tight text-ink hover:no-underline"
+          >cs2<span class="text-accent">/</span>coach</a
+        >
+        <nav class="flex flex-col gap-1" aria-label="Main">
+          @for (link of links; track link.path) {
+            <a
+              [routerLink]="link.path"
+              routerLinkActive="active"
+              ariaCurrentWhenActive="page"
+              [routerLinkActiveOptions]="{ exact: link.exact }"
+              class="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-ink-2 hover:bg-sunk hover:no-underline aria-[current=page]:bg-accent aria-[current=page]:text-accent-ink"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
+                <path [attr.d]="link.icon" />
+              </svg>
+              {{ link.label }}
+            </a>
+          }
+        </nav>
+        <div class="mt-6 rounded-2xl border border-line-soft p-3 text-xs text-muted">
+          <div class="font-semibold text-ink">{{ auth.name }}</div>
+          Runs on this PC
+          @if (signOutFailed()) {
+            <div class="loss mt-1" role="alert">Sign-out failed, try again</div>
+          }
+          <button class="small mt-2" (click)="signOut()">Sign out</button>
+        </div>
+      </aside>
+      <main class="min-w-0 flex-[999_1_640px] p-6 min-[900px]:p-8">
+        <router-outlet />
+      </main>
+    </div>
   } @else {
-    <div class="center">
-      <div class="card wall">
-        <h1><span class="logo">◆</span> CS2 Coach</h1>
+    <div class="grid min-h-screen place-content-center justify-items-center gap-2 p-6">
+      <div class="card max-w-[420px] px-9 py-10 text-center">
+        <div class="mb-4 font-display text-xl font-bold tracking-tight">cs2<span class="text-accent">/</span>coach</div>
+        <h1 class="mb-1.5 text-[30px]">Review every death</h1>
+        <p class="muted mt-0 mb-5">Get coached on the patterns that cost you rounds.</p>
         @if (signinFailed()) {
           <p class="loss">Steam sign-in failed, try again</p>
         }
-        <a class="btn primary" href="/api/auth/steam/login">Sign in through Steam</a>
-        <p class="muted">This app runs locally on your PC and only reads your SteamID.</p>
+        <a class="btn primary my-2 inline-block px-5 py-2.5" href="/api/auth/steam/login"
+          >Sign in through Steam</a
+        >
+        <p class="muted mt-4 mb-0 text-[13px]">This app runs locally on your PC and only reads your SteamID.</p>
       </div>
     </div>
   }
 } @else {
-  <div class="center muted">Loading…</div>
+  <div class="grid min-h-screen place-content-center justify-items-center gap-2 p-6 muted">Loading…</div>
 }

@@ -25,7 +25,7 @@ const isOpen = (flow: ConnectStatus | null) =>
   selector: 'app-valve-connect',
   imports: [FormsModule],
   templateUrl: './valve-connect.component.html',
-  styleUrl: './valve-connect.component.scss',
+  host: { class: 'mt-3 grid justify-items-start gap-2.5' },
 })
 export class ValveConnectComponent implements OnDestroy {
   private api = inject(ApiService);

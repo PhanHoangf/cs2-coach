@@ -7,7 +7,6 @@ import { SnapshotComponent } from '../snapshot/snapshot.component';
   selector: 'app-deaths-tab',
   imports: [SnapshotComponent],
   templateUrl: './deaths-tab.component.html',
-  styleUrl: './deaths-tab.component.scss',
   host: { '(window:keydown)': 'onKey($event)' },
 })
 export class DeathsTabComponent {

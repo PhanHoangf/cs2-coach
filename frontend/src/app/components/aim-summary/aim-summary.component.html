@@ -1,0 +1,86 @@
+<section class="card readout px-5 pt-[18px] pb-3.5" [attr.aria-label]="label() || 'Aim'">
+  @if (label()) {
+    <h3 class="mb-3.5">{{ label() }}</h3>
+  }
+  <!-- Five instruments in one strip, split by hairlines; wraps to fewer columns on narrow screens. -->
+  <dl class="m-0 grid grid-cols-[repeat(auto-fit,minmax(168px,1fr))] gap-y-[18px]">
+    @for (r of rows(); track r.name) {
+      <div
+        class="flex min-w-0 flex-col gap-1.5 border-l border-line-soft px-3 pt-0.5 pb-1 min-[641px]:px-[18px]"
+      >
+        <dt
+          class="min-h-[2.6em] text-[12.5px] leading-[1.3] text-muted"
+          [class]="r.tip ? 'cursor-help underline decoration-line decoration-dotted underline-offset-[3px]' : ''"
+          [attr.title]="r.tip || null"
+        >
+          {{ r.name }}
+        </dt>
+        <dd class="m-0 flex flex-col">
+          <span
+            class="font-display text-[26px] leading-[1.05] font-semibold tracking-[-0.01em] tabular-nums min-[641px]:text-[30px]"
+            >{{ r.text.value }}</span
+          >
+          @if (r.text.value !== '–') {
+            <!-- Kept in the text for readers and copy-paste; the note sits on its own line. -->
+            <span class="sr-only">, </span>
+          }
+          <span class="mt-[3px] text-xs text-muted">{{ r.text.note }}</span>
+          @if (r.rail; as rail) {
+            <!-- Lobby rail: lowest to highest value among the players in the match. Ink only: it compares, it does not judge. -->
+            <span
+              class="relative mx-1.5 mt-3 block h-[30px] before:absolute before:bottom-0 before:-left-1.5 before:text-[10.5px] before:leading-none before:text-muted before:tabular-nums before:content-[attr(data-min)] after:absolute after:-right-1.5 after:bottom-0 after:text-[10.5px] after:leading-none after:text-muted after:tabular-nums after:content-[attr(data-max)]"
+              role="img"
+              [attr.aria-label]="rail.aria"
+              [attr.data-min]="rail.min"
+              [attr.data-max]="rail.max"
+            >
+              <span class="absolute inset-x-0 top-2 h-px bg-line"></span>
+              @for (t of rail.ticks; track $index) {
+                <span
+                  class="absolute top-[3px] h-[11px] w-px -translate-x-1/2 bg-muted after:absolute after:-inset-x-1 after:-inset-y-[3px]"
+                  [style.left.%]="t.at"
+                  [attr.title]="t.title"
+                ></span>
+              }
+              @if (rail.pool !== null) {
+                <span
+                  class="absolute top-1 -ml-[0.5px] size-[9px] -translate-x-1/2 rotate-45 border-[1.5px] border-ink bg-card"
+                  [style.left.%]="rail.pool"
+                  [attr.title]="rail.poolTitle"
+                ></span>
+              }
+              <span
+                class="absolute -top-px h-[19px] w-1 -translate-x-1/2 rounded-[1px] bg-ink shadow-[0_0_0_2px_var(--bg-2)]"
+                [style.left.%]="rail.own"
+              ></span>
+            </span>
+          }
+        </dd>
+      </div>
+    }
+  </dl>
+  <p
+    class="mt-4 mb-0 flex flex-wrap items-center gap-x-[18px] gap-y-1.5 border-t border-line-soft pt-2.5 text-xs text-muted"
+  >
+    @if (hasRails()) {
+      <span class="inline-flex items-center gap-[7px]"
+        ><span class="h-[13px] w-1 flex-none rounded-[1px] bg-ink" aria-hidden="true"></span
+        >{{ subjectName() }}</span
+      >
+      <span class="inline-flex items-center gap-[7px]"
+        ><span class="h-[11px] w-px flex-none bg-muted" aria-hidden="true"></span>Each player in this
+        match</span
+      >
+      @if (pool()) {
+        <span class="inline-flex items-center gap-[7px]"
+          ><span
+            class="size-2 flex-none rotate-45 border-[1.5px] border-ink"
+            aria-hidden="true"
+          ></span
+          >Match, all players pooled</span
+        >
+      }
+    }
+    <span class="ml-auto max-[640px]:ml-0">Approximate values from the demo.</span>
+  </p>
+</section>

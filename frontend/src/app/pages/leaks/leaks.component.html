@@ -1,0 +1,50 @@
+<div class="flex flex-col gap-8">
+  <header>
+    <p class="m-0 text-xs font-semibold uppercase tracking-widest text-muted">
+      @if (data(); as d) {
+        {{ d.demos.length }} matches, {{ d.summary.totalDeaths }} deaths
+      }
+    </p>
+    <h1 class="m-0 mt-1 text-3xl font-bold tracking-tight">Where your rounds leak</h1>
+  </header>
+
+  @if (failed()) {
+    <p class="loss" role="alert">Could not load your deaths. Reload the page to try again.</p>
+  } @else if (data(); as d) {
+    @if (!d.summary.totalDeaths) {
+      <section class="rounded-2xl border border-dashed border-line p-8 text-center">
+        <p class="muted mt-0">No deaths to map yet.</p>
+        <a class="btn primary" routerLink="/matches">Add a match</a>
+      </section>
+    } @else {
+      <div class="grid gap-6 min-[1100px]:grid-cols-2">
+        <section class="rounded-2xl border border-line-soft bg-card p-5">
+          <h2 class="mb-3 text-lg font-bold tracking-tight">Where you die</h2>
+          @for (p of places(); track p.place) {
+            <div class="bar-row grid grid-cols-[130px_1fr_36px] items-center gap-3 py-1.5">
+              <span class="truncate">{{ p.place }}</span>
+              <span class="h-2.5 overflow-hidden rounded-full bg-sunk"
+                ><span class="block h-full rounded-full bg-accent" [style.width.%]="p.width"></span
+              ></span>
+              <span class="text-right text-muted tabular-nums">{{ p.deaths }}</span>
+            </div>
+          }
+        </section>
+        <section class="rounded-2xl border border-line-soft bg-card p-5">
+          <h2 class="mb-3 text-lg font-bold tracking-tight">When you die</h2>
+          @for (t of times(); track t.bucket) {
+            <div class="bar-row grid grid-cols-[130px_1fr_44px] items-center gap-3 py-1.5">
+              <span>{{ t.bucket }}</span>
+              <span class="h-2.5 overflow-hidden rounded-full bg-sunk"
+                ><span class="block h-full rounded-full bg-accent" [style.width.%]="t.pct"></span
+              ></span>
+              <span class="text-right text-muted tabular-nums">{{ t.pct }}%</span>
+            </div>
+          }
+        </section>
+      </div>
+    }
+  } @else {
+    <p class="muted">Loading…</p>
+  }
+</div>

@@ -18,6 +18,7 @@ import {
 import { DemosService } from '../src/demos/demos.service';
 import { decryptSecret, SecretKeyError } from '../src/steam/secret-crypto';
 import { UnreadableFileError } from '../src/storage';
+import { MATCH_DATA_VERSION } from '../src/parser/constants';
 
 const FIXTURE = path.join(__dirname, 'fixtures', 'legacy-data');
 const A = 'aaaaaaaaaaaaaaa1';
@@ -165,6 +166,7 @@ test('import: a damaged parsed file is skipped and parsed again (TS-74)', async 
   assert.equal((await db.repo(JsonImportRow).findOneByOrFail({ id: 1 })).counts.skipped, 1);
   assert.ok(out.log().some((l) => l.startsWith(`Skipped parsed/${B}.json`)));
 
+  await db.repo(ParsedMatchRow).update({ demoId: A }, { version: MATCH_DATA_VERSION });
   const started: string[] = [];
   class Stub extends DemosService {
     protected startParse = ((_file: string, id: string) => {

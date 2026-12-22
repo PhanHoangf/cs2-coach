@@ -1,0 +1,89 @@
+@let arrow =
+  'inline-block h-0 w-0 border-x-4 border-x-transparent opacity-0 group-aria-[sort=ascending]:border-b-[5px] group-aria-[sort=ascending]:border-b-current group-aria-[sort=ascending]:opacity-100 group-aria-[sort=descending]:border-t-[5px] group-aria-[sort=descending]:border-t-current group-aria-[sort=descending]:opacity-100';
+@let sortBtn =
+  'inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-inherit hover:text-ink';
+<table class="aim min-w-[560px] text-sm [&_th]:align-bottom">
+  <thead>
+    <tr>
+      <th class="group aria-[sort=ascending]:text-ink aria-[sort=descending]:text-ink" [attr.aria-sort]="ariaSort('label')">
+        @if (sortable()) {
+          <button type="button" [class]="sortBtn" (click)="toggle('label')">
+            {{ firstCol() }}<span [class]="arrow" aria-hidden="true"></span>
+          </button>
+        } @else {
+          {{ firstCol() }}
+        }
+      </th>
+      @if (extraCol()) {
+        <th>{{ extraCol() }}</th>
+      }
+      @for (c of cols; track c.key) {
+        <th
+          class="num group aria-[sort=ascending]:text-ink aria-[sort=descending]:text-ink"
+          [class]="c.title ? 'cursor-help' : ''"
+          [attr.title]="c.title || null"
+          [attr.aria-sort]="ariaSort(c.key)"
+        >
+          @if (sortable()) {
+            <button type="button" [class]="sortBtn" (click)="toggle(c.key)">
+              {{ c.label }}<span [class]="arrow" aria-hidden="true"></span>
+            </button>
+          } @else {
+            {{ c.label }}
+          }
+        </th>
+      }
+      @if (hasLinks()) {
+        <th><span class="sr-only">Link</span></th>
+      }
+    </tr>
+  </thead>
+  <tbody>
+    @for (r of view(); track r.label + $index) {
+      <!-- The viewed player: an ink bar on the left edge plus a wash, the same marker as on the rails.
+           The pooled row reads as a footer line, not as another player. -->
+      <tr
+        [class.me]="r.highlight"
+        [class]="
+          r.highlight
+            ? '[&>td]:bg-sunk [&>td]:font-semibold [&>td]:text-accent'
+            : r.pinned
+              ? '[&>td]:border-t [&>td]:border-t-line [&>td]:text-muted'
+              : ''
+        "
+      >
+        <td>
+          @if (r.team) {
+            <!-- Team mark: filled vs outlined square. Sides swap at half time, so no CT/T colours. -->
+            <span
+              class="mr-[9px] inline-block size-2 rounded-[1px] border-[1.5px] border-muted align-[1px]"
+              [class]="r.team === 'A' ? 'bg-muted' : 'bg-transparent'"
+              [attr.title]="'Team ' + r.team"
+            ></span>
+          } @else if (hasTeams()) {
+            <span class="mr-[9px] inline-block size-2 invisible" aria-hidden="true"></span>
+          }{{ r.label }}
+        </td>
+        @if (extraCol()) {
+          <td>{{ r.extra }}</td>
+        }
+        @for (c of cols; track c.key) {
+          <td class="num" [attr.title]="tip[c.key](r.metrics)">
+            {{ cell[c.key](r.metrics) }}{{ cell[c.key](r.metrics) === '–' ? '' : unit[c.key] }}
+          </td>
+        }
+        @if (hasLinks()) {
+          <td class="text-right">
+            @if (r.link) {
+              <a
+                class="font-medium underline decoration-line underline-offset-[3px]"
+                [routerLink]="r.link"
+                >Open</a
+              >
+            }
+          </td>
+        }
+      </tr>
+    }
+  </tbody>
+</table>
