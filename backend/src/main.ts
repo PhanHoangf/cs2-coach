@@ -5,13 +5,40 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { useBodyParsers } from './body-parsers';
+import { DbError, StartupError, UnreadableRowError } from './db/errors';
+import { SecretKeyError } from './steam/secret-crypto';
+import { UnreadableFileError } from './storage';
 
 // Optional backend/.env (e.g. ANTHROPIC_API_KEY=...)
 const envFile = path.resolve(__dirname, '..', '.env');
 if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
 
+/** Prints only what is safe to show: our own messages, or the error's name and code. */
+function printStartupError(e: any) {
+  if (
+    e instanceof StartupError ||
+    e instanceof UnreadableFileError ||
+    e instanceof UnreadableRowError ||
+    e instanceof SecretKeyError ||
+    e instanceof DbError
+  ) {
+    console.error(e.message);
+  } else {
+    console.error(`Startup failed (${e?.name ?? 'Error'}${e?.code ? ' ' + e.code : ''})`);
+  }
+}
+
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false });
+  let app: NestExpressApplication;
+  try {
+    app = await NestFactory.create<NestExpressApplication>(AppModule, {
+      bodyParser: false,
+      abortOnError: false,
+    });
+  } catch (e) {
+    printStartupError(e);
+    process.exit(1);
+  }
   useBodyParsers(app);
   app.setGlobalPrefix('api');
   const port = parseInt(process.env.PORT ?? '3100', 10);

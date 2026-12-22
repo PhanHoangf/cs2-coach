@@ -1,0 +1,40 @@
+{
+  "identity": {
+    "steamId": "76561198000000001",
+    "name": "Me",
+    "signedInAt": "2026-11-01T09:00:00.000Z"
+  },
+  "gc": {
+    "refreshToken": "fixture-refresh-token-123",
+    "connectedAt": "2026-11-01T09:05:00.000Z",
+    "logonId": 7
+  },
+  "fetch": {
+    "authCode": "ABCD-EFGHJ-KLMN",
+    "latestShareCode": "CSGO-GADqf-jjyJ8-cSP2r-smZRo-TO2xK"
+  },
+  "lastCheckAt": "2026-11-01T19:00:00.000Z",
+  "lastError": null,
+  "matches": {
+    "CSGO-GADqf-jjyJ8-cSP2r-smZRo-TO2xK": {
+      "shareCode": "CSGO-GADqf-jjyJ8-cSP2r-smZRo-TO2xK",
+      "matchId": "3600000000000000001",
+      "foundAt": "2026-11-01T17:30:00.000Z",
+      "status": "added",
+      "playedAt": "2026-11-01T17:00:00.000Z",
+      "demoUrl": "http://replay.example/730/1_2.dem.bz2",
+      "demoId": "aaaaaaaaaaaaaaa1",
+      "mode": "premier"
+    },
+    "CSGO-aaaaa-bbbbb-ccccc-ddddd-eeeee": {
+      "shareCode": "CSGO-aaaaa-bbbbb-ccccc-ddddd-eeeee",
+      "matchId": "3600000000000000002",
+      "foundAt": "2026-10-30T17:30:00.000Z",
+      "status": "available",
+      "playedAt": "2026-10-30T17:00:00.000Z",
+      "demoUrl": "http://replay.example/730/3_4.dem.bz2",
+      "mode": "competitive"
+    }
+  },
+  "listOwner": null
+}

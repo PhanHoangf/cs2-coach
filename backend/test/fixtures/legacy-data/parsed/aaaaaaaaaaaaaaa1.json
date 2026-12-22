@@ -1,0 +1,886 @@
+{
+  "version": 2,
+  "demoId": "aaaaaaaaaaaaaaa1",
+  "map": "de_mirage",
+  "rankType": 11,
+  "tickRate": 64,
+  "players": [
+    {
+      "steamId": "76561198000000001",
+      "name": "Me",
+      "team": "B"
+    },
+    {
+      "steamId": "76561198000000002",
+      "name": "Zoë 🙂",
+      "team": "B"
+    },
+    {
+      "steamId": "76561198000000003",
+      "name": "Bravo",
+      "team": "B"
+    },
+    {
+      "steamId": "76561198000000004",
+      "name": "Charlie",
+      "team": "B"
+    },
+    {
+      "steamId": "76561198000000005",
+      "name": "Delta",
+      "team": "B"
+    },
+    {
+      "steamId": "76561198000000006",
+      "name": "Echo",
+      "team": "A"
+    },
+    {
+      "steamId": "76561198000000007",
+      "name": "Foxtrot",
+      "team": "A"
+    },
+    {
+      "steamId": "76561198000000008",
+      "name": "Golf",
+      "team": "A"
+    },
+    {
+      "steamId": "76561198000000009",
+      "name": "Hotel",
+      "team": "A"
+    },
+    {
+      "steamId": "76561198000000010",
+      "name": "India",
+      "team": "A"
+    }
+  ],
+  "rounds": [
+    {
+      "number": 1,
+      "startTick": 1000,
+      "endTick": 8000,
+      "winnerSide": "CT",
+      "winnerTeam": "A",
+      "reason": "ct_win",
+      "bombPlantTick": null,
+      "bombSite": null,
+      "players": [
+        {
+          "steamId": "76561198000000001",
+          "side": "T",
+          "equipValue": 4000,
+          "balance": 800
+        },
+        {
+          "steamId": "76561198000000002",
+          "side": "T",
+          "equipValue": 4000,
+          "balance": 800
+        },
+        {
+          "steamId": "76561198000000003",
+          "side": "T",
+          "equipValue": 4000,
+          "balance": 800
+        },
+        {
+          "steamId": "76561198000000004",
+          "side": "T",
+          "equipValue": 4000,
+          "balance": 800
+        },
+        {
+          "steamId": "76561198000000005",
+          "side": "T",
+          "equipValue": 4000,
+          "balance": 800
+        },
+        {
+          "steamId": "76561198000000006",
+          "side": "CT",
+          "equipValue": 4000,
+          "balance": 800
+        },
+        {
+          "steamId": "76561198000000007",
+          "side": "CT",
+          "equipValue": 4000,
+          "balance": 800
+        },
+        {
+          "steamId": "76561198000000008",
+          "side": "CT",
+          "equipValue": 4000,
+          "balance": 800
+        },
+        {
+          "steamId": "76561198000000009",
+          "side": "CT",
+          "equipValue": 4000,
+          "balance": 800
+        },
+        {
+          "steamId": "76561198000000010",
+          "side": "CT",
+          "equipValue": 4000,
+          "balance": 800
+        }
+      ],
+      "scoreA": 1,
+      "scoreB": 0
+    },
+    {
+      "number": 2,
+      "startTick": 9000,
+      "endTick": 16000,
+      "winnerSide": "CT",
+      "winnerTeam": "B",
+      "reason": "ct_win",
+      "bombPlantTick": null,
+      "bombSite": null,
+      "players": [
+        {
+          "steamId": "76561198000000001",
+          "side": "CT",
+          "equipValue": 4000,
+          "balance": 800
+        },
+        {
+          "steamId": "76561198000000002",
+          "side": "CT",
+          "equipValue": 4000,
+          "balance": 800
+        },
+        {
+          "steamId": "76561198000000003",
+          "side": "CT",
+          "equipValue": 4000,
+          "balance": 800
+        },
+        {
+          "steamId": "76561198000000004",
+          "side": "CT",
+          "equipValue": 4000,
+          "balance": 800
+        },
+        {
+          "steamId": "76561198000000005",
+          "side": "CT",
+          "equipValue": 4000,
+          "balance": 800
+        },
+        {
+          "steamId": "76561198000000006",
+          "side": "T",
+          "equipValue": 4000,
+          "balance": 800
+        },
+        {
+          "steamId": "76561198000000007",
+          "side": "T",
+          "equipValue": 4000,
+          "balance": 800
+        },
+        {
+          "steamId": "76561198000000008",
+          "side": "T",
+          "equipValue": 4000,
+          "balance": 800
+        },
+        {
+          "steamId": "76561198000000009",
+          "side": "T",
+          "equipValue": 4000,
+          "balance": 800
+        },
+        {
+          "steamId": "76561198000000010",
+          "side": "T",
+          "equipValue": 4000,
+          "balance": 800
+        }
+      ],
+      "scoreA": 1,
+      "scoreB": 1
+    }
+  ],
+  "kills": [
+    {
+      "tick": 1640,
+      "round": 1,
+      "attacker": "76561198000000006",
+      "victim": "76561198000000001",
+      "assister": null,
+      "weapon": "ak47",
+      "headshot": true,
+      "wallbang": false,
+      "throughSmoke": false,
+      "attackerBlind": false,
+      "noscope": false,
+      "distance": 700,
+      "victimSide": "T",
+      "attackerSide": "CT",
+      "victimPlace": "TSpawn",
+      "victimSpeed": 200,
+      "victimFlashDuration": 0,
+      "victimEquipValue": 4000,
+      "victimGrenades": [
+        "flashbang",
+        "smokegrenade"
+      ],
+      "attackerSpeed": 0,
+      "attackerEquipValue": 4000,
+      "attackerHealth": 100,
+      "snapshot": [
+        {
+          "steamId": "76561198000000001",
+          "name": "Me",
+          "side": "T",
+          "alive": true,
+          "health": 100,
+          "x": 0,
+          "y": 0,
+          "z": 0,
+          "yaw": 90,
+          "place": "TSpawn",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000002",
+          "name": "Zoë 🙂",
+          "side": "T",
+          "alive": true,
+          "health": 100,
+          "x": 2500,
+          "y": 40,
+          "z": 0,
+          "yaw": 90,
+          "place": "TSpawn",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000003",
+          "name": "Bravo",
+          "side": "T",
+          "alive": true,
+          "health": 100,
+          "x": 300,
+          "y": 80,
+          "z": 0,
+          "yaw": 90,
+          "place": "TSpawn",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000004",
+          "name": "Charlie",
+          "side": "T",
+          "alive": true,
+          "health": 100,
+          "x": 450,
+          "y": 120,
+          "z": 0,
+          "yaw": 90,
+          "place": "TSpawn",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000005",
+          "name": "Delta",
+          "side": "T",
+          "alive": true,
+          "health": 100,
+          "x": 600,
+          "y": 160,
+          "z": 0,
+          "yaw": 90,
+          "place": "TSpawn",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000006",
+          "name": "Echo",
+          "side": "CT",
+          "alive": true,
+          "health": 100,
+          "x": 2250,
+          "y": 200,
+          "z": 0,
+          "yaw": 90,
+          "place": "BombsiteA",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000007",
+          "name": "Foxtrot",
+          "side": "CT",
+          "alive": true,
+          "health": 100,
+          "x": 2400,
+          "y": 240,
+          "z": 0,
+          "yaw": 90,
+          "place": "BombsiteA",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000008",
+          "name": "Golf",
+          "side": "CT",
+          "alive": true,
+          "health": 100,
+          "x": 2550,
+          "y": 280,
+          "z": 0,
+          "yaw": 90,
+          "place": "BombsiteA",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000009",
+          "name": "Hotel",
+          "side": "CT",
+          "alive": true,
+          "health": 100,
+          "x": 2700,
+          "y": 320,
+          "z": 0,
+          "yaw": 90,
+          "place": "BombsiteA",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000010",
+          "name": "India",
+          "side": "CT",
+          "alive": true,
+          "health": 100,
+          "x": 2850,
+          "y": 360,
+          "z": 0,
+          "yaw": 90,
+          "place": "BombsiteA",
+          "weapon": "ak47"
+        }
+      ]
+    },
+    {
+      "tick": 3560,
+      "round": 1,
+      "attacker": "76561198000000002",
+      "victim": "76561198000000007",
+      "assister": null,
+      "weapon": "m4a1",
+      "headshot": false,
+      "wallbang": false,
+      "throughSmoke": false,
+      "attackerBlind": false,
+      "noscope": false,
+      "distance": 600,
+      "victimSide": "CT",
+      "attackerSide": "T",
+      "victimPlace": "BombsiteA",
+      "victimSpeed": 0,
+      "victimFlashDuration": 0,
+      "victimEquipValue": 3000,
+      "victimGrenades": [],
+      "attackerSpeed": 0,
+      "attackerEquipValue": 4000,
+      "attackerHealth": 80,
+      "snapshot": [
+        {
+          "steamId": "76561198000000001",
+          "name": "Me",
+          "side": "T",
+          "alive": false,
+          "health": 0,
+          "x": 0,
+          "y": 0,
+          "z": 0,
+          "yaw": 90,
+          "place": "TSpawn",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000002",
+          "name": "Zoë 🙂",
+          "side": "T",
+          "alive": true,
+          "health": 100,
+          "x": 150,
+          "y": 40,
+          "z": 0,
+          "yaw": 90,
+          "place": "TSpawn",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000003",
+          "name": "Bravo",
+          "side": "T",
+          "alive": true,
+          "health": 100,
+          "x": 300,
+          "y": 80,
+          "z": 0,
+          "yaw": 90,
+          "place": "TSpawn",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000004",
+          "name": "Charlie",
+          "side": "T",
+          "alive": true,
+          "health": 100,
+          "x": 450,
+          "y": 120,
+          "z": 0,
+          "yaw": 90,
+          "place": "TSpawn",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000005",
+          "name": "Delta",
+          "side": "T",
+          "alive": true,
+          "health": 100,
+          "x": 600,
+          "y": 160,
+          "z": 0,
+          "yaw": 90,
+          "place": "TSpawn",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000006",
+          "name": "Echo",
+          "side": "CT",
+          "alive": true,
+          "health": 100,
+          "x": 2250,
+          "y": 200,
+          "z": 0,
+          "yaw": 90,
+          "place": "BombsiteA",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000007",
+          "name": "Foxtrot",
+          "side": "CT",
+          "alive": true,
+          "health": 100,
+          "x": 2400,
+          "y": 240,
+          "z": 0,
+          "yaw": 90,
+          "place": "BombsiteA",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000008",
+          "name": "Golf",
+          "side": "CT",
+          "alive": true,
+          "health": 100,
+          "x": 2550,
+          "y": 280,
+          "z": 0,
+          "yaw": 90,
+          "place": "BombsiteA",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000009",
+          "name": "Hotel",
+          "side": "CT",
+          "alive": true,
+          "health": 100,
+          "x": 2700,
+          "y": 320,
+          "z": 0,
+          "yaw": 90,
+          "place": "BombsiteA",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000010",
+          "name": "India",
+          "side": "CT",
+          "alive": true,
+          "health": 100,
+          "x": 2850,
+          "y": 360,
+          "z": 0,
+          "yaw": 90,
+          "place": "BombsiteA",
+          "weapon": "ak47"
+        }
+      ]
+    },
+    {
+      "tick": 9640,
+      "round": 2,
+      "attacker": "76561198000000006",
+      "victim": "76561198000000001",
+      "assister": null,
+      "weapon": "ak47",
+      "headshot": false,
+      "wallbang": false,
+      "throughSmoke": false,
+      "attackerBlind": false,
+      "noscope": false,
+      "distance": 700,
+      "victimSide": "CT",
+      "attackerSide": "T",
+      "victimPlace": "TSpawn",
+      "victimSpeed": 200,
+      "victimFlashDuration": 0,
+      "victimEquipValue": 4000,
+      "victimGrenades": [
+        "flashbang",
+        "smokegrenade"
+      ],
+      "attackerSpeed": 0,
+      "attackerEquipValue": 4000,
+      "attackerHealth": 100,
+      "snapshot": [
+        {
+          "steamId": "76561198000000001",
+          "name": "Me",
+          "side": "CT",
+          "alive": true,
+          "health": 100,
+          "x": 0,
+          "y": 0,
+          "z": 0,
+          "yaw": 90,
+          "place": "TSpawn",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000002",
+          "name": "Zoë 🙂",
+          "side": "CT",
+          "alive": true,
+          "health": 100,
+          "x": 2500,
+          "y": 40,
+          "z": 0,
+          "yaw": 90,
+          "place": "TSpawn",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000003",
+          "name": "Bravo",
+          "side": "CT",
+          "alive": true,
+          "health": 100,
+          "x": 300,
+          "y": 80,
+          "z": 0,
+          "yaw": 90,
+          "place": "TSpawn",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000004",
+          "name": "Charlie",
+          "side": "CT",
+          "alive": true,
+          "health": 100,
+          "x": 450,
+          "y": 120,
+          "z": 0,
+          "yaw": 90,
+          "place": "TSpawn",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000005",
+          "name": "Delta",
+          "side": "CT",
+          "alive": true,
+          "health": 100,
+          "x": 600,
+          "y": 160,
+          "z": 0,
+          "yaw": 90,
+          "place": "TSpawn",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000006",
+          "name": "Echo",
+          "side": "T",
+          "alive": true,
+          "health": 100,
+          "x": 2250,
+          "y": 200,
+          "z": 0,
+          "yaw": 90,
+          "place": "BombsiteA",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000007",
+          "name": "Foxtrot",
+          "side": "T",
+          "alive": true,
+          "health": 100,
+          "x": 2400,
+          "y": 240,
+          "z": 0,
+          "yaw": 90,
+          "place": "BombsiteA",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000008",
+          "name": "Golf",
+          "side": "T",
+          "alive": true,
+          "health": 100,
+          "x": 2550,
+          "y": 280,
+          "z": 0,
+          "yaw": 90,
+          "place": "BombsiteA",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000009",
+          "name": "Hotel",
+          "side": "T",
+          "alive": true,
+          "health": 100,
+          "x": 2700,
+          "y": 320,
+          "z": 0,
+          "yaw": 90,
+          "place": "BombsiteA",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000010",
+          "name": "India",
+          "side": "T",
+          "alive": true,
+          "health": 100,
+          "x": 2850,
+          "y": 360,
+          "z": 0,
+          "yaw": 90,
+          "place": "BombsiteA",
+          "weapon": "ak47"
+        }
+      ]
+    },
+    {
+      "tick": 11560,
+      "round": 2,
+      "attacker": "76561198000000002",
+      "victim": "76561198000000007",
+      "assister": null,
+      "weapon": "m4a1",
+      "headshot": false,
+      "wallbang": false,
+      "throughSmoke": false,
+      "attackerBlind": false,
+      "noscope": false,
+      "distance": 600,
+      "victimSide": "T",
+      "attackerSide": "CT",
+      "victimPlace": "BombsiteA",
+      "victimSpeed": 0,
+      "victimFlashDuration": 0,
+      "victimEquipValue": 3000,
+      "victimGrenades": [],
+      "attackerSpeed": 0,
+      "attackerEquipValue": 4000,
+      "attackerHealth": 80,
+      "snapshot": [
+        {
+          "steamId": "76561198000000001",
+          "name": "Me",
+          "side": "CT",
+          "alive": false,
+          "health": 0,
+          "x": 0,
+          "y": 0,
+          "z": 0,
+          "yaw": 90,
+          "place": "TSpawn",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000002",
+          "name": "Zoë 🙂",
+          "side": "CT",
+          "alive": true,
+          "health": 100,
+          "x": 150,
+          "y": 40,
+          "z": 0,
+          "yaw": 90,
+          "place": "TSpawn",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000003",
+          "name": "Bravo",
+          "side": "CT",
+          "alive": true,
+          "health": 100,
+          "x": 300,
+          "y": 80,
+          "z": 0,
+          "yaw": 90,
+          "place": "TSpawn",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000004",
+          "name": "Charlie",
+          "side": "CT",
+          "alive": true,
+          "health": 100,
+          "x": 450,
+          "y": 120,
+          "z": 0,
+          "yaw": 90,
+          "place": "TSpawn",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000005",
+          "name": "Delta",
+          "side": "CT",
+          "alive": true,
+          "health": 100,
+          "x": 600,
+          "y": 160,
+          "z": 0,
+          "yaw": 90,
+          "place": "TSpawn",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000006",
+          "name": "Echo",
+          "side": "T",
+          "alive": true,
+          "health": 100,
+          "x": 2250,
+          "y": 200,
+          "z": 0,
+          "yaw": 90,
+          "place": "BombsiteA",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000007",
+          "name": "Foxtrot",
+          "side": "T",
+          "alive": true,
+          "health": 100,
+          "x": 2400,
+          "y": 240,
+          "z": 0,
+          "yaw": 90,
+          "place": "BombsiteA",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000008",
+          "name": "Golf",
+          "side": "T",
+          "alive": true,
+          "health": 100,
+          "x": 2550,
+          "y": 280,
+          "z": 0,
+          "yaw": 90,
+          "place": "BombsiteA",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000009",
+          "name": "Hotel",
+          "side": "T",
+          "alive": true,
+          "health": 100,
+          "x": 2700,
+          "y": 320,
+          "z": 0,
+          "yaw": 90,
+          "place": "BombsiteA",
+          "weapon": "ak47"
+        },
+        {
+          "steamId": "76561198000000010",
+          "name": "India",
+          "side": "T",
+          "alive": true,
+          "health": 100,
+          "x": 2850,
+          "y": 360,
+          "z": 0,
+          "yaw": 90,
+          "place": "BombsiteA",
+          "weapon": "ak47"
+        }
+      ]
+    }
+  ],
+  "hurts": [
+    {
+      "tick": 1576,
+      "round": 1,
+      "attacker": "76561198000000007",
+      "victim": "76561198000000001",
+      "damage": 40,
+      "weapon": "m4a1"
+    }
+  ],
+  "blinds": [],
+  "utility": [
+    {
+      "tick": 1320,
+      "round": 1,
+      "thrower": "76561198000000002",
+      "type": "smoke",
+      "x": 100,
+      "y": 100
+    }
+  ],
+  "walkable": [
+    [
+      0,
+      0
+    ],
+    [
+      100,
+      0
+    ],
+    [
+      0,
+      100
+    ],
+    [
+      100,
+      100
+    ]
+  ],
+  "bounds": {
+    "minX": -100,
+    "maxX": 2600,
+    "minY": -100,
+    "maxY": 500
+  }
+}

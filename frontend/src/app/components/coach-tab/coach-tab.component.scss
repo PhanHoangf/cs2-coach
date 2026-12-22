@@ -4,36 +4,40 @@
 }
 pre {
   background: var(--bg);
-  padding: 10px;
+  padding: 12px 14px;
   border-radius: 6px;
+  overflow-x: auto;
 }
 code {
   background: var(--bg-3);
   padding: 1px 5px;
   border-radius: 4px;
 }
+.intro {
+  max-width: 62ch;
+}
 .intro button {
   margin-top: 6px;
 }
 .chat {
   display: grid;
-  gap: 10px;
+  gap: 12px;
   margin-top: 16px;
 }
 .msg {
   background: var(--bg-2);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 12px 16px;
-  max-width: 90%;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius);
+  padding: 14px 18px;
+  max-width: min(100%, 78ch);
 }
 .msg.user {
   justify-self: end;
-  background: #221d14;
-  border-color: #4a3b22;
+  background: var(--accent-wash);
+  border-color: #1f4a3c;
 }
 .ask {
-  margin-top: 14px;
+  margin-top: 16px;
   display: grid;
   gap: 10px;
 }
@@ -43,5 +47,5 @@ code {
   gap: 6px;
 }
 .small {
-  font-size: 12px;
+  font-size: 12.5px;
 }

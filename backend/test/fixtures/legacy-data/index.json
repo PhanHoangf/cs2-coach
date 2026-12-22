@@ -1,0 +1,67 @@
+{
+  "aaaaaaaaaaaaaaa1": {
+    "id": "aaaaaaaaaaaaaaa1",
+    "fileName": "valve-match-1.dem",
+    "size": 52428800,
+    "uploadedAt": "2026-11-01T18:30:00.000Z",
+    "status": "ready",
+    "parseMs": 12000,
+    "map": "de_mirage",
+    "rounds": 2,
+    "scoreA": 1,
+    "scoreB": 1,
+    "teamA": [
+      "76561198000000006",
+      "76561198000000007",
+      "76561198000000008",
+      "76561198000000009",
+      "76561198000000010"
+    ],
+    "teamB": [
+      "76561198000000001",
+      "76561198000000002",
+      "76561198000000003",
+      "76561198000000004",
+      "76561198000000005"
+    ],
+    "source": "valve",
+    "shareCode": "CSGO-GADqf-jjyJ8-cSP2r-smZRo-TO2xK",
+    "playedAt": "2026-11-01T17:00:00.000Z",
+    "rankType": 11
+  },
+  "bbbbbbbbbbbbbbb2": {
+    "id": "bbbbbbbbbbbbbbb2",
+    "fileName": "my-upload.dem",
+    "size": 41943040,
+    "uploadedAt": "2026-11-02T10:00:00.000Z",
+    "status": "ready",
+    "parseMs": 9000,
+    "map": "de_mirage",
+    "rounds": 2,
+    "scoreA": 1,
+    "scoreB": 1,
+    "teamA": [
+      "76561198000000006",
+      "76561198000000007",
+      "76561198000000008",
+      "76561198000000009",
+      "76561198000000010"
+    ],
+    "teamB": [
+      "76561198000000001",
+      "76561198000000002",
+      "76561198000000003",
+      "76561198000000004",
+      "76561198000000005"
+    ],
+    "source": "upload"
+  },
+  "ccccccccccccccc3": {
+    "id": "ccccccccccccccc3",
+    "fileName": "broken.dem",
+    "size": 1048576,
+    "uploadedAt": "2026-10-15T08:00:00.000Z",
+    "status": "error",
+    "error": "This demo crashed the parser. The file is probably damaged or not supported."
+  }
+}

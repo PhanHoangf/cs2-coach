@@ -1,27 +1,43 @@
 .head {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  margin: 14px 0 18px;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 18px 0 24px;
+}
+// The memorable moment: the map name and the result set large in the display face
+.head h1 {
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 1;
+  margin-bottom: 8px;
 }
 .bigscore {
-  font-size: 30px;
-  font-weight: 800;
+  font-family: var(--display);
+  font-size: 56px;
+  font-weight: 700;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 .tabs {
   display: flex;
-  gap: 6px;
-  margin-bottom: 16px;
-  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--line-soft);
 }
 .tabs button {
   background: none;
   border: none;
   border-bottom: 2px solid transparent;
   border-radius: 0;
+  margin-bottom: -1px;
   color: var(--muted);
-  padding: 10px 14px;
+  padding: 10px 16px;
+}
+.tabs button:hover {
+  color: var(--text);
 }
 .tabs button.on {
   color: var(--text);
@@ -29,57 +45,74 @@
 }
 .tabs .link {
   margin-left: auto;
-  font-size: 12px;
+  font-size: 12.5px;
 }
 .rounds {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  margin-bottom: 8px;
+  gap: 5px;
+  margin: 8px 0 14px;
 }
 .rd {
-  width: 34px;
-  height: 46px;
+  width: 36px;
+  height: 52px;
   border-radius: 5px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 2px;
   font-size: 11px;
   position: relative;
   border: 1px solid var(--line);
+  border-top-width: 3px;
 }
 .rd.w {
-  background: #183026;
-  border-color: #2c5a44;
+  background: var(--win-wash);
+  border-color: var(--win-line);
+  border-top-color: var(--win);
 }
 .rd.l {
-  background: #2a1a19;
-  border-color: #5a2f2c;
+  background: var(--loss-wash);
+  border-color: var(--loss-line);
+  border-top-color: var(--loss);
 }
 .rd .n {
+  font-family: var(--display);
   font-weight: 700;
-  font-size: 12px;
+  font-size: 14px;
 }
 .rd .dead {
   position: absolute;
-  top: -6px;
-  right: -4px;
+  bottom: -7px;
+  right: -5px;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-content: center;
+  border-radius: 50%;
+  background: var(--bg);
+  border: 1px solid var(--loss);
   color: var(--loss);
-  font-size: 11px;
+  font-size: 9px;
 }
+// Half-time gap, drawn as a line so the two halves read as separate runs
 .half {
-  width: 10px;
+  width: 2px;
+  margin: 0 5px;
+  background: var(--line);
+  border-radius: 1px;
 }
 .small {
-  font-size: 12px;
+  font-size: 12.5px;
 }
 table + table {
-  margin-top: 18px;
+  margin-top: 22px;
 }
 tr.me td {
-  background: #221d14;
+  background: var(--accent-wash);
   color: var(--accent);
+  font-weight: 600;
 }
 .pick {
   margin-top: 10px;
@@ -92,9 +125,21 @@ tr.me td {
 .pickgrid > div {
   display: grid;
   gap: 6px;
+  align-content: start;
 }
 .pbtn {
   text-align: left;
   display: flex;
   justify-content: space-between;
+}
+@media (max-width: 720px) {
+  .head h1 {
+    font-size: 34px;
+  }
+  .bigscore {
+    font-size: 42px;
+  }
+  .pickgrid {
+    grid-template-columns: 1fr;
+  }
 }

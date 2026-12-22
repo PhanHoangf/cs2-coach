@@ -1,0 +1,508 @@
+{
+  "body": {
+    "bounds": {
+      "maxX": 2600,
+      "maxY": 500,
+      "minX": -100,
+      "minY": -100
+    },
+    "kills": [
+      {
+        "assister": null,
+        "attacker": "76561198000000006",
+        "attackerBlind": false,
+        "attackerEquipValue": 4000,
+        "attackerHealth": 100,
+        "attackerSide": "CT",
+        "attackerSpeed": 0,
+        "distance": 700,
+        "headshot": true,
+        "noscope": false,
+        "round": 1,
+        "throughSmoke": false,
+        "tick": 1640,
+        "victim": "76561198000000001",
+        "victimEquipValue": 4000,
+        "victimFlashDuration": 0,
+        "victimGrenades": [
+          "flashbang",
+          "smokegrenade"
+        ],
+        "victimPlace": "TSpawn",
+        "victimSide": "T",
+        "victimSpeed": 200,
+        "wallbang": false,
+        "weapon": "ak47"
+      },
+      {
+        "assister": null,
+        "attacker": "76561198000000002",
+        "attackerBlind": false,
+        "attackerEquipValue": 4000,
+        "attackerHealth": 80,
+        "attackerSide": "T",
+        "attackerSpeed": 0,
+        "distance": 600,
+        "headshot": false,
+        "noscope": false,
+        "round": 1,
+        "throughSmoke": false,
+        "tick": 3560,
+        "victim": "76561198000000007",
+        "victimEquipValue": 3000,
+        "victimFlashDuration": 0,
+        "victimGrenades": [],
+        "victimPlace": "BombsiteA",
+        "victimSide": "CT",
+        "victimSpeed": 0,
+        "wallbang": false,
+        "weapon": "m4a1"
+      },
+      {
+        "assister": null,
+        "attacker": "76561198000000006",
+        "attackerBlind": false,
+        "attackerEquipValue": 4000,
+        "attackerHealth": 100,
+        "attackerSide": "T",
+        "attackerSpeed": 0,
+        "distance": 700,
+        "headshot": false,
+        "noscope": false,
+        "round": 2,
+        "throughSmoke": false,
+        "tick": 9640,
+        "victim": "76561198000000001",
+        "victimEquipValue": 4000,
+        "victimFlashDuration": 0,
+        "victimGrenades": [
+          "flashbang",
+          "smokegrenade"
+        ],
+        "victimPlace": "TSpawn",
+        "victimSide": "CT",
+        "victimSpeed": 200,
+        "wallbang": false,
+        "weapon": "ak47"
+      },
+      {
+        "assister": null,
+        "attacker": "76561198000000002",
+        "attackerBlind": false,
+        "attackerEquipValue": 4000,
+        "attackerHealth": 80,
+        "attackerSide": "CT",
+        "attackerSpeed": 0,
+        "distance": 600,
+        "headshot": false,
+        "noscope": false,
+        "round": 2,
+        "throughSmoke": false,
+        "tick": 11560,
+        "victim": "76561198000000007",
+        "victimEquipValue": 3000,
+        "victimFlashDuration": 0,
+        "victimGrenades": [],
+        "victimPlace": "BombsiteA",
+        "victimSide": "T",
+        "victimSpeed": 0,
+        "wallbang": false,
+        "weapon": "m4a1"
+      }
+    ],
+    "map": "de_mirage",
+    "meta": {
+      "fileName": "valve-match-1.dem",
+      "id": "aaaaaaaaaaaaaaa1",
+      "map": "de_mirage",
+      "parseMs": 12000,
+      "playedAt": "2026-11-01T17:00:00.000Z",
+      "rankType": 11,
+      "rounds": 2,
+      "scoreA": 1,
+      "scoreB": 1,
+      "shareCode": "CSGO-GADqf-jjyJ8-cSP2r-smZRo-TO2xK",
+      "size": 52428800,
+      "source": "valve",
+      "status": "ready",
+      "teamA": [
+        "76561198000000006",
+        "76561198000000007",
+        "76561198000000008",
+        "76561198000000009",
+        "76561198000000010"
+      ],
+      "teamB": [
+        "76561198000000001",
+        "76561198000000002",
+        "76561198000000003",
+        "76561198000000004",
+        "76561198000000005"
+      ],
+      "uploadedAt": "2026-11-01T18:30:00.000Z"
+    },
+    "players": [
+      {
+        "name": "Me",
+        "steamId": "76561198000000001",
+        "team": "B"
+      },
+      {
+        "name": "Zoë 🙂",
+        "steamId": "76561198000000002",
+        "team": "B"
+      },
+      {
+        "name": "Bravo",
+        "steamId": "76561198000000003",
+        "team": "B"
+      },
+      {
+        "name": "Charlie",
+        "steamId": "76561198000000004",
+        "team": "B"
+      },
+      {
+        "name": "Delta",
+        "steamId": "76561198000000005",
+        "team": "B"
+      },
+      {
+        "name": "Echo",
+        "steamId": "76561198000000006",
+        "team": "A"
+      },
+      {
+        "name": "Foxtrot",
+        "steamId": "76561198000000007",
+        "team": "A"
+      },
+      {
+        "name": "Golf",
+        "steamId": "76561198000000008",
+        "team": "A"
+      },
+      {
+        "name": "Hotel",
+        "steamId": "76561198000000009",
+        "team": "A"
+      },
+      {
+        "name": "India",
+        "steamId": "76561198000000010",
+        "team": "A"
+      }
+    ],
+    "rounds": [
+      {
+        "bombPlantTick": null,
+        "bombSite": null,
+        "endTick": 8000,
+        "number": 1,
+        "players": [
+          {
+            "balance": 800,
+            "equipValue": 4000,
+            "side": "T",
+            "steamId": "76561198000000001"
+          },
+          {
+            "balance": 800,
+            "equipValue": 4000,
+            "side": "T",
+            "steamId": "76561198000000002"
+          },
+          {
+            "balance": 800,
+            "equipValue": 4000,
+            "side": "T",
+            "steamId": "76561198000000003"
+          },
+          {
+            "balance": 800,
+            "equipValue": 4000,
+            "side": "T",
+            "steamId": "76561198000000004"
+          },
+          {
+            "balance": 800,
+            "equipValue": 4000,
+            "side": "T",
+            "steamId": "76561198000000005"
+          },
+          {
+            "balance": 800,
+            "equipValue": 4000,
+            "side": "CT",
+            "steamId": "76561198000000006"
+          },
+          {
+            "balance": 800,
+            "equipValue": 4000,
+            "side": "CT",
+            "steamId": "76561198000000007"
+          },
+          {
+            "balance": 800,
+            "equipValue": 4000,
+            "side": "CT",
+            "steamId": "76561198000000008"
+          },
+          {
+            "balance": 800,
+            "equipValue": 4000,
+            "side": "CT",
+            "steamId": "76561198000000009"
+          },
+          {
+            "balance": 800,
+            "equipValue": 4000,
+            "side": "CT",
+            "steamId": "76561198000000010"
+          }
+        ],
+        "reason": "ct_win",
+        "scoreA": 1,
+        "scoreB": 0,
+        "startTick": 1000,
+        "winnerSide": "CT",
+        "winnerTeam": "A"
+      },
+      {
+        "bombPlantTick": null,
+        "bombSite": null,
+        "endTick": 16000,
+        "number": 2,
+        "players": [
+          {
+            "balance": 800,
+            "equipValue": 4000,
+            "side": "CT",
+            "steamId": "76561198000000001"
+          },
+          {
+            "balance": 800,
+            "equipValue": 4000,
+            "side": "CT",
+            "steamId": "76561198000000002"
+          },
+          {
+            "balance": 800,
+            "equipValue": 4000,
+            "side": "CT",
+            "steamId": "76561198000000003"
+          },
+          {
+            "balance": 800,
+            "equipValue": 4000,
+            "side": "CT",
+            "steamId": "76561198000000004"
+          },
+          {
+            "balance": 800,
+            "equipValue": 4000,
+            "side": "CT",
+            "steamId": "76561198000000005"
+          },
+          {
+            "balance": 800,
+            "equipValue": 4000,
+            "side": "T",
+            "steamId": "76561198000000006"
+          },
+          {
+            "balance": 800,
+            "equipValue": 4000,
+            "side": "T",
+            "steamId": "76561198000000007"
+          },
+          {
+            "balance": 800,
+            "equipValue": 4000,
+            "side": "T",
+            "steamId": "76561198000000008"
+          },
+          {
+            "balance": 800,
+            "equipValue": 4000,
+            "side": "T",
+            "steamId": "76561198000000009"
+          },
+          {
+            "balance": 800,
+            "equipValue": 4000,
+            "side": "T",
+            "steamId": "76561198000000010"
+          }
+        ],
+        "reason": "ct_win",
+        "scoreA": 1,
+        "scoreB": 1,
+        "startTick": 9000,
+        "winnerSide": "CT",
+        "winnerTeam": "B"
+      }
+    ],
+    "stats": [
+      {
+        "adr": 0,
+        "assists": 0,
+        "deaths": 2,
+        "hsPct": 0,
+        "kills": 0,
+        "name": "Me",
+        "openingDeaths": 2,
+        "openingKills": 0,
+        "steamId": "76561198000000001",
+        "team": "B",
+        "tradedDeathPct": 0,
+        "utilityThrown": 0
+      },
+      {
+        "adr": 0,
+        "assists": 0,
+        "deaths": 0,
+        "hsPct": 0,
+        "kills": 2,
+        "name": "Zoë 🙂",
+        "openingDeaths": 0,
+        "openingKills": 0,
+        "steamId": "76561198000000002",
+        "team": "B",
+        "tradedDeathPct": 0,
+        "utilityThrown": 1
+      },
+      {
+        "adr": 0,
+        "assists": 0,
+        "deaths": 0,
+        "hsPct": 0,
+        "kills": 0,
+        "name": "Bravo",
+        "openingDeaths": 0,
+        "openingKills": 0,
+        "steamId": "76561198000000003",
+        "team": "B",
+        "tradedDeathPct": 0,
+        "utilityThrown": 0
+      },
+      {
+        "adr": 0,
+        "assists": 0,
+        "deaths": 0,
+        "hsPct": 0,
+        "kills": 0,
+        "name": "Charlie",
+        "openingDeaths": 0,
+        "openingKills": 0,
+        "steamId": "76561198000000004",
+        "team": "B",
+        "tradedDeathPct": 0,
+        "utilityThrown": 0
+      },
+      {
+        "adr": 0,
+        "assists": 0,
+        "deaths": 0,
+        "hsPct": 0,
+        "kills": 0,
+        "name": "Delta",
+        "openingDeaths": 0,
+        "openingKills": 0,
+        "steamId": "76561198000000005",
+        "team": "B",
+        "tradedDeathPct": 0,
+        "utilityThrown": 0
+      },
+      {
+        "adr": 0,
+        "assists": 0,
+        "deaths": 0,
+        "hsPct": 50,
+        "kills": 2,
+        "name": "Echo",
+        "openingDeaths": 0,
+        "openingKills": 2,
+        "steamId": "76561198000000006",
+        "team": "A",
+        "tradedDeathPct": 0,
+        "utilityThrown": 0
+      },
+      {
+        "adr": 20,
+        "assists": 0,
+        "deaths": 2,
+        "hsPct": 0,
+        "kills": 0,
+        "name": "Foxtrot",
+        "openingDeaths": 0,
+        "openingKills": 0,
+        "steamId": "76561198000000007",
+        "team": "A",
+        "tradedDeathPct": 0,
+        "utilityThrown": 0
+      },
+      {
+        "adr": 0,
+        "assists": 0,
+        "deaths": 0,
+        "hsPct": 0,
+        "kills": 0,
+        "name": "Golf",
+        "openingDeaths": 0,
+        "openingKills": 0,
+        "steamId": "76561198000000008",
+        "team": "A",
+        "tradedDeathPct": 0,
+        "utilityThrown": 0
+      },
+      {
+        "adr": 0,
+        "assists": 0,
+        "deaths": 0,
+        "hsPct": 0,
+        "kills": 0,
+        "name": "Hotel",
+        "openingDeaths": 0,
+        "openingKills": 0,
+        "steamId": "76561198000000009",
+        "team": "A",
+        "tradedDeathPct": 0,
+        "utilityThrown": 0
+      },
+      {
+        "adr": 0,
+        "assists": 0,
+        "deaths": 0,
+        "hsPct": 0,
+        "kills": 0,
+        "name": "India",
+        "openingDeaths": 0,
+        "openingKills": 0,
+        "steamId": "76561198000000010",
+        "team": "A",
+        "tradedDeathPct": 0,
+        "utilityThrown": 0
+      }
+    ],
+    "walkable": [
+      [
+        0,
+        0
+      ],
+      [
+        100,
+        0
+      ],
+      [
+        0,
+        100
+      ],
+      [
+        100,
+        100
+      ]
+    ]
+  },
+  "status": 200
+}

@@ -2,7 +2,8 @@ import { BadRequestException, Body, Controller, Get, Header, Param, Post, Query,
 import type { Response } from 'express';
 import { CoachService, StreamSink } from './coach.service';
 import { DemosService } from '../demos/demos.service';
-import { SettingsService } from '../settings/settings.service';
+import { ResolvePlayerPipe } from '../settings/resolve-player.pipe';
+import { CoachChatDto } from './dto/coach-chat.dto';
 
 function sse(res: Response): StreamSink {
   res.setHeader('Content-Type', 'text/event-stream');
@@ -25,11 +26,11 @@ function sse(res: Response): StreamSink {
 
 @Controller()
 export class CoachController {
-  constructor(private readonly coach: CoachService, private readonly demos: DemosService, private readonly settings: SettingsService) {}
+  constructor(private readonly coach: CoachService, private readonly demos: DemosService) {}
 
   /** The digest can't be built for a player who isn't in the match, which is a normal case ("View as"). */
-  private requirePlayer(id: string, steamId: string) {
-    if (!this.demos.match(id).players.some((p) => p.steamId === steamId)) throw new BadRequestException('Player not in this match');
+  private async requirePlayer(id: string, steamId: string) {
+    if (!(await this.demos.match(id)).players.some((p) => p.steamId === steamId)) throw new BadRequestException('Player not in this match');
   }
 
   @Get('coach/status')
@@ -38,33 +39,27 @@ export class CoachController {
   }
 
   @Get('demos/:id/coach')
-  get(@Param('id') id: string) {
+  async get(@Param('id') id: string) {
     this.demos.meta(id);
-    return this.coach.view(id);
+    return await this.coach.view(id);
   }
 
   /** Full review prompt as plain text, for pasting into Claude.ai when there is no API key. */
   @Get('demos/:id/coach/prompt')
   @Header('Content-Type', 'text/plain; charset=utf-8')
-  prompt(@Param('id') id: string, @Query('steamId') steamId?: string) {
-    const sid = steamId || this.settings.get().steamId;
-    if (!sid) throw new BadRequestException('Pick your player first');
-    this.requirePlayer(id, sid);
-    return this.coach.prompt(id, sid);
+  async prompt(@Param('id') id: string, @Query('steamId', ResolvePlayerPipe) steamId: string) {
+    await this.requirePlayer(id, steamId);
+    return this.coach.prompt(id, steamId);
   }
 
   @Post('demos/:id/coach/report')
-  async report(@Param('id') id: string, @Body() body: { steamId?: string }, @Res() res: Response) {
-    const steamId = body?.steamId || this.settings.get().steamId;
-    if (!steamId) throw new BadRequestException('Pick your player first');
-    this.requirePlayer(id, steamId); // 404 if not ready
+  async report(@Param('id') id: string, @Body('steamId', ResolvePlayerPipe) steamId: string, @Res() res: Response) {
+    await this.requirePlayer(id, steamId); // 404 if not ready
     await this.coach.report(id, steamId, sse(res));
   }
 
   @Post('demos/:id/coach/chat')
-  async chat(@Param('id') id: string, @Body() body: { message?: string }, @Res() res: Response) {
-    const message = body?.message?.trim();
-    if (!message) throw new BadRequestException('Empty message');
-    await this.coach.chat(id, message, sse(res));
+  async chat(@Param('id') id: string, @Body() body: CoachChatDto, @Res() res: Response) {
+    await this.coach.chat(id, body.message.trim(), sse(res));
   }
 }

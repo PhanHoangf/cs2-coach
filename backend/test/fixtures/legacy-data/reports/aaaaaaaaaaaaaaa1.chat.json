@@ -1,0 +1,35 @@
+{
+  "steamId": "76561198000000001",
+  "report": "## Summary\nYou died early and alone in both rounds. Stay closer to Zoë 🙂.\n\n## Fixes\n- Trade with your teammate.\n",
+  "reportContent": [
+    {
+      "type": "thinking",
+      "thinking": "Looking at the deaths in the digest.",
+      "signature": "sig-fixture-1"
+    },
+    {
+      "type": "text",
+      "text": "## Summary\nYou died early and alone in both rounds. Stay closer to Zoë 🙂.\n\n## Fixes\n- Trade with your teammate.\n"
+    }
+  ],
+  "chat": [
+    {
+      "role": "user",
+      "content": "Why did I die so early?"
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": "Early deaths are tagged early and opening.",
+          "signature": "sig-fixture-2"
+        },
+        {
+          "type": "text",
+          "text": "You pushed alone, so nobody could trade you."
+        }
+      ]
+    }
+  ]
+}

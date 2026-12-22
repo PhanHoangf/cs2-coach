@@ -23,8 +23,8 @@ export class AuthController {
   }
 
   @Post('steam/logout')
-  logout() {
-    this.auth.logout();
+  async logout() {
+    await this.auth.logout();
     return { ok: true };
   }
 }

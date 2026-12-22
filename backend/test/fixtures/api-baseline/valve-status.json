@@ -1,0 +1,35 @@
+{
+  "body": {
+    "authCodeMasked": "ABCD-*****-**MN",
+    "checking": false,
+    "connectPending": false,
+    "download": null,
+    "lastCheckAt": "2026-11-01T19:00:00.000Z",
+    "lastError": null,
+    "latestShareCode": "CSGO-GADqf-jjyJ8-cSP2r-smZRo-TO2xK",
+    "matches": [
+      {
+        "demoId": "aaaaaaaaaaaaaaa1",
+        "map": "de_mirage",
+        "matchId": "3600000000000000001",
+        "mode": "premier",
+        "playedAt": "2026-11-01T17:00:00.000Z",
+        "shareCode": "CSGO-GADqf-jjyJ8-cSP2r-smZRo-TO2xK",
+        "status": "added"
+      },
+      {
+        "matchId": "3600000000000000002",
+        "mode": "competitive",
+        "playedAt": "2026-10-30T17:00:00.000Z",
+        "shareCode": "CSGO-aaaaa-bbbbb-ccccc-ddddd-eeeee",
+        "status": "available"
+      }
+    ],
+    "setup": {
+      "account": true,
+      "apiKey": false,
+      "matchHistory": true
+    }
+  },
+  "status": 200
+}

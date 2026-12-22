@@ -1,5 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Res } from '@nestjs/common';
 import { Response } from 'express';
+import { ConnectDto } from './dto/connect.dto';
+import { SaveValveConfigDto } from './dto/save-valve-config.dto';
 import { QrLoginService } from './qr-login.service';
 import { ValveService } from './valve.service';
 
@@ -8,31 +10,31 @@ export class ValveController {
   constructor(private readonly valve: ValveService, private readonly qr: QrLoginService) {}
 
   @Get('status')
-  status() {
+  async status() {
     return this.valve.status();
   }
 
   @Put('config')
-  saveConfig(@Body() body: { authCode: string; shareCode: string }) {
-    return this.valve.saveConfig(body?.authCode, body?.shareCode);
+  saveConfig(@Body() body: SaveValveConfigDto) {
+    return this.valve.saveConfig(body.authCode, body.shareCode);
   }
 
   /** 202 when this call started the check, 200 when one was already running. */
   @Post('check')
-  check(@Res({ passthrough: true }) res: Response) {
-    const { started, status } = this.valve.startCheck();
+  async check(@Res({ passthrough: true }) res: Response) {
+    const { started, status } = await this.valve.startCheck();
     res.status(started ? 202 : 200);
     return status;
   }
 
   @Post('matches/:shareCode/download')
-  download(@Param('shareCode') shareCode: string) {
+  async download(@Param('shareCode') shareCode: string) {
     return this.valve.requestDownload(shareCode);
   }
 
   @Post('connect')
-  connect(@Body() body: { acknowledgedRisks: boolean }) {
-    return this.qr.start(body?.acknowledgedRisks === true);
+  connect(@Body() body: ConnectDto) {
+    return this.qr.start(body.acknowledgedRisks === true);
   }
 
   @Get('connect/:flowId')

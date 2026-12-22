@@ -1,15 +1,24 @@
-import { BadRequestException, Controller, Delete, Get, Param, Post, Query, UploadedFiles, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Controller, Delete, Get, Injectable, NotFoundException, Param, PipeTransform, Post, Query, UploadedFiles, UseInterceptors } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { DIRS } from '../storage';
 import { DemosService } from './demos.service';
 import { analyzeDeaths } from '../analysis/death-analyzer';
 import { playerStats, summarizeDeaths } from '../analysis/aggregate';
-import { SettingsService } from '../settings/settings.service';
+import { ResolvePlayerPipe } from '../settings/resolve-player.pipe';
+
+/** A demo id is the first 16 hex characters of the file's SHA-1. */
+@Injectable()
+export class DemoIdPipe implements PipeTransform<string, string> {
+  transform(id: string): string {
+    if (!/^[0-9a-f]{16}$/.test(id)) throw new NotFoundException('Demo not found');
+    return id;
+  }
+}
 
 @Controller()
 export class DemosController {
-  constructor(private readonly demos: DemosService, private readonly settings: SettingsService) {}
+  constructor(private readonly demos: DemosService) {}
 
   @Get('demos')
   list() {
@@ -32,17 +41,17 @@ export class DemosController {
   }
 
   @Delete('demos/:id')
-  remove(@Param('id') id: string) {
+  remove(@Param('id', DemoIdPipe) id: string) {
     this.demos.remove(id);
     return { ok: true };
   }
 
   /** Match overview: rounds, players, scoreboard. Excludes per-kill snapshots to stay small. */
   @Get('demos/:id')
-  get(@Param('id') id: string) {
+  async get(@Param('id', DemoIdPipe) id: string) {
     const meta = this.demos.meta(id);
     if (meta.status !== 'ready') return { meta };
-    const m = this.demos.match(id);
+    const m = await this.demos.match(id);
     return {
       meta,
       map: m.map,
@@ -56,23 +65,19 @@ export class DemosController {
   }
 
   @Get('demos/:id/deaths')
-  deaths(@Param('id') id: string, @Query('steamId') steamId?: string) {
-    const sid = steamId || this.settings.get().steamId;
-    if (!sid) throw new BadRequestException('Pick your player first');
-    const m = this.demos.match(id);
+  async deaths(@Param('id', DemoIdPipe) id: string, @Query('steamId', ResolvePlayerPipe) sid: string) {
+    const m = await this.demos.match(id);
     const deaths = analyzeDeaths(m, sid);
     return { steamId: sid, deaths, summary: summarizeDeaths(deaths) };
   }
 
   /** Death patterns across every parsed demo you appear in. */
   @Get('insights')
-  insights(@Query('steamId') steamId?: string) {
-    const sid = steamId || this.settings.get().steamId;
-    if (!sid) throw new BadRequestException('Pick your player first');
+  async insights(@Query('steamId', ResolvePlayerPipe) sid: string) {
     const all = [];
     const perDemo = [];
     for (const id of this.demos.readyIds()) {
-      const m = this.demos.match(id);
+      const m = await this.demos.match(id);
       if (!m.players.some((p) => p.steamId === sid)) continue;
       const d = analyzeDeaths(m, sid);
       all.push(...d);

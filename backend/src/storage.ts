@@ -4,13 +4,12 @@ import * as path from 'path';
 export const DATA_DIR = process.env.DATA_DIR ?? path.resolve(__dirname, '..', '..', 'data');
 export const DIRS = {
   demos: path.join(DATA_DIR, 'demos'),
-  parsed: path.join(DATA_DIR, 'parsed'),
   reports: path.join(DATA_DIR, 'reports'),
   tmp: path.join(DATA_DIR, 'tmp'),
 };
 for (const d of Object.values(DIRS)) fs.mkdirSync(d, { recursive: true });
 
-/** Tries for a file that is read once, when the backend starts: 5 to 9 seconds, depending on the system timer. */
+/** Lock-retry budget for the one-time JSON import: 5 to 9 seconds, depending on the system timer. */
 export const START_ATTEMPTS = 500;
 
 /** The file exists, but its content isn't known. Never save a default over it. */
@@ -52,16 +51,6 @@ export function readJson<T>(file: string, fallback: T, attempts = 10): T {
   try {
     return JSON.parse(text) as T;
   } catch {
-    throw new UnreadableFileError(file, true); // without the parser's message, which quotes the content (steam.json holds secrets)
+    throw new UnreadableFileError(file, true); // without the parser's message, which quotes the content (the Steam file holds secrets)
   }
-}
-
-/** Tries for about 100 ms if the file is locked, then throws and leaves the old file as it was. */
-export function writeJson(file: string, data: unknown) {
-  const tmp = `${file}.tmp`;
-  const text = JSON.stringify(data);
-  retryLocked(() => {
-    fs.writeFileSync(tmp, text);
-    fs.renameSync(tmp, file);
-  }, 10);
 }

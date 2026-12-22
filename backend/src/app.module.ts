@@ -1,29 +1,20 @@
 import { Module } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
-import { DemosController } from './demos/demos.controller';
-import { DemosService } from './demos/demos.service';
-import { SettingsController, SettingsService } from './settings/settings.service';
-import { CoachController } from './coach/coach.controller';
-import { CoachService } from './coach/coach.service';
-import { AuthController } from './steam/auth.controller';
+import { APP_FILTER, APP_GUARD, APP_PIPE } from '@nestjs/core';
+import { AppExceptionFilter } from './common/app-exception.filter';
+import { createValidationPipe } from './common/validation';
+import { DatabaseModule } from './db/database.module';
+import { CoachModule } from './coach/coach.module';
+import { DemosModule } from './demos/demos.module';
+import { SettingsModule } from './settings/settings.module';
 import { SteamAuthGuard } from './steam/auth.guard';
-import { AuthService } from './steam/auth.service';
-import { QrLoginService } from './steam/qr-login.service';
-import { SteamStore } from './steam/steam-store';
-import { ValveController } from './steam/valve.controller';
-import { ValveService } from './steam/valve.service';
+import { SteamModule } from './steam/steam.module';
 
 @Module({
-  controllers: [DemosController, SettingsController, CoachController, AuthController, ValveController],
+  imports: [DatabaseModule, SettingsModule, DemosModule, SteamModule, CoachModule],
   providers: [
-    DemosService,
-    SettingsService,
-    CoachService,
-    SteamStore,
-    AuthService,
-    ValveService,
-    QrLoginService,
     { provide: APP_GUARD, useClass: SteamAuthGuard },
+    { provide: APP_PIPE, useFactory: createValidationPipe },
+    { provide: APP_FILTER, useClass: AppExceptionFilter },
   ],
 })
 export class AppModule {}

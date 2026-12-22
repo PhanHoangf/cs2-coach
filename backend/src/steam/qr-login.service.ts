@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import * as crypto from 'crypto';
 import { EAuthTokenPlatformType, LoginSession } from 'steam-session';
 import { ConnectStatus } from '../types';
+import { SECRET_KEY_SETUP_MESSAGE, SecretKeyError, secretKeyState } from './secret-crypto';
 import { SteamStore } from './steam-store';
 
 // Never log the QR URL, the session or its token: each of them gives access to the account.
@@ -42,6 +43,7 @@ export class QrLoginService {
 
   async start(acknowledged: boolean): Promise<ConnectStatus> {
     if (!acknowledged) throw new BadRequestException('Acknowledge the warning first');
+    if (secretKeyState() !== 'ok') throw new BadRequestException(SECRET_KEY_SETUP_MESSAGE);
     this.cancel();
 
     const session = this.createSession();
@@ -88,26 +90,33 @@ export class QrLoginService {
       if (isOpen(flow)) handle();
     };
     session.on('remoteInteraction', whileOpen(() => (flow.state = 'scanned')));
-    session.on('authenticated', whileOpen(() => this.approve(flow, session)));
+    session.on('authenticated', whileOpen(() => void this.approve(flow, session)));
     session.on('timeout', whileOpen(() => this.finish(flow, 'expired')));
     session.on('error', (e: any) => {
       if (isOpen(flow)) this.finish(flow, 'failed', this.store.redact(e?.message));
     });
   }
 
-  private approve(flow: Flow, session: LoginSession) {
+  /** Never rejects, because an error that leaves an event handler would end the backend. */
+  private async approve(flow: Flow, session: LoginSession) {
     if (session.steamID.getSteamID64() !== this.store.get().identity?.steamId) {
       this.finish(flow, 'rejected', 'This is not the account you signed in with');
       return;
     }
     try {
-      this.store.update((s) => {
+      await this.store.update((s) => {
+        // Sign-out or an account switch can land between the check above and this serialized write.
+        if (s.identity?.steamId !== session.steamID.getSteamID64()) throw new AccountChangedError();
         s.gc = { refreshToken: session.refreshToken, connectedAt: new Date().toISOString(), logonId: crypto.randomInt(1, 2 ** 32) };
       });
-      this.finish(flow, 'approved');
-    } catch {
-      // An error that leaves an event handler would end the backend.
-      this.finish(flow, 'failed', 'Could not save the login, try again');
+      if (isOpen(flow)) this.finish(flow, 'approved');
+    } catch (e) {
+      if (!isOpen(flow)) return;
+      if (e instanceof AccountChangedError) {
+        this.finish(flow, 'rejected', 'This is not the account you signed in with');
+        return;
+      }
+      this.finish(flow, 'failed', e instanceof SecretKeyError ? e.message : 'Could not save the login, try again');
     }
   }
 
@@ -123,6 +132,8 @@ export class QrLoginService {
     Object.assign(flow, { state, error, qrUrl: undefined, expiresAt: undefined, session: undefined });
   }
 }
+
+class AccountChangedError extends Error {}
 
 /** Never throws, because sign-out and an account switch depend on it. */
 function cancelSession(session: LoginSession) {

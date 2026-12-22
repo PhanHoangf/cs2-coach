@@ -1,15 +1,20 @@
 import './helpers/temp-data-dir';
-import { lockFile, lockReads } from './helpers/lock-file';
-import { test } from 'node:test';
+import './helpers/temp-database';
+import { dbForSchema, freshSchemaEnv, resetDb, testDb } from './helpers/temp-database';
+import { failWrites } from './helpers/fail-writes';
+import { test, TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as zlib from 'zlib';
 import { byPlayedAtDesc, DemoMeta, DemosService, mergeExtra } from '../src/demos/demos.service';
+import { DemoIdPipe } from '../src/demos/demos.controller';
+import { Database, DbError, UnreadableRowError } from '../src/db/database';
+import { CoachStateRow, DemoRow, ParsedMatchRow } from '../src/db/entities';
 import { MATCH_DATA_VERSION, sharedRankType } from '../src/parser/parse-demo';
 import { startParse } from '../src/parser/parse-runner';
-import { DATA_DIR, DIRS } from '../src/storage';
+import { DIRS } from '../src/storage';
 
 function meta(extra: Partial<DemoMeta> = {}): DemoMeta {
   return { id: 'x', fileName: 'x.dem', size: 1, uploadedAt: '2026-12-10', status: 'ready', ...extra };
@@ -54,7 +59,7 @@ test('demos: list order is playedAt, then uploadedAt, newest first', () => {
 });
 
 // The native parser aborts the whole process on these files, so the service runs in a child process.
-test('BUG-1: demos under 16 bytes end as error, on upload and on restart', () => {
+test('BUG-1: demos under 16 bytes end as error, on upload and on restart (TS-85)', async () => {
   const dataDir = fs.mkdtempSync(path.join(process.env.DATA_DIR!, 'bug1-'));
   const sizes = [0, 1, 10, 15];
   const ids = sizes.map((n) => `tiny${n}`);
@@ -66,18 +71,27 @@ test('BUG-1: demos under 16 bytes end as error, on upload and on restart', () =>
   fs.writeFileSync(path.join(dataDir, 'index.json'), JSON.stringify(index));
 
   const script = `
+    const { openDatabase } = require('./src/db/database');
     const { DemosService } = require('./src/demos/demos.service');
-    const service = new DemosService();
-    service.add(process.env.DATA_DIR + '/upload.tmp', 'broken.dem').then(() => service.queue);
+    (async () => {
+      const db = await openDatabase();
+      const s = await DemosService.open(db);
+      await s.add(process.env.DATA_DIR + '/upload.tmp', 'broken.dem');
+      await s.queue;
+      await s.whenWritten();
+      await db.close();
+    })().catch((e) => { console.error(e.message); process.exit(1); });
   `;
+  const childEnv = { ...process.env, DATA_DIR: dataDir, ...freshSchemaEnv() };
   const r = spawnSync(process.execPath, ['-r', 'ts-node/register/transpile-only', '-e', script], {
     cwd: path.resolve(__dirname, '..'),
-    env: { ...process.env, DATA_DIR: dataDir },
+    env: childEnv,
     encoding: 'utf8',
   });
   assert.equal(r.status, 0, r.stderr);
 
-  const demos: DemoMeta[] = Object.values(JSON.parse(fs.readFileSync(path.join(dataDir, 'index.json'), 'utf8')));
+  const db = await dbForSchema(childEnv.DATABASE_SCHEMA);
+  const demos = (await db.repo(DemoRow).find()).map((row) => row.meta);
   assert.equal(demos.length, ids.length + 1);
   for (const d of demos) {
     assert.equal(d.status, 'error', d.id);
@@ -135,17 +149,52 @@ test('runner: every way a parse can end', async (t) => {
   assert.equal(process.listenerCount('exit'), exitHandlers);
 });
 
-const INDEX_FILE = path.join(DATA_DIR, 'index.json');
 const demoFile = (id: string) => path.join(DIRS.demos, `${id}.dem`);
-const parsedFile = (id: string) => path.join(DIRS.parsed, `${id}.json`);
-const savedIndex = (): Record<string, DemoMeta> => JSON.parse(fs.readFileSync(INDEX_FILE, 'utf8'));
+const reportFile = (id: string) => path.join(DIRS.reports, `${id}.md`);
 /** Lets every queued promise callback run. */
 const settled = () => new Promise((r) => setImmediate(r));
 
-/** Empties the library, then stores one demo per given status. */
-function seed(...demos: DemoMeta[]) {
-  for (const dir of [DIRS.demos, DIRS.parsed]) for (const f of fs.readdirSync(dir)) fs.rmSync(path.join(dir, f));
-  fs.writeFileSync(INDEX_FILE, JSON.stringify(Object.fromEntries(demos.map((d) => [d.id, d]))));
+/** Services opened by the current test. The next seed() waits until their writes are done. */
+const live: DemosService[] = [];
+
+async function opened<T extends DemosService>(service: Promise<T>): Promise<T> {
+  const s = await service;
+  live.push(s);
+  return s;
+}
+
+const real = async () => opened(DemosService.open(await testDb()));
+
+/** Waits until the service has no write running or waiting (a retry timer doesn't count). */
+async function idle(service: DemosService) {
+  await settled();
+  await service.whenWritten();
+  await settled();
+  await service.whenWritten();
+}
+
+/** What the database says, one meta per demo id. */
+async function savedIndex(service: DemosService): Promise<Record<string, DemoMeta>> {
+  await idle(service);
+  const rows = await (await testDb()).repo(DemoRow).find();
+  return Object.fromEntries(rows.map((r) => [r.id, r.meta]));
+}
+
+/** Empties the library, then stores one demo per given meta. */
+async function seed(...demos: DemoMeta[]) {
+  for (const s of live.splice(0)) await s.whenWritten();
+  await resetDb();
+  for (const dir of [DIRS.demos, DIRS.reports]) for (const f of fs.readdirSync(dir)) fs.rmSync(path.join(dir, f));
+  if (demos.length) await (await testDb()).repo(DemoRow).insert(demos.map((d) => ({ id: d.id, meta: d })) as any);
+}
+
+async function seedParsed(id: string, data: Record<string, any>) {
+  await (await testDb()).repo(ParsedMatchRow).insert({
+    demoId: id,
+    version: data.version,
+    rankType: typeof data.rankType === 'number' ? data.rankType : null,
+    data,
+  } as any);
 }
 
 /** Uploads a small file. The same content gives the same demo id. */
@@ -170,9 +219,58 @@ class FakeParserService extends DemosService {
   }) as any;
 }
 
+const fake = async () => opened(FakeParserService.open(await testDb()));
+
+/** Which entities each `db.tx` call touched, in call order. The calls run as before. */
+function traceTx(t: TestContext, db: Database): Set<string>[] {
+  const calls: Set<string>[] = [];
+  const original = db.tx.bind(db) as (...args: any[]) => Promise<any>;
+  t.mock.method(db, 'tx', ((work: (tx: any) => Promise<unknown>, manager?: unknown) => {
+    const touched = new Set<string>();
+    calls.push(touched);
+    return original((tx: any) => {
+      const em = new Proxy(tx.em, {
+        get(target, prop) {
+          if (prop === 'getRepository') {
+            return (entity: any) => {
+              touched.add(entity.name);
+              return target.getRepository(entity);
+            };
+          }
+          const v = target[prop];
+          return typeof v === 'function' ? v.bind(target) : v;
+        },
+      });
+      return work({ ...tx, em });
+    }, manager);
+  }) as any);
+  return calls;
+}
+
+/** Counts the calls of the read methods of one repository. */
+function spyRepo(t: TestContext, db: Database, entity: Function) {
+  const calls: { method: string; args: any[] }[] = [];
+  const realRepo = db.repo.bind(db) as (e: any) => any;
+  t.mock.method(db, 'repo', ((e: any) => {
+    const repo = realRepo(e);
+    if (e !== entity) return repo;
+    return new Proxy(repo, {
+      get(target, prop) {
+        const v = target[prop];
+        if (typeof v !== 'function') return v;
+        return (...args: any[]) => {
+          calls.push({ method: String(prop), args });
+          return v.apply(target, args);
+        };
+      },
+    });
+  }) as any);
+  return calls;
+}
+
 test('demos queue: one parse at a time, and a failure does not stop the queue', async () => {
-  seed();
-  const service = new FakeParserService();
+  await seed();
+  const service = await fake();
   const a = (await upload(service, 'A')).id;
   const b = (await upload(service, 'B')).id;
   await settled();
@@ -187,47 +285,48 @@ test('demos queue: one parse at a time, and a failure does not stop the queue', 
   assert.deepEqual(service.runs.map((r) => r.id), [a, b]);
 
   service.runs[1].resolve(parsed(b));
-  await settled();
+  await idle(service);
   assert.equal(service.meta(b).status, 'ready');
-  assert.equal(savedIndex()[b].status, 'ready');
-  assert.deepEqual(JSON.parse(fs.readFileSync(parsedFile(b), 'utf8')), parsed(b));
+  assert.equal((await savedIndex(service))[b].status, 'ready');
+  const row = await (await testDb()).repo(ParsedMatchRow).findOneByOrFail({ demoId: b });
+  assert.deepEqual(row.data, parsed(b));
 });
 
 test('demos queue: deleting a demo while it is parsing drops its result', async () => {
-  seed();
-  const service = new FakeParserService();
+  await seed();
+  const service = await fake();
   const { id } = await upload(service, 'A');
   await settled();
   service.remove(id);
   assert.equal(service.runs[0].killed, 1);
   service.runs[0].resolve(parsed(id));
-  await settled();
+  await idle(service);
   assert.deepEqual(service.list(), []);
-  assert.deepEqual(savedIndex(), {});
-  assert.deepEqual(fs.readdirSync(DIRS.parsed), []);
+  assert.deepEqual(await savedIndex(service), {});
+  assert.equal(await (await testDb()).repo(ParsedMatchRow).count(), 0);
 });
 
 test('demos queue: delete and upload again while parsing gives a new parse', async () => {
-  seed();
-  const service = new FakeParserService();
+  await seed();
+  const service = await fake();
   const { id } = await upload(service, 'A');
   await settled();
   service.remove(id);
   await upload(service, 'A');
   service.runs[0].resolve({ ...parsed(id), map: 'old' });
-  await settled();
+  await idle(service);
   assert.equal(service.runs.length, 2);
   assert.equal(service.meta(id).status, 'parsing');
-  assert.equal(fs.existsSync(parsedFile(id)), false);
+  assert.equal(await (await testDb()).repo(ParsedMatchRow).count(), 0);
   service.runs[1].resolve(parsed(id));
-  await settled();
+  await idle(service);
   assert.equal(service.meta(id).status, 'ready');
   assert.equal(service.meta(id).map, 'de_mirage');
 });
 
 test('demos queue: delete and upload again while queued parses once', async () => {
-  seed();
-  const service = new FakeParserService();
+  await seed();
+  const service = await fake();
   await upload(service, 'A');
   const { id } = await upload(service, 'B');
   service.remove(id);
@@ -235,14 +334,14 @@ test('demos queue: delete and upload again while queued parses once', async () =
   service.runs[0].reject(new Error('boom'));
   await settled();
   service.runs[1].resolve(parsed(id));
-  await settled();
+  await idle(service);
   assert.equal(service.meta(id).status, 'ready');
   assert.equal(service.runs.length, 2);
 });
 
 test('demos queue: uploading a failed file twice parses it once', async () => {
-  seed();
-  const service = new FakeParserService();
+  await seed();
+  const service = await fake();
   await upload(service, 'A');
   await settled();
   service.runs[0].reject(new Error('boom'));
@@ -259,120 +358,368 @@ test('demos queue: uploading a failed file twice parses it once', async () => {
 });
 
 test('demos queue: a restart parses interrupted and outdated demos only', async () => {
-  seed(
+  await seed(
     meta({ id: 'queued', status: 'queued' }),
     meta({ id: 'parsing', status: 'parsing' }),
     meta({ id: 'failed', status: 'error', error: 'boom' }),
     meta({ id: 'current', status: 'ready' }),
     meta({ id: 'old', status: 'ready' }),
   );
-  fs.writeFileSync(parsedFile('current'), JSON.stringify(parsed('current')));
-  fs.writeFileSync(parsedFile('old'), JSON.stringify({ ...parsed('old'), version: 0 }));
-  const service = new FakeParserService();
+  await seedParsed('current', parsed('current'));
+  await seedParsed('old', { ...parsed('old'), version: 0 });
+  const service = await fake();
   await settled();
-  assert.throws(() => service.match('old'), { status: 404, message: 'Demo is queued' });
+  await assert.rejects(service.match('old'), { status: 404, message: 'Demo is queued' });
   for (let i = 0; i < 3; i++) {
     service.runs[i].resolve(parsed(service.runs[i].id));
-    await settled();
+    await idle(service);
   }
   assert.deepEqual(service.runs.map((r) => r.id), ['queued', 'parsing', 'old']);
   assert.equal(service.meta('failed').error, 'boom');
-  assert.equal(service.match('old').version, MATCH_DATA_VERSION);
+  assert.equal((await service.match('old')).version, MATCH_DATA_VERSION);
 });
 
-test('demos queue: a locked index.json is retried, and never stops the queue', async (t) => {
-  seed();
-  const service = new FakeParserService();
+test('demos queue: failed saves never stop the queue [TS-59]', async (t) => {
+  await seed();
+  t.mock.method(console, 'error', () => {});
+  const db = await testDb();
+  const service = await fake();
   const a = (await upload(service, 'A')).id;
   const b = (await upload(service, 'B')).id;
-  await settled();
-  const rename = fs.renameSync;
-  let failures = 2;
-  t.mock.method(require('fs'), 'renameSync', (from: string, to: string) => {
-    if (failures-- > 0) throw Object.assign(new Error('locked'), { code: 'EPERM' });
-    rename(from, to);
-  });
+  await idle(service);
+  const writes = failWrites(t, db, 1);
   service.runs[0].resolve(parsed(a));
-  await settled();
-  assert.equal(savedIndex()[a].status, 'ready');
+  await idle(service);
+  assert.equal(service.meta(a).status, 'error');
+  assert.match(service.meta(a).error!, /^Could not save the parsed match: Database error \(08006\)/);
+  writes.release();
 
-  failures = Infinity;
   service.runs[1].resolve(parsed(b));
-  await settled();
-  assert.equal(service.meta(b).status, 'error');
-  t.mock.restoreAll();
+  await idle(service);
+  assert.equal(service.meta(b).status, 'ready');
+  assert.equal((await savedIndex(service))[b].status, 'ready');
   const c = (await upload(service, 'C')).id;
   await settled();
   assert.equal(service.runs[2].id, c);
 });
 
-test('BUG-6: an upload while index.json is locked is parsed, and saved after the lock ends', async (t) => {
-  seed();
+test('BUG-6: an upload while the database is down is parsed, and saved after it is back', async (t) => {
+  await seed();
+  t.mock.method(console, 'error', () => {});
+  const db = await testDb();
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const service = new FakeParserService();
-  const lock = lockFile(t, 'index.json');
+  const service = await fake();
+  const writes = failWrites(t, db);
   const { id } = await upload(service, 'A');
   await settled();
   assert.deepEqual(service.runs.map((r) => r.id), [id]);
-  service.runs[0].resolve(parsed(id));
-  await settled();
-  assert.equal(service.meta(id).status, 'ready');
-  t.mock.timers.tick(1000); // still locked, so it has to try once more
-  assert.deepEqual(savedIndex(), {});
-  lock.release();
+  assert.equal(service.meta(id).status, 'parsing');
+  await service.whenWritten();
+  t.mock.timers.tick(1000); // still down, so it has to try once more
+  await idle(service);
+  assert.deepEqual(await (await testDb()).repo(DemoRow).find(), []);
+  writes.release();
   t.mock.timers.tick(1000);
-  assert.equal(savedIndex()[id].status, 'ready');
+  assert.equal((await savedIndex(service))[id].status, 'parsing');
 });
 
-test('BUG-6: a failed demo uploaded again while index.json is locked is parsed', async (t) => {
-  seed();
+test('BUG-6: a failed demo uploaded again while the database is down is parsed', async (t) => {
+  await seed();
+  t.mock.method(console, 'error', () => {});
+  const db = await testDb();
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const service = new FakeParserService();
+  const service = await fake();
   const { id } = await upload(service, 'A');
   await settled();
   service.runs[0].reject(new Error('boom'));
-  await settled();
-  const lock = lockFile(t, 'index.json');
+  await idle(service);
+  const writes = failWrites(t, db);
   await upload(service, 'A');
   await settled();
   assert.equal(service.runs.length, 2);
-  lock.release();
+  writes.release();
   service.runs[1].resolve(parsed(id));
-  await settled();
-  assert.equal(savedIndex()[id].status, 'ready');
+  await idle(service);
+  assert.equal((await savedIndex(service))[id].status, 'ready');
 });
 
-test('BUG-6: the backend starts and parses waiting demos while index.json is locked', async (t) => {
-  seed(meta({ id: 'a', status: 'parsing' }), meta({ id: 'b', status: 'queued' }));
+test('BUG-6: the backend starts and parses waiting demos while the database cannot be written', async (t) => {
+  await seed(meta({ id: 'a', status: 'parsing' }), meta({ id: 'b', status: 'queued' }));
+  t.mock.method(console, 'error', () => {});
+  const db = await testDb();
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const lock = lockFile(t, 'index.json');
-  const service = new FakeParserService();
+  const writes = failWrites(t, db);
+  const service = await fake();
   await settled();
   assert.deepEqual(service.runs.map((r) => r.id), ['a']);
-  lock.release();
+  writes.release();
   service.runs[0].resolve(parsed('a'));
-  await settled();
+  await idle(service);
   assert.deepEqual(service.runs.map((r) => r.id), ['a', 'b']);
-  assert.equal(savedIndex().a.status, 'ready');
+  assert.equal((await savedIndex(service)).a.status, 'ready');
 });
 
-test('BUG-7: a parsed match that cannot be read at the start stays ready, a damaged one is parsed again', async (t) => {
-  seed(meta({ id: 'locked', status: 'ready' }), meta({ id: 'damaged', status: 'ready' }), meta({ id: 'missing', status: 'ready' }));
-  fs.writeFileSync(parsedFile('locked'), JSON.stringify(parsed('locked')));
-  fs.writeFileSync(parsedFile('damaged'), '{"version":');
-  const lock = lockReads(t, 'locked.json');
-  const service = new FakeParserService();
+test('demos: upload to ready is persisted in one transaction [TS-52]', async (t) => {
+  await seed();
+  const db = await testDb();
+  const service = await fake();
+  const calls = traceTx(t, db);
+  const { id } = await upload(service, 'A');
+  await idle(service);
+  const before = calls.length;
+  service.runs[0].resolve({ ...parsed(id), rankType: 11 });
+  await idle(service);
+
+  const row = await db.repo(DemoRow).findOneByOrFail({ id });
+  assert.equal(row.meta.status, 'ready');
+  assert.equal(row.meta.rankType, 11);
+  const p = await db.repo(ParsedMatchRow).findOneByOrFail({ demoId: id });
+  assert.equal(p.version, MATCH_DATA_VERSION);
+  assert.equal(p.rankType, 11);
+  assert.deepEqual(p.data, { ...parsed(id), rankType: 11 });
+  const touching = calls.slice(before).filter((c) => c.has('ParsedMatchRow'));
+  assert.equal(touching.length, 1);
+  assert.ok(touching[0].has('DemoRow'));
+
+  const fresh = await fake();
+  assert.equal(fresh.meta(id).status, 'ready');
+  assert.deepEqual(fresh.runs, []);
+});
+
+test('demos: startup re-queues without loading data [TS-53]', async (t) => {
+  await seed(
+    meta({ id: 'p', status: 'parsing' }),
+    meta({ id: 'q', status: 'queued' }),
+    meta({ id: 'old', status: 'ready' }),
+    meta({ id: 'none', status: 'ready' }),
+    meta({ id: 'cur', status: 'ready' }),
+    meta({ id: 'err', status: 'error', error: 'boom' }),
+  );
+  await seedParsed('old', { ...parsed('old'), version: 0 });
+  await seedParsed('cur', parsed('cur'));
+  const db = await testDb();
+  const reads = spyRepo(t, db, ParsedMatchRow);
+  const service = await fake();
   await settled();
-  assert.equal(service.meta('locked').status, 'ready');
-  assert.throws(() => service.match('locked'), /Could not read locked\.json/);
-  lock.release();
-  assert.equal(service.match('locked').map, 'de_mirage');
-  for (const [i, id] of ['damaged', 'missing'].entries()) {
-    service.runs[i].resolve(parsed(id));
+  for (let i = 0; i < 4; i++) {
     await settled();
-    assert.equal(service.match(id).map, 'de_mirage');
+    service.runs[i].resolve(parsed(service.runs[i].id)); // the queue starts the next parse after this one
+    await idle(service);
   }
-  assert.deepEqual(service.runs.map((r) => r.id), ['damaged', 'missing']);
+  assert.deepEqual(service.runs.map((r) => r.id), ['p', 'q', 'old', 'none']);
+  const finds = reads.filter((c) => c.method === 'find');
+  assert.equal(finds.length, 1);
+  assert.equal(finds[0].args[0].select.data, undefined);
+  assert.equal(reads.filter((c) => c.method === 'findOne').length, 0);
+  await service.match('cur');
+  assert.equal(reads.filter((c) => c.method === 'findOne').length, 1);
+});
+
+test('demos: a missing rank type is fixed from the parsed row without a re-parse [TS-54]', async () => {
+  await seed(meta({ id: 'x', status: 'ready' }));
+  await seedParsed('x', { ...parsed('x'), rankType: 11 });
+  const service = await fake();
+  await idle(service);
+  assert.equal(service.meta('x').rankType, 11);
+  assert.equal((await savedIndex(service)).x.rankType, 11);
+  assert.equal(service.meta('x').status, 'ready');
+  assert.deepEqual(service.runs, []);
+});
+
+test('demos: a failed meta write is retried and the request succeeds [TS-55]', async (t) => {
+  await seed();
+  const db = await testDb();
+  const service = await fake();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const logged = t.mock.method(console, 'error', () => {});
+  failWrites(t, db, 3);
+  const { id } = await upload(service, 'Y');
+  assert.deepEqual(service.list().map((d) => d.id), [id]);
+  await idle(service);
+  assert.ok(
+    logged.mock.calls.some(
+      (c) => c.arguments[0] === `Could not save demo ${id}, trying again in a second: Database error (08006) while saving`,
+    ),
+  );
+  for (let i = 0; i < 3; i++) {
+    t.mock.timers.tick(1000);
+    await idle(service);
+  }
+  const row = await db.repo(DemoRow).findOneByOrFail({ id });
+  assert.deepEqual(row.meta, service.meta(id));
+});
+
+test('demos: writes are coalesced and keep their order [TS-56]', async (t) => {
+  await seed();
+  const db = await testDb();
+  const service = await fake();
+  const original = db.tx.bind(db) as (...args: any[]) => Promise<any>;
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  let calls = 0;
+  t.mock.method(db, 'tx', (async (...args: any[]) => {
+    if (calls++ === 0) await gate;
+    return original(...args);
+  }) as any);
+  const { id } = await upload(service, 'A'); // queued
+  await settled(); // parsing
+  assert.equal(service.meta(id).status, 'parsing');
+  service.runs[0].reject(new Error('boom')); // error
+  await settled();
+  assert.equal(service.meta(id).status, 'error');
+  release();
+  await idle(service);
+  assert.equal((await db.repo(DemoRow).findOneByOrFail({ id })).meta.status, 'error');
+  assert.ok(calls <= 3, `tx was called ${calls} times`);
+});
+
+test('demos: remove deletes files and rows [TS-57]', async (t) => {
+  await seed(meta({ id: 'd', status: 'ready' }));
+  const db = await testDb();
+  await seedParsed('d', parsed('d'));
+  await db.repo(CoachStateRow).insert({ demoId: 'd', state: { steamId: 'S', report: 'r', reportContent: [], chat: [] } } as any);
+  fs.writeFileSync(demoFile('d'), 'x');
+  fs.writeFileSync(reportFile('d'), 'r');
+  const service = await fake();
+  await idle(service);
+  const calls = traceTx(t, db);
+  service.remove('d');
+  await idle(service);
+  assert.equal(await db.repo(DemoRow).count(), 0);
+  assert.equal(await db.repo(ParsedMatchRow).count(), 0);
+  assert.equal(await db.repo(CoachStateRow).count(), 0);
+  assert.equal(fs.existsSync(demoFile('d')), false);
+  assert.equal(fs.existsSync(reportFile('d')), false);
+  assert.equal(calls.length, 1);
+});
+
+test('demos: delete or upload again during a parse [TS-58]', async () => {
+  await seed();
+  const db = await testDb();
+  const service = await fake();
+  const { id } = await upload(service, 'A');
+  await settled();
+  service.runs[0].resolve(parsed(id));
+  service.remove(id); // before the result job runs
+  await idle(service);
+  assert.equal(await db.repo(DemoRow).count(), 0);
+  assert.equal(await db.repo(ParsedMatchRow).count(), 0);
+  assert.deepEqual(service.list(), []);
+
+  const again = await upload(service, 'B');
+  await settled();
+  service.remove(again.id);
+  await upload(service, 'B');
+  service.runs[1].resolve({ ...parsed(again.id), map: 'old' });
+  await idle(service);
+  assert.equal(service.runs.length, 3);
+  service.runs[2].resolve(parsed(again.id));
+  await idle(service);
+  assert.equal(service.meta(again.id).status, 'ready');
+  assert.equal(service.meta(again.id).map, 'de_mirage');
+  const rows = await db.repo(ParsedMatchRow).find();
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].data.map, 'de_mirage');
+});
+
+test('demos: saving the parse result fails, and an upload again retries [TS-59]', async (t) => {
+  await seed();
+  t.mock.method(console, 'error', () => {});
+  const db = await testDb();
+  const service = await fake();
+  const { id } = await upload(service, 'A');
+  await idle(service);
+  const writes = failWrites(t, db, 1);
+  service.runs[0].resolve(parsed(id));
+  await idle(service);
+  assert.equal(service.meta(id).status, 'error');
+  assert.match(service.meta(id).error!, /^Could not save the parsed match: Database error \(08006\)/);
+  assert.equal(await db.repo(ParsedMatchRow).count(), 0);
+  assert.equal((await db.repo(DemoRow).findOneByOrFail({ id })).meta.status, 'error');
+  writes.release();
+
+  await upload(service, 'A');
+  await settled();
+  assert.equal(service.runs.length, 2);
+  service.runs[1].resolve(parsed(id));
+  await idle(service);
+  assert.equal(service.meta(id).status, 'ready');
+  assert.equal(service.meta(id).error, undefined);
+  assert.equal(await db.repo(ParsedMatchRow).count(), 1);
+});
+
+test('demos: match() answers [TS-60]', async (t) => {
+  const ids = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'];
+  await seed(meta({ id: 'nodata', status: 'ready' }), meta({ id: 'bad', status: 'ready' }), ...ids.map((id) => meta({ id, status: 'ready' })));
+  const db = await testDb();
+  await seedParsed('bad', parsed('bad'));
+  await db.ds.createQueryBuilder().update(ParsedMatchRow).set({ data: 'x' as any }).where('demo_id = :id', { id: 'bad' }).execute();
+  for (const id of ids) await seedParsed(id, parsed(id));
+  const reads = spyRepo(t, db, ParsedMatchRow);
+  const service = await fake();
+  // 'nodata' has no parsed row, so the start queued it. Resolve nothing: the status is what counts.
+  await settled();
+  Object.assign(service.meta('nodata'), { status: 'ready' });
+  await assert.rejects(service.match('nodata'), { status: 404, message: 'Parsed data missing' });
+
+  await assert.rejects(service.match('bad'), (e: any) => e instanceof UnreadableRowError && /parsed match/.test(e.message));
+
+  const findOnes = () => reads.filter((c) => c.method === 'findOne').length;
+  for (const id of ids) await service.match(id);
+  const afterSix = findOnes();
+  await service.match('m1');
+  assert.equal(findOnes(), afterSix + 1);
+  await service.match('m6');
+  assert.equal(findOnes(), afterSix + 1);
+});
+
+test('demos: uploading the same file twice gives one demo [TS-61]', async () => {
+  await seed();
+  const service = await fake();
+  const a = await upload(service, 'SAME');
+  const b = await upload(service, 'SAME');
+  assert.equal(a.id, b.id);
+  assert.match(a.id, /^[0-9a-f]{16}$/);
+  await idle(service);
+  assert.equal(await (await testDb()).repo(DemoRow).count(), 1);
+});
+
+test('demos: the parser does not open the database [TS-62]', () => {
+  for (const f of ['parse-child.ts', 'parse-runner.ts', 'parse-demo.ts']) {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'parser', f), 'utf8');
+    assert.doesNotMatch(src, /typeorm|\/db\/|from 'pg'|require\('pg'\)|DATABASE_URL/, f);
+  }
+});
+
+test('demos: a connection error is never "no data" [TS-63]', async (t) => {
+  await seed(meta({ id: 'x', status: 'ready' }));
+  await seedParsed('x', parsed('x'));
+  const db = await testDb();
+  const service = await fake();
+  const realRepo = db.repo.bind(db) as (e: any) => any;
+  t.mock.method(db, 'repo', ((e: any) =>
+    e === ParsedMatchRow
+      ? { findOne: async () => { throw Object.assign(new Error('x'), { code: 'ECONNREFUSED' }); } }
+      : realRepo(e)) as any);
+  await assert.rejects(service.match('x'), (e: any) => e instanceof DbError && e.code === 'ECONNREFUSED');
+});
+
+test('demos: a MatchData of 5 MB is saved and read back [TS-64]', async () => {
+  await seed();
+  const service = await fake();
+  const { id } = await upload(service, 'BIG');
+  await idle(service);
+  const player = { steamId: '1', name: 'p'.repeat(20), x: 123.456, y: -789.012, z: 3.1, hp: 100, weapon: 'ak47' };
+  const kills = Array.from({ length: 6000 }, (_, i) => ({ tick: i, round: 1, snapshot: { players: Array.from({ length: 10 }, () => player) } }));
+  const big = { ...parsed(id), kills };
+  assert.ok(JSON.stringify(big).length > 4_500_000);
+  const started = Date.now();
+  service.runs[0].resolve(big);
+  await idle(service);
+  assert.ok(Date.now() - started < 5000, `took ${Date.now() - started} ms`);
+  assert.equal(service.meta(id).status, 'ready');
+  (service as any).cache.clear();
+  assert.deepEqual(await service.match(id), big);
 });
 
 // A valid header, then a class id the native parser uses as an index without a check.
@@ -385,26 +732,28 @@ const CRASH_DEMO = zlib.gunzipSync(
 
 test('BUG-1: a file that aborts the parser ends as error, on upload and on restart', async () => {
   assert.equal(CRASH_DEMO.length, 1331);
-  seed();
-  const service = new DemosService();
+  await seed();
+  const service = await real();
   const { id } = await upload(service, CRASH_DEMO);
   await until(() => service.meta(id).status === 'error', 'the crash file to fail', 20_000);
   assert.match(service.meta(id).error!, /crashed the parser/);
 
   // What a crash used to leave behind: the demo is still marked as parsing.
-  fs.writeFileSync(INDEX_FILE, JSON.stringify({ [id]: { ...savedIndex()[id], status: 'parsing' } }));
-  const restarted = new DemosService();
+  const db = await testDb();
+  await idle(service);
+  await db.repo(DemoRow).upsert({ id, meta: { ...(await savedIndex(service))[id], status: 'parsing' } } as any, ['id']);
+  const restarted = await real();
   await until(() => restarted.meta(id).status === 'error', 'the restarted crash file to fail', 20_000);
-  assert.equal(savedIndex()[id].status, 'error');
+  assert.equal((await savedIndex(restarted))[id].status, 'error');
 
-  const next = new FakeParserService();
+  const next = await fake();
   await settled();
   assert.deepEqual(next.runs, []);
 });
 
 test('BUG-1: a text file ends with the error of the parser itself', async () => {
-  seed();
-  const service = new DemosService();
+  await seed();
+  const service = await real();
   const { id } = await upload(service, 'not a demo '.repeat(400).slice(0, 4096));
   await until(() => service.meta(id).status === 'error', 'the text file to fail', 20_000);
   assert.match(service.meta(id).error!, /UnknownFile/);
@@ -437,75 +786,95 @@ test('rank type: sharedRankType (TS-80)', () => {
 });
 
 test('demos: rankType copied to DemoMeta, removed when none (TS-81)', async () => {
-  seed();
-  const service = new FakeParserService();
+  await seed();
+  const service = await fake();
   const a = (await upload(service, 'A')).id;
   await settled();
   service.runs[0].resolve({ ...parsed(a), rankType: 11 });
-  await settled();
+  await idle(service);
   assert.equal(service.meta(a).rankType, 11);
-  assert.equal(savedIndex()[a].rankType, 11);
+  assert.equal((await savedIndex(service))[a].rankType, 11);
 
   const b = (await upload(service, 'B')).id;
   await settled();
   service.runs[1].resolve({ ...parsed(b), rankType: null });
-  await settled();
+  await idle(service);
   assert.equal('rankType' in service.meta(b), false);
 
-  seed(meta({ id: 'x', status: 'ready', rankType: 12 }));
-  fs.writeFileSync(parsedFile('x'), JSON.stringify({ ...parsed('x'), version: 0 }));
-  const again = new FakeParserService();
+  await seed(meta({ id: 'x', status: 'ready', rankType: 12 }));
+  await seedParsed('x', { ...parsed('x'), version: 0 });
+  const again = await fake();
   await settled();
   again.runs[0].resolve({ ...parsed('x'), rankType: null });
-  await settled();
+  await idle(again);
   assert.equal(again.meta('x').status, 'ready');
   assert.equal('rankType' in again.meta('x'), false);
+  assert.equal('rankType' in (await savedIndex(again)).x, false);
 
-  seed(meta({ id: 'x', status: 'ready', rankType: 12 }));
-  fs.writeFileSync(parsedFile('x'), JSON.stringify({ ...parsed('x'), version: 0 }));
-  const failing = new FakeParserService();
+  await seed(meta({ id: 'x', status: 'ready', rankType: 12 }));
+  await seedParsed('x', { ...parsed('x'), version: 0 });
+  const failing = await fake();
   await settled();
   failing.runs[0].reject(new Error('boom'));
-  await settled();
+  await idle(failing);
   assert.equal(failing.meta('x').status, 'error');
   assert.equal(failing.meta('x').error, 'boom');
 });
 
-test('demos: a ready demo missing its rankType gets it from the parsed file on start, without a re-parse (TS-94)', () => {
-  seed(meta({ id: 'x', status: 'ready' }));
-  fs.writeFileSync(parsedFile('x'), JSON.stringify({ ...parsed('x'), rankType: 11 }));
-  const service = new DemosService();
+test('demos: a ready demo missing its rankType gets it from the parsed row on start, without a re-parse (TS-94)', async () => {
+  await seed(meta({ id: 'x', status: 'ready' }));
+  await seedParsed('x', { ...parsed('x'), rankType: 11 });
+  const service = await fake();
   assert.equal(service.meta('x').rankType, 11);
-  assert.equal(savedIndex()['x'].rankType, 11);
+  assert.equal((await savedIndex(service)).x.rankType, 11);
   assert.equal(service.meta('x').status, 'ready');
+  assert.deepEqual(service.runs, []);
 });
 
 test('demos queue: version 2 re-parses a version 1 library once (TS-82)', async () => {
-  seed(
+  await seed(
     meta({ id: 'v1', status: 'ready' }),
     meta({ id: 'parsing', status: 'parsing' }),
     meta({ id: 'failed', status: 'error', error: 'boom' }),
     meta({ id: 'current', status: 'ready' }),
   );
-  fs.writeFileSync(parsedFile('v1'), JSON.stringify({ ...parsed('v1'), version: 1 }));
-  fs.writeFileSync(parsedFile('current'), JSON.stringify(parsed('current')));
-  const service = new FakeParserService();
+  await seedParsed('v1', { ...parsed('v1'), version: 1 });
+  await seedParsed('current', parsed('current'));
+  const service = await fake();
   await settled();
   assert.deepEqual(service.runs.map((r) => r.id), ['v1']);
-  assert.throws(() => service.match('v1'), (e: any) => e.status === 404 && /^Demo is (queued|parsing)$/.test(e.message));
+  await assert.rejects(service.match('v1'), (e: any) => e.status === 404 && /^Demo is (queued|parsing)$/.test(e.message));
   service.runs[0].resolve({ ...parsed('v1'), rankType: 11 });
-  await settled();
+  await idle(service);
   assert.deepEqual(service.runs.map((r) => r.id), ['v1', 'parsing']);
   service.runs[1].resolve({ ...parsed('parsing'), rankType: 11 });
-  await settled();
+  await idle(service);
   assert.equal(service.meta('v1').status, 'ready');
   assert.equal(service.meta('v1').rankType, 11);
   assert.equal(service.meta('parsing').rankType, 11);
   assert.equal(service.meta('failed').error, 'boom');
-  assert.equal(JSON.parse(fs.readFileSync(parsedFile('v1'), 'utf8')).version, MATCH_DATA_VERSION);
+  assert.equal((await (await testDb()).repo(ParsedMatchRow).findOneByOrFail({ demoId: 'v1' })).version, MATCH_DATA_VERSION);
   assert.equal(MATCH_DATA_VERSION, 2);
 
-  const second = new FakeParserService();
+  const second = await fake();
   await settled();
   assert.deepEqual(second.runs, []);
+});
+
+test('review fix: prototype keys are not demos and do not poison later writes', async () => {
+  await seed();
+  const service = await fake();
+  for (const id of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+    assert.equal(service.has(id), false);
+    assert.throws(() => service.meta(id), { status: 404 });
+    assert.throws(() => service.remove(id), { status: 404 });
+  }
+  const pipe = new DemoIdPipe();
+  for (const id of ['constructor', '__proto__', 'ABCDEF0123456789', '0123456789abcde'])
+    assert.throws(() => pipe.transform(id), { status: 404 });
+  assert.equal(pipe.transform('0123456789abcdef'), '0123456789abcdef');
+
+  const { id } = await upload(service, 'A');
+  await idle(service);
+  assert.equal((await savedIndex(service))[id].status, 'parsing');
 });
