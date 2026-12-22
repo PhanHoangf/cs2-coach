@@ -1,28 +1,28 @@
 :root {
-  // Deep pine surfaces, like a radar overview at night. Tone steps, not borders alone, separate layers.
-  --bg: #0b1210;
-  --bg-2: #121c18;
-  --bg-3: #1a2823;
-  --line: #28372f;
-  --line-soft: #1e2b25;
-  --text: #e6eadf;
-  --muted: #8d9f94;
-  --accent: #5fd3b0;
-  --accent-ink: #052018;
-  --accent-wash: #11261f;
-  --ct: #6aa8e8;
-  --t: #e3b64f;
-  --win: #8ccf5a;
-  --win-wash: #162618;
-  --win-line: #2f5a2c;
-  --loss: #e8695e;
-  --loss-wash: #2a1816;
-  --loss-line: #63302b;
-  --warn: #e8895a;
+  // Tactical board: cool paper with a faint grid, ink for controls, orange only for "fix this".
+  --bg: #e8ebe6;
+  --bg-2: #f8f9f6;
+  --bg-3: #e0e5de;
+  --line: #bcc4b9;
+  --line-soft: #d3d9cf;
+  --text: #151a17;
+  --muted: #5a675f;
+  --accent: #151a17;
+  --accent-ink: #f8f9f6;
+  --accent-wash: #dde4d8;
+  --ct: #2a6db5;
+  --t: #a77a0b;
+  --win: #2c8a3d;
+  --win-wash: #dcefdc;
+  --win-line: #97c79a;
+  --loss: #c4372c;
+  --loss-wash: #f7ddd9;
+  --loss-line: #e3a49d;
+  --warn: #dc5a1c;
   --radius: 8px;
   --display: 'Chakra Petch', 'Segoe UI', system-ui, sans-serif;
   --body: 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  color-scheme: dark;
+  color-scheme: light;
 }
 * { box-sizing: border-box; }
 html, body {
@@ -31,6 +31,13 @@ html, body {
   color: var(--text);
   font: 14.5px/1.55 var(--body);
   -webkit-font-smoothing: antialiased;
+}
+body {
+  background-image:
+    linear-gradient(rgba(21, 26, 23, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(21, 26, 23, 0.045) 1px, transparent 1px);
+  background-size: 28px 28px;
+  min-height: 100vh;
 }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -54,7 +61,7 @@ button, .btn {
   &:hover:not(:disabled) { border-color: var(--muted); text-decoration: none; }
   &:disabled { opacity: .45; cursor: default; }
   &.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 650; }
-  &.primary:hover:not(:disabled) { background: #7ee0c1; border-color: #7ee0c1; }
+  &.primary:hover:not(:disabled) { background: #36423b; border-color: #36423b; }
   &.danger:hover { border-color: var(--loss); color: var(--loss); }
   &.small { padding: 4px 10px; font-size: 12.5px; }
 }
@@ -63,25 +70,36 @@ table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line-soft); white-space: nowrap; }
 th { color: var(--muted); font-weight: 500; font-size: 12.5px; border-bottom-color: var(--line); }
 tbody tr:last-child td { border-bottom: 0; }
-tbody tr:hover td { background: rgba(255, 255, 255, 0.025); }
+tbody tr:hover td { background: rgba(21, 26, 23, 0.035); }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; background: var(--bg-3); border: 1px solid var(--line); color: var(--text); }
-.chip.bad { border-color: var(--loss-line); background: var(--loss-wash); color: #f3b9b3; }
+.chip.bad { border-color: var(--loss-line); background: var(--loss-wash); color: #8c2a22; }
 .chip.flag { color: var(--muted); background: transparent; }
 .side-CT { color: var(--ct); } .side-T { color: var(--t); }
 .win { color: var(--win); } .loss { color: var(--loss); }
 
 input, textarea { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 9px 12px; font: inherit; }
-input::placeholder, textarea::placeholder { color: #66776d; }
+input::placeholder, textarea::placeholder { color: #8a968e; }
 input:focus-visible, textarea:focus-visible { outline-offset: 0; border-color: var(--accent); }
 textarea { resize: vertical; width: 100%; }
 
 .markdown { line-height: 1.7; max-width: 72ch;
-  h2 { margin-top: 26px; font-size: 17px; color: var(--accent); }
+  h2 { margin-top: 26px; font-size: 17px; color: var(--text); }
+  a.rref { color: var(--text); font-weight: 600; text-decoration: underline; text-decoration-color: var(--warn); text-underline-offset: 3px; }
   h3 { margin-top: 18px; }
   ul, ol { padding-left: 22px; }
   li { margin: 5px 0; }
   code { background: var(--bg-3); padding: 1px 5px; border-radius: 4px; }
   p { margin: 9px 0; }
 }
+
+// The one finding a page leads with: set large, no box, so it reads as the headline of the page
+.verdict { margin: 4px 0 28px; max-width: 70ch;
+  .lead { font-family: var(--display); font-size: 32px; font-weight: 600; line-height: 1.15; margin: 0 0 10px; }
+  .sub { margin: 2px 0; color: var(--muted); font-size: 15px; }
+  button { margin-top: 16px; }
+}
+@media (max-width: 640px) { .verdict .lead { font-size: 26px; } }
+
+// Panels that hold a dark map read as a screen set into the board

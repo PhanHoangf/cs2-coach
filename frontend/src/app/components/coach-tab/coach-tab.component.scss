@@ -1,5 +1,5 @@
 .warn {
-  border-color: #6b4a2a;
+  border-color: var(--warn);
   margin-bottom: 16px;
 }
 pre {
@@ -34,7 +34,7 @@ code {
 .msg.user {
   justify-self: end;
   background: var(--accent-wash);
-  border-color: #1f4a3c;
+  border-color: var(--line);
 }
 .ask {
   margin-top: 16px;
@@ -48,4 +48,43 @@ code {
 }
 .small {
   font-size: 12.5px;
+}
+// Reading column on the left; the conversation stays in view on the right
+.cgrid {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+}
+.cgrid.split {
+  grid-template-columns: minmax(0, 1fr) 380px;
+}
+.reading {
+  padding: 24px 28px;
+}
+.side {
+  position: sticky;
+  top: 72px;
+  max-height: calc(100vh - 88px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.side .chat {
+  margin-top: 0;
+}
+.side .msg {
+  max-width: 100%;
+}
+.side .msg.user {
+  justify-self: stretch;
+}
+@media (max-width: 1000px) {
+  .cgrid.split {
+    grid-template-columns: 1fr;
+  }
+  .side {
+    position: static;
+    max-height: none;
+  }
 }

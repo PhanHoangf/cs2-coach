@@ -76,6 +76,7 @@ test('TS-42: a demo that is still parsing shows no picker', async ({ page, api }
 });
 
 test('TS-69: Overview names the viewed player', async ({ page, api }) => {
+  api.on(DEATHS, { json: deaths(BOB) });
   await viewAsBob(page, api);
   await expect(page.getByText("Green = Bob's team won · ✕ = Bob died that round", { exact: true })).toBeVisible();
   await expect(page.locator('thead th:first-child')).toHaveText(["Bob's team", 'Enemy team']);
@@ -87,6 +88,7 @@ test('TS-69: AI coach names the viewed player', async ({ page, api }) => {
   const reportHeld = new Promise<void>((r) => (finishReport = r));
   const sse = (text: string) => ({ contentType: 'text/event-stream', body: `data: ${JSON.stringify({ type: 'text', text })}\n\ndata: {"type":"done"}\n\n` });
   const messages: unknown[] = [];
+  api.on(DEATHS, { json: deaths(BOB) });
   api.on('GET /api/coach/status', { json: { configured: true } });
   api.on(COACH, { json: { report: null, chat: [] } });
   api.on(`${COACH_POST}/report`, async (route) => {
@@ -131,6 +133,7 @@ test('TS-69: my own match keeps "your" on Overview and AI coach', async ({ page,
   const reportHeld = new Promise<void>((r) => (finishReport = r));
   api.auth(signedIn());
   api.on(MATCH, { json: match() });
+  api.on(DEATHS, { json: deaths(ME) });
   api.on('GET /api/coach/status', { json: { configured: true } });
   api.on(COACH, { json: { report: null, chat: [] } });
   api.on(`${COACH_POST}/report`, async (route) => {
@@ -160,6 +163,7 @@ test('TS-69: my own match keeps "your" on Overview and AI coach', async ({ page,
 test('BUG-7: a saved review that cannot be loaded is reported, not shown as missing', async ({ page, api }) => {
   api.auth(signedIn());
   api.on(MATCH, { json: match() });
+  api.on(DEATHS, { json: deaths(ME) });
   api.on('GET /api/coach/status', { json: { configured: true } });
   api.on(COACH, { status: 500, json: { statusCode: 500, message: 'Internal server error' } });
   api.expectStatus(500);
@@ -226,4 +230,64 @@ test('TS-70: my own deaths keep "you"', async ({ page, api }) => {
   await page.reload();
   await page.getByRole('button', { name: 'My deaths' }).click();
   await expect(page.getByText("You didn't die once this match. Nothing to review here.", { exact: true })).toBeVisible();
+});
+
+test('Overview leads with the main pattern and the review button opens those deaths', async ({ page, api }) => {
+  api.auth(signedIn());
+  api.on(MATCH, { json: match() });
+  api.on(DEATHS, { json: deaths(ME) });
+  await page.goto(`/match/${DEMO_ID}`);
+  await expect(page.locator('.verdict .lead')).toHaveText('The only death went untraded');
+  await expect(page.locator('.verdict')).toContainText('Most often at Palace (1), mostly on T side (1 of 1).');
+  await page.getByRole('button', { name: 'Review this death' }).click();
+  await expect(page.getByText('Killed by Al')).toBeVisible();
+  await expect(page.locator('.tagbar.sel')).toContainText('Untraded');
+});
+
+test('Deaths tab steps through deaths with the arrow keys', async ({ page, api }) => {
+  const two = deaths(ME);
+  two.deaths.push({ ...two.deaths[0], tick: 900, round: 4, killerName: 'Al', place: 'Ramp' });
+  two.summary = summary(2);
+  api.auth(signedIn());
+  api.on(MATCH, { json: match() });
+  api.on(DEATHS, { json: two });
+  await page.goto(`/match/${DEMO_ID}`);
+  await page.getByRole('button', { name: 'My deaths' }).click();
+  await expect(page.locator('.stagebar .title')).toContainText('R1');
+  await expect(page.getByText('1 of 2', { exact: true })).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.stagebar .title')).toContainText('R4');
+  await expect(page.locator('.ritem.on')).toContainText('Ramp');
+  await page.getByRole('button', { name: 'Previous death' }).click();
+  await expect(page.locator('.stagebar .title')).toContainText('R1');
+});
+
+/** A match where the signed-in player died in round 1 (the fake match has no kill list by default). */
+const matchWithMyDeath = () => ({ ...match(), kills: [{ round: 1, victim: ME }] }) as unknown as ReturnType<typeof match>;
+
+test('Clicking a round with a death opens that death', async ({ page, api }) => {
+  const two = deaths(ME);
+  two.deaths.push({ ...two.deaths[0], tick: 900, round: 4, place: 'Ramp' });
+  api.auth(signedIn());
+  api.on(MATCH, { json: matchWithMyDeath() });
+  api.on(DEATHS, { json: two });
+  await page.goto(`/match/${DEMO_ID}`);
+  await expect(page.locator('.rd .buy')).toHaveCount(1);
+  await page.locator('button.rd').click();
+  await expect(page.locator('.stagebar .title')).toContainText('R1');
+  await expect(page.locator('.ritem.on')).toContainText('Palace');
+});
+
+test('Round references in the coach text link to deaths in those rounds only', async ({ page, api }) => {
+  api.auth(signedIn());
+  api.on(MATCH, { json: matchWithMyDeath() });
+  api.on(DEATHS, { json: deaths(ME) });
+  api.on('GET /api/coach/status', { json: { configured: true } });
+  api.on(COACH, { json: { steamId: ME, report: 'Died in round 1 and again in R7.', chat: [] } });
+  await page.goto(`/match/${DEMO_ID}`);
+  await page.getByRole('button', { name: 'AI coach' }).click();
+  await expect(page.locator('a.rref')).toHaveCount(1);
+  await expect(page.locator('a.rref')).toHaveText('round 1');
+  await page.locator('a.rref').click();
+  await expect(page.locator('.stagebar .title')).toContainText('R1');
 });

@@ -41,7 +41,7 @@
 }
 .tabs button.on {
   color: var(--text);
-  border-bottom-color: var(--accent);
+  border-bottom-color: var(--text);
 }
 .tabs .link {
   margin-left: auto;
@@ -142,4 +142,42 @@ tr.me td {
   .pickgrid {
     grid-template-columns: 1fr;
   }
+}
+
+// Round tiles that open a death are buttons: reset what the global button style adds
+button.rd {
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition: transform 0.1s;
+}
+button.rd:hover {
+  transform: translateY(-2px);
+}
+.rd {
+  overflow: visible;
+}
+// Buy size under the round number
+.buy {
+  display: block;
+  width: 24px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(21, 26, 23, 0.12);
+  overflow: hidden;
+}
+.buy i {
+  display: block;
+  height: 100%;
+  background: var(--muted);
+}
+.buy.full i {
+  background: var(--text);
+}
+.buy.eco i {
+  background: var(--warn);
+}
+.legend {
+  margin-top: 4px;
 }

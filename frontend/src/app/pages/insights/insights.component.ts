@@ -2,6 +2,7 @@ import { Component, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../api.service';
 import { DeathTag, InsightsResponse, TAG_HELP, TAG_LABELS } from '../../types';
+import { verdict } from '../../verdict';
 
 @Component({
   selector: 'app-insights',
@@ -21,6 +22,10 @@ export class InsightsComponent {
     return (Object.keys(s.tagCounts) as DeathTag[])
       .map((tag) => ({ tag, pct: Math.round((s.tagCounts[tag] / s.totalDeaths) * 100) }))
       .sort((a, b) => b.pct - a.pct);
+  });
+  verdict = computed(() => {
+    const s = this.data()?.summary;
+    return s ? verdict(s) : null;
   });
   maxPlace = computed(() => Math.max(1, ...(this.data()?.summary.byPlace.map((p) => p.deaths) ?? [1])));
 
