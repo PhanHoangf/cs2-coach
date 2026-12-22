@@ -2,7 +2,7 @@ import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../api.service';
-import { DemoMeta } from '../../types';
+import { DemoMeta, ValveStatus } from '../../types';
 
 @Component({
   selector: 'app-library',
@@ -17,11 +17,26 @@ export class LibraryComponent implements OnInit, OnDestroy {
   uploading = signal<number | null>(null);
   error = signal<string | null>(null);
   private timer?: ReturnType<typeof setInterval>;
-  private busy = computed(() => this.demos().some((d) => d.status === 'queued' || d.status === 'parsing'));
+  valve = signal<ValveStatus | null>(null);
+  private valveActive = computed(
+    () =>
+      !!this.valve()?.download ||
+      !!this.valve()?.matches.some((m) => m.status === 'queued' || m.status === 'downloading'),
+  );
+  private busy = computed(
+    () =>
+      this.demos().some((d) => d.status === 'queued' || d.status === 'parsing') ||
+      this.valveActive(),
+  );
 
   async ngOnInit() {
-    await this.refresh();
-    this.timer = setInterval(() => this.busy() && this.refresh(), 1500);
+    await Promise.all([this.refresh(), this.refreshValve()]);
+    this.timer = setInterval(() => {
+      if (this.busy()) {
+        this.refresh();
+        this.refreshValve();
+      }
+    }, 1500);
   }
   ngOnDestroy() {
     clearInterval(this.timer);
@@ -32,6 +47,14 @@ export class LibraryComponent implements OnInit, OnDestroy {
       this.demos.set(await this.api.demos());
     } catch {
       this.error.set('Backend not reachable. Is it running on port 3100?');
+    }
+  }
+
+  async refreshValve() {
+    try {
+      this.valve.set(await this.api.valveStatus());
+    } catch {
+      // The Valve status is optional here: the Library works without it.
     }
   }
 

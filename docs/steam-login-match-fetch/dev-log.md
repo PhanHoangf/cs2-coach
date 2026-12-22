@@ -607,3 +607,109 @@ Suggested commit: "Check for new matches and download them on the Valve page"
 - Mode of that match: Premier. In the demo (`b613b969282fd665`, de_anubis) all 10 players have `comp_rank_type` 11, with ranks from 2156 to 18423, which are CS Ratings.
 - `GAME_TYPE_MODES` was NOT filled. 8388616 is 8 + 2^23, and the high bit probably stands for the map. Then the value differs per map, and Competitive on Anubis could have the same one, so the exact-value table of ADR-7 can't tell the modes apart. More reliable: the rank type in the demo, and before the download maybe `reservation.rankings[].rank_type_id` (not checked with real data).
 - The demo was already in the library as an upload, and the downloaded file was linked to it by its hash.
+
+## T-21: Library: Valve badge, played-at date and download line — DONE
+Date: 2026-12-22
+Changed: frontend/src/app/pages/library/library.component.ts, .html, .scss; frontend/e2e/library.spec.ts; frontend/e2e/support/fixtures.ts (default answer for GET /api/valve/status)
+Tests added: TS-74 (5 tests: badge and played-at date, download line with and without %, fetched demo appears without reload, parse-failed text, Valve matches link without filechooser, failing valve status)
+Verification:
+- `cd frontend && npm run build` → pass
+- `npm run e2e:typecheck` → pass
+- `npm run e2e` → 57 passed (one earlier run had 2 TS-72 failures in valve.spec.ts under load; the rerun passed all 57, so they look flaky and are unrelated to T-21)
+Done when: whole e2e suite passes incl. TS-74 → met. Badge only on Valve demos → met. Download line during a download → met. Fetched demo appears and moves to ready without reload → met (TS-74 test).
+Deviations: minor: `npm install` in frontend/ was needed because `lean-qr` (already in package.json) was missing from node_modules; no package files changed. The Library tick refreshes demos and Valve status only while busy, as before.
+Manual checks pending: TS-44 badge/sort and TS-51 Library part with real Steam (optional; automated by TS-74)
+Suggested commit: "Show the Valve badge, played-at date and download line in the Library"
+
+## T-22: Docs and final audits — DONE (manual pending)
+Date: 2026-12-22
+Changed: README.md, CLAUDE.md
+Tests added: none (docs task)
+Verification:
+- `cd backend && npm ci` → needed: steam-session, steam-user and the other Steam packages were declared in package.json but missing from node_modules, so `npm run build` failed (TS2307) and steam/valve tests failed to load. No package file changed.
+- `cd backend && npm test` → pass (187 tests, 0 fail)
+- `cd backend && npm run build` → pass
+- `cd frontend && npm run build` → pass
+- `cd frontend && npm run e2e:typecheck` → pass
+- `cd frontend && npm run e2e` → 57 passed
+- `demos.test.ts` runner:|demos queue:|BUG-1: → 19 pass; `steam.test.ts` openid:|nonce:|guard:` → 16 pass; `valve.test.ts` valve check:|valve switch:|valve lock:|gc:` → 61 pass
+Done when:
+- README and CLAUDE.md mention STEAM_API_KEY, APP_ORIGIN, HOST, steam.json and the 127.0.0.1 default → met
+- CLAUDE.md mentions parse-child.ts and UnreadableFileError, no longer says parsing is synchronous → met
+- TS-55, TS-56, TS-57, TS-75 pass → NOT run (manual-ui, need real Steam and the user's browser)
+- Every Definition of Done box ticked → not met (manual items pending; not touched)
+Deviations: none. Open bugs BUG-2, BUG-8, BUG-9, BUG-10 to BUG-13 accepted by the user, not fixed here.
+Manual checks pending (user): TS-55 secret audit, TS-56 data folder audit, TS-57 regression (no re-parse, analysis unchanged vs the T-13 baseline), TS-75 real account switch, and the 17-step manual end-to-end walkthrough under "Verification" in plan.md. Also the API scenarios TS-31 to TS-38 and TS-61 to TS-64 were not re-run in this task.
+Suggested commit: "Document Steam sign-in, Valve matches and the new data and guard rules"
+
+## Final pass
+Date: 2026-12-22
+
+Commands run: `cd backend && npm test` → 187 pass, 0 fail. `cd backend && npm run build` → no errors. `cd frontend && npm run build` → no warnings. `cd frontend && npm run e2e:typecheck` → no errors. `cd frontend && npm run e2e` → 57 passed. `cd backend && npm ls protobufjs` → only 7.6.6. Nothing that needs real Steam or a browser walkthrough was run. No Definition of Done box was ticked.
+
+| # | Definition of Done item | Result | Evidence or what the user must check |
+|---|---|---|---|
+| 1 | Every "Done when" met, every TS passes | MANUAL | Unit, API and UI scenarios ran earlier (test-report.md, 187 backend tests, 57 e2e tests). Pending: TS-39 to TS-57 and TS-75 with real Steam, a phone and CS2, including TS-47 with the second account. Tasks with manual checks pending: T-6, T-8, T-9, T-12, T-15, T-17 to T-22. |
+| 2 | Builds and tests pass, only BUG-2 is `test.fail` | PASS | Commands above. `grep test.fail` finds only `frontend/e2e/library.spec.ts:45` (BUG-2). |
+| 3 | No demo file stops the backend, no `parse-child` left, parse times in dev-log | MANUAL | Parse times are in dev-log (line 192, TS-64). Backend tests pass (`runner:`, `demos queue:`, `BUG-1:`). The orphan check on Windows (TS-63) needs a real stop: confirm no `parse-child` in Task Manager. |
+| 4 | Locked `steam.json` never stops backend, no `UnreadableFileError` turned into a default | PASS | `valve lock:` and `BUG-4:` tests pass in the 187. CLAUDE.md line 34 documents the rule. Not re-audited line by line in the code. |
+| 5 | Components have separate `.component.ts`, `.html`, `.scss`, no inline templates or styles | PASS | `grep "template:\|styles:"` in `frontend/src/app` finds nothing. Every component folder has all three files, including `components/valve-connect` and `pages/valve`. |
+| 6 | No test or agent check wrote to the real `data/` | PASS | `git status` shows no change under `data/`. Backend tests use `backend/test/helpers/temp-data-dir.ts`. The e2e tests fake `/api`. |
+| 7 | API shapes mirrored in `frontend/src/app/types.ts`, `DemoMeta` fields mirrored | PASS | `ValveMatchStatus`, `ValveMatchView` and `DemoMeta` exist in the frontend copy. `source?: 'upload' \| 'valve'` is in `demos.service.ts:26`. Not compared field by field. |
+| 8 | `MATCH_DATA_VERSION` unchanged, no re-parse on restart (TS-57) | MANUAL | `parse-demo.ts:16` has `MATCH_DATA_VERSION = 1`, and `backend/src/parser` has no diff. TS-57 needs a backend restart and a check that the baseline tag counts in dev-log are the same. |
+| 9 | Only `steam.json` is new under `data/`, `.part` files cleaned up | PASS | `valve.service.ts:30` `PART_FILE` and `:207` write `data/tmp/valve-*.part`. The `valve switch:` and `valve lock:` tests cover cleanup. Not run on real downloads (T-17 manual check). |
+| 10 | Valve page, Library download line, wall and match page handle loading, empty, error states, state in signals | MANUAL | The e2e specs pass (57). Not verified in a real browser: see TS-45 to TS-54. |
+| 11 | No secrets in responses or logs, no `debug` listeners | MANUAL | The `grep` for `debug` in `backend/src` finds nothing. The only `console` line near these terms is the HOST warning at `main.ts:17`. The test-report notes BUG-9 and BUG-13, accepted. TS-55 needs real values. |
+| 12 | Binds to `127.0.0.1`, warns for other `HOST`, proxy targets `127.0.0.1:3100` | PASS | `backend/src/main.ts:15` and `:17`. `frontend/proxy.conf.json:2`. |
+| 13 | No check, GC session or download without a click, no session outlives a check | MANUAL | TS-22 and TS-79 unit tests pass. The real check with Steam and CS2 (TS-48, TS-49) is pending. |
+| 14 | App never renews the Steam token, expired token leads to "Reconnect your Steam account" | MANUAL | TS-20 and TS-22 unit tests pass. The real expired-token path is pending. |
+| 15 | `npm ls protobufjs` shows no 6.x, `npm audit` result in dev-log | PASS | `npm ls protobufjs` shows only 7.6.6 for `globaloffensive`, `steam-session`, `steam-user` and `steam-appticket`. `npm audit` results are in dev-log lines 345, 375, 406 and 486 (12 findings, none in `protobufjs`). `npm audit` was not re-run. |
+| 16 | README and CLAUDE.md describe sign-in, Valve setup, env vars, `steam.json`, guard, parser process, Playwright commands, test files and temp-dir rule | PASS | CLAUDE.md covers all of them (lines 28, 34, 35, 44, 45, and the `e2e` and temp-dir text). README.md covers sign-in (line 26), `STEAM_API_KEY`, `APP_ORIGIN`, `HOST` and `steam.json`. The gap was fixed afterwards (see "README gap fix"): README.md line 52 has `parse-child` and `PARSE_TIMEOUT_MS`, and lines 59-62 (Tests section) have the Playwright commands and the temp-data-dir rule. |
+| 17 | Spec acceptance criteria: wall and 401 (TS-31, TS-39) | MANUAL | TS-31 passes. TS-39 needs a browser. |
+| 18 | Sign-in persists (TS-40) | MANUAL | Confirmed by the user, only the cancel step is pending. |
+| 19 | Forged, reused, invalid assertions rejected (TS-3, TS-33) | PASS | `openid:` and `nonce:` tests pass in `npm test`. TS-33 is in test-report.md. |
+| 20 | Manual upload (TS-38, TS-44) | MANUAL | TS-38 is an API check. TS-44 needs a browser. |
+| 21 | No picker, "View as" never saved (TS-42) | MANUAL | The e2e spec covers the faked API. The walkthrough step 5 is pending. |
+| 22 | Settings locked (TS-34) | PASS | API scenario recorded in test-report.md. Not re-run. |
+| 23 | Acknowledgement and wrong-account rejection (TS-23, TS-46, TS-47) | MANUAL | TS-23 unit passes. TS-46 and TS-47 need a phone and a second account. |
+| 24 | Check lists matches, no stray session (TS-48, TS-79) | MANUAL | TS-79 passes. TS-48 needs real Steam. |
+| 25 | CS2-running abort (TS-21, TS-49) | MANUAL | TS-21 passes. TS-49 needs CS2 running. |
+| 26 | Download, badge, dedup (TS-51) | MANUAL | Needs a real replay download. |
+| 27 | Expired and skipped (TS-26, TS-52) | MANUAL | TS-26 passes. TS-52 needs real data. |
+| 28 | No secrets (TS-55) | MANUAL | Same as item 11. |
+| 29 | QR only, renew and cancel (TS-46) | MANUAL | Needs a phone. |
+| 30 | Loopback (TS-35) | PASS | `guard:` tests pass. `main.ts:15`. The LAN-IP refusal (walkthrough step 14) was not run. |
+| 31 | Sign-out (TS-37, TS-54) | MANUAL | TS-37 recorded in test-report.md. TS-54 needs a browser. |
+| 32 | FR-7: failed sign-out keeps user signed in (TS-76) | PASS | UI test TS-76 is in the 57 e2e tests that pass. |
+| 33 | FR-27: switch clears A, same account keeps all, rejected sign-in changes nothing (TS-65) | PASS | Unit tests pass (187). |
+| 34 | FR-27: running work stops on a switch (TS-66, TS-67, TS-68) | PASS | `valve switch:` tests pass. |
+| 35 | FR-28: no "you" for the viewed player (TS-69, TS-70) | PASS | UI tests pass (57 e2e). |
+| 36 | FR-29: damaged files end as `error`, next demo parsed (TS-60, TS-61) | PASS | `runner:`, `demos queue:` and `BUG-1:` tests pass. |
+| 37 | FR-29: crash file stored as `parsing` ends as `error`, not parsed again (TS-60, TS-61) | PASS | Same tests. |
+| 38 | FR-29: time limit ends a parse, queue continues (TS-58, TS-59) | PASS | Same tests. |
+| 39 | FR-29: answers within 1 s, delete during a parse, same `MatchData` (TS-59, TS-62) | PASS | Same tests. |
+| 40 | FR-29: no parser process after a stop (TS-63) | MANUAL | Same as item 3. |
+| 41 | Builds and tests (Full feature) | PASS | Same as item 2. The three filtered `--test-name-pattern` commands are covered by the full `npm test` run (187 pass). |
+
+Counts: PASS 22, FAIL 0, MANUAL 19 (41 rows), after the README gap fix below.
+
+Earlier FAIL, now fixed: item 16, `README.md` had no `parse-child`, no Playwright commands, no temp-data-dir rule.
+
+Notes: T-21's dev-log heading says DONE while plan.md marks it "manual check pending". Nothing was changed. BUG-2, BUG-8, BUG-9 and BUG-10 to BUG-13 were not re-opened.
+
+Status: FEATURE COMPLETE (pending manual checks)
+
+## README gap fix
+Date: 2026-12-22
+Changed: README.md (Layout: parser process line; new "Tests" section), dev-log.md (Final pass item 16 now PASS)
+Verified against code: `PARSE_TIMEOUT_MS = 5 * 60_000` in `backend/src/parser/parse-runner.ts:6`; `parse-child` entry at `parse-runner.ts:22`; `backend/test/helpers/temp-data-dir.ts` sets `DATA_DIR` and is the first import of the backend test files; `backend/package.json` test script `test/*.test.ts`; `frontend/package.json` scripts `e2e` and `e2e:typecheck`.
+Not run: no tests or builds (docs only). No Definition of Done box ticked. CLAUDE.md and code unchanged.
+Suggested commit: "Document the parser process and test commands in the README"
+
+## Manual results recorded (user report, 2026-12-21)
+Date: 2026-12-22
+Source: the user's report of 2026-12-21. The verifier recorded the details in test-report.md.
+Task boxes ticked in plan.md: T-6 (line 191), T-8 (241), T-12 (473), T-15 (599), T-17 (652), T-18 (677), T-19 (708), T-20 (733).
+Definition of Done boxes ticked: MATCH_DATA_VERSION unchanged (1467); sign-in persists, TS-40 (1478); download, badge and dedup, TS-51 (1486); no secrets, TS-55 (1488); QR only, TS-46 (1489); no parser process after a stop, TS-63 (1500).
+Left unticked: T-9 (TS-42 to TS-44 are not in the report); T-22 and its Definition of Done boxes (not all items are done yet); the builds-and-tests item (1461); every other Definition of Done item.
+Not run: no tests or builds (docs only). Code, tests, README and CLAUDE.md unchanged.

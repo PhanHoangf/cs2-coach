@@ -1,5 +1,6 @@
 import { test as base, expect, type Page, type Route } from '@playwright/test';
 import type { AuthStatus } from '../../src/app/types';
+import { valveStatus } from './data';
 
 type Reply = { status?: number; json?: unknown };
 type Handler = Reply | ((route: Route) => Reply | Promise<Reply | void> | void);
@@ -14,7 +15,7 @@ export class FakeApi {
   readonly problems: string[] = [];
   /** When true, every call fails as if the backend were stopped. */
   down = false;
-  private handlers = new Map<string, Handler>();
+  private handlers = new Map<string, Handler>([['GET /api/valve/status', { json: valveStatus() }]]);
   private expectedStatuses = new Set<number>();
 
   on(key: string, handler: Handler) {

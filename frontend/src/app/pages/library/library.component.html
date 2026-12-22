@@ -12,11 +12,19 @@
   } @else {
     <div class="big">Drop CS2 demos here</div>
     <div class="muted">
-      or click to choose .dem files. In CS2: Watch → Your Matches → download, then find them in
-      <code>game\csgo\replays</code>.
+      or click to choose .dem files. To fetch your Premier and Competitive matches, use
+      <a routerLink="/valve" (click)="$event.stopPropagation()">Valve matches</a>.
     </div>
   }
 </div>
+@if (valve()?.download; as dl) {
+  <p class="muted">
+    Downloading a match from Valve…
+    @if (dl.pct !== null) {
+      {{ dl.pct }}%
+    }
+  </p>
+}
 @if (error()) {
   <p class="loss">{{ error() }}</p>
 }
@@ -30,9 +38,14 @@
     <div class="item card">
       <div class="map">{{ prettyMap(d.map) }}</div>
       <div class="info">
-        <div class="name">{{ d.fileName }}</div>
+        <div class="name">
+          {{ d.fileName }}
+          @if (d.source === 'valve') {
+            <span class="badge">Valve</span>
+          }
+        </div>
         <div class="muted small">
-          {{ d.uploadedAt | date: 'MMM d, HH:mm' }} · {{ d.size / 1048576 | number: '1.0-0' }} MB
+          {{ d.playedAt ?? d.uploadedAt | date: 'MMM d, HH:mm' }} · {{ d.size / 1048576 | number: '1.0-0' }} MB
           @if (d.parseMs) {
             · parsed in {{ d.parseMs / 1000 | number: '1.1-1' }}s
           }

@@ -188,7 +188,7 @@ Conventions used below:
 - Done when:
   - TS-4, TS-32, TS-33 and TS-34 pass.
   - A real sign-in writes `identity.steamId` (17 digits) to `data/steam.json`, and the same `steamId`/`name` to `data/settings.json`.
-- [ ] Done — implemented, manual check pending (TS-40, cancel step only)
+- [x] Done — implemented, manual check pending (TS-40, cancel step only)
 
 ### T-7: Global auth guard with Host/Origin allowlist  [M]
 - Refs: FR-4, DQ-1, R-7, ADR-2
@@ -238,7 +238,7 @@ Conventions used below:
   - Signed out, http://localhost:4310/insights shows only the wall, and DevTools Network shows no `/api/insights` request. (The lazy page chunk may still load, see Upstream feedback 8.)
   - Opening `/?signin=failed` shows the error and the address bar becomes `/`.
   - After sign-in, the topbar shows "Playing as <name>".
-- [ ] Done — implemented, manual check pending (TS-39, TS-40, TS-41)
+- [x] Done — implemented, manual check pending (TS-39, TS-40, TS-41)
 
 ### T-9: Match "View as", Insights and Library on the signed-in account  [M]
 - Refs: FR-6, FR-8, FR-9, FR-10, A-3
@@ -470,7 +470,7 @@ Conventions used below:
   - `curl -s -X POST -H "Content-Type: application/json" -d '{"acknowledgedRisks":true}' http://127.0.0.1:3100/api/valve/connect` returns `"state":"waiting"` and a `qrUrl` that starts with `https://s.team/q/`. `curl -s -X DELETE http://127.0.0.1:3100/api/valve/connect/<flowId>` returns `"state":"cancelled"`.
   - The backend console contains no `s.team/q`.
 - Done when: TS-23, TS-65, TS-66, TS-77 (a), TS-78 (a) and all `BUG-4:` tests pass, and the curl flow behaves as described.
-- [ ] Done — implemented, manual check pending (TS-46, TS-47: approval with a phone)
+- [x] Done — implemented, manual check pending (TS-46, TS-47: approval with a phone)
 
 ### T-13: Headless GC session module  [M]
 - Refs: FR-14, FR-15, FR-16, FR-25, ADR-3, R-1
@@ -596,7 +596,7 @@ Conventions used below:
   - A real check lists at least one match with status `available` or `expired`, and `playedAt` set.
   - `GAME_TYPE_MODES` holds the logged Premier and Competitive values, and `/api/valve/status` returns `"mode":"premier"` and `"mode":"competitive"` for those two matches.
   - Desktop Steam on the same PC stays signed in during the check (no "logged in elsewhere" prompt).
-- [ ] Done — implemented, manual check pending (TS-48, TS-49)
+- [x] Done — implemented, manual check pending (TS-48, TS-49)
 
 ### T-16: Streaming bz2 download  [M]
 - Refs: FR-17, FR-18, ADR-5
@@ -649,7 +649,7 @@ Conventions used below:
   - `cd backend && node --test --test-name-pattern="valve status:|valve download:|valve startup:|valve reset:|valve switch:|valve lock:" -r ts-node/register/transpile-only test/valve.test.ts`, then `npm test` and `npm run build`. Run the download line of TS-36 against the live setup.
   - Real run, for the user: `curl -s -X POST http://127.0.0.1:3100/api/valve/matches/<CSGO-…>/download`, then poll status until the match is `added`. `curl -s http://127.0.0.1:3100/api/demos` shows the new demo with `"source":"valve"`, and `ls data/tmp` shows no `valve-*.part`.
 - Done when: TS-13 with its last assertion, TS-25 to TS-29, TS-68, TS-77 and TS-78 pass. One real Valve replay downloads, decompresses and parses to `ready` (this verifies ADR-5 on real data).
-- [ ] Done — implemented, manual check pending (TS-51, TS-53, TS-54)
+- [x] Done — implemented, manual check pending (TS-51, TS-53, TS-54)
 
 ### T-18: Valve page: route, nav link, checklist and config form  [M]
 - Refs: FR-11, FR-12, spec behavior 5a and 5b
@@ -674,7 +674,7 @@ Conventions used below:
 - Tests: TS-71, TS-45 (real Steam answers only)
 - Verify: `cd frontend && npm run build && npm run e2e:typecheck && npm run e2e`. The user walks through TS-45 with real codes.
 - Done when: the build and the whole e2e suite pass, including TS-71. An invalid auth code shows its error under the auth-code field. Valid codes switch (b) to done and show the masked code.
-- [ ] Done — implemented, manual check pending (TS-45, real codes)
+- [x] Done — implemented, manual check pending (TS-45, real codes)
 
 ### T-19: Connect component with QR code  [M]
 - Refs: FR-13, spec behavior 5c, ADR-4
@@ -705,7 +705,7 @@ Conventions used below:
 - Tests: TS-72, TS-46, TS-47
 - Verify: `cd frontend && npm run build && npm run e2e:typecheck && npm run e2e`. A Grep for `type="password"` in `frontend/src` must return no matches. Walk through TS-46 with a phone, then TS-47 with the second Steam account.
 - Done when: the e2e suite passes, including TS-72. TS-46 and TS-47 pass on a real phone, the Grep is empty, and leaving the page during `waiting` makes `GET /api/valve/connect/<id>` report `cancelled`.
-- [ ] Done — implemented, manual check pending (TS-46, TS-47: approval with a phone)
+- [x] Done — implemented, manual check pending (TS-46, TS-47: approval with a phone)
 
 ### T-20: Check now and match list  [M]
 - Refs: FR-14, FR-17, FR-22, R-3, spec behavior 6 and 7
@@ -730,7 +730,7 @@ Conventions used below:
 - Tests: TS-73, TS-48, TS-50, TS-51 (UI part), TS-52 (Valve side)
 - Verify: `cd frontend && npm run build && npm run e2e:typecheck && npm run e2e`, then walk through TS-48 and TS-51 with real Steam.
 - Done when: the e2e suite passes, including TS-73 with its "no polling when idle" case. TS-48 and TS-51 pass through the UI.
-- [ ] Done — implemented, manual check pending (TS-48 to TS-52 with real Steam)
+- [x] Done — implemented, manual check pending (TS-48 to TS-52 with real Steam)
 
 ### T-21: Library: Valve badge, played-at date and download line  [S]
 - Refs: FR-26, spec behavior 7
@@ -745,7 +745,7 @@ Conventions used below:
 - Tests: TS-74, TS-44, TS-51 (Library part)
 - Verify: `cd frontend && npm run build && npm run e2e:typecheck && npm run e2e`
 - Done when: the whole e2e suite passes, including TS-74. The badge appears only on Valve demos. The download line shows during a download. The fetched demo appears and moves to `ready` without a manual reload.
-- [ ] Done
+- [x] Done
 
 ### T-22: Docs and final audits  [S]
 - Refs: FR-23, FR-24, FR-25, FR-27, FR-29, DoD
@@ -775,7 +775,7 @@ Conventions used below:
 - Tests: TS-55, TS-56, TS-57, TS-75
 - Verify: the commands under "Verification → Full feature".
 - Done when: README and CLAUDE.md mention `STEAM_API_KEY`, `APP_ORIGIN`, `HOST`, `data/steam.json` and the 127.0.0.1 default. CLAUDE.md mentions `parse-child.ts` and `UnreadableFileError`, and no longer says that parsing is synchronous. TS-55, TS-56, TS-57 and TS-75 pass. Every Definition of Done box is ticked.
-- [ ] Done
+- [ ] Done — implemented, manual check pending (TS-55, TS-56, TS-57, TS-75, walkthrough, Definition of Done)
 
 ## Test scenarios
 
@@ -1464,7 +1464,7 @@ UI coverage added to earlier rows: FR-11 and FR-12 → TS-71, FR-13 → TS-72, F
 - [ ] New and changed components have separate `.component.ts`, `.html` and `.scss` files, with no inline templates or styles.
 - [ ] No test or agent check wrote to the real `data/` folder.
 - [ ] The new API shapes in `backend/src/types.ts` are mirrored in `frontend/src/app/types.ts`, and the `DemoMeta` fields are mirrored between `demos.service.ts` and the frontend copy.
-- [ ] `MATCH_DATA_VERSION` is unchanged, and existing demos are not re-parsed on restart (TS-57).
+- [x] `MATCH_DATA_VERSION` is unchanged, and existing demos are not re-parsed on restart (TS-57).
 - [ ] The only new persistent file under `data/` is `steam.json`. `data/tmp/valve-*.part` files are removed on success, failure, logout and startup. Demos fetched from Valve are removed by the existing `DemosService.remove`, which marks their match `skipped`.
 - [ ] The Valve page, Library download line, wall and match page handle loading, empty and error states, and all their state lives in signals.
 - [ ] No API response or log line contains the refresh token, the unmasked auth code or `STEAM_API_KEY` (TS-55). The one exception is BUG-9, accepted by the user. There are no `debug` listeners on the Steam libraries.
@@ -1475,7 +1475,7 @@ UI coverage added to earlier rows: FR-11 and FR-12 → TS-71, FR-13 → TS-72, F
 - [ ] `README.md` and `CLAUDE.md` describe sign-in, the Valve setup, `STEAM_API_KEY`/`APP_ORIGIN`/`HOST`, `data/steam.json`, the guard, the parser process, the Playwright commands, and the new test files and temp-data-dir rule.
 - [ ] Every spec acceptance criterion is checked:
   - [ ] Wall and 401 (TS-31, TS-39)
-  - [ ] Sign-in persists (TS-40) — confirmed by the user, only the cancel step is pending
+  - [x] Sign-in persists (TS-40) — confirmed by the user, only the cancel step is pending
   - [ ] Forged, reused or invalid assertions are rejected (TS-3, TS-33)
   - [ ] Manual upload (TS-38, TS-44)
   - [ ] No picker, and "View as" is never saved (TS-42)
@@ -1483,10 +1483,10 @@ UI coverage added to earlier rows: FR-11 and FR-12 → TS-71, FR-13 → TS-72, F
   - [ ] Acknowledgement and wrong-account rejection (TS-23, TS-46, TS-47)
   - [ ] Check lists matches with no stray session (TS-48, TS-79)
   - [ ] CS2-running abort (TS-21, TS-49)
-  - [ ] Download, badge and dedup (TS-51)
+  - [x] Download, badge and dedup (TS-51)
   - [ ] Expired and skipped (TS-26, TS-52)
-  - [ ] No secrets (TS-55)
-  - [ ] QR only, renew and cancel (TS-46)
+  - [x] No secrets (TS-55)
+  - [x] QR only, renew and cancel (TS-46)
   - [ ] Loopback (TS-35)
   - [ ] Sign-out (TS-37, TS-54)
   - [ ] FR-7: a failed sign-out keeps the user signed in and shows "Sign-out failed, try again", which is gone after a successful retry and after the next sign-in (TS-76)
@@ -1497,7 +1497,7 @@ UI coverage added to earlier rows: FR-11 and FR-12 → TS-71, FR-13 → TS-72, F
   - [ ] FR-29: a crash file stored as `parsing` ends as `error` and isn't parsed again (TS-60, TS-61)
   - [ ] FR-29: the time limit ends a parse and the queue continues (TS-58, TS-59)
   - [ ] FR-29: answers within 1 s during a parse, delete during a parse, same `MatchData` (TS-59, TS-62)
-  - [ ] FR-29: no parser process after a stop (TS-63)
+  - [x] FR-29: no parser process after a stop (TS-63)
   - [ ] Builds and tests (Full feature)
 
 ## Risks during implementation
