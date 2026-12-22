@@ -871,3 +871,15 @@ Deviations: minor: TS-37 ran on port 3199, not 3187. Ports 3187 and 3188 were al
 Note: the tasks T-6, T-12, T-17, T-20 and T-26 are still unticked in plan.md (their text says to tick them when T-34 is done); I did not edit them because the task limits plan.md edits to T-34's line.
 Manual checks pending: TS-54: with real Steam, fetch and download matches, Sign out, check `data/steam.json` still has the matches, sign in again as the same account: the list shows with Download on available rows; sign in as another account: the list is empty.
 Suggested commit: "Keep the fetched Valve match list when signing out (BUG-15)"
+
+## Manual checks and TS-94 fix — 2026-12-22
+Reported by the user and run by the agent, after commit cce86b1.
+- User results: TS-54 passed (logout during download, then sign in again), TS-55 passed (secret audit), TS-56 passed (data folder audit), TS-57 passed (regression on the real library), TS-75 passed (real account switch). The Premier label on the Valve page is correct.
+- Skipped by user decision: TS-47 with the second account. Still open: walkthrough steps 13 to 16 (CS2-running abort, the two Steam-account steps, the second-account step).
+- TS-87 run by the agent on port 3187 with a throwaway `DATA_DIR` (`data/` only read), all five steps pass:
+  1. On start both demos show `queued`/`parsing`.
+  2. Both are `ready`. `b613b969282fd665` has `rankType` 11, and `3a064b52e02dbaab` also has 11 (logged here). Both parsed files are `version` 2.
+  3. Unchanged fields, `same` for both demos. The planned command prints DIFFERENT because the `data/` originals already have `rankType`, so the check was run with `rankType` removed from both sides.
+  4. Restart: both `ready`, no parse lines in the log.
+  5. Forced re-parse from version 1: the status shows `mode: null` with `parsing: true` during the parse, then `mode: premier`, `map: de_anubis`, no `parsing`. The `steam.json` hash is unchanged. The throwaway folder was deleted afterwards.
+- Premier mode unknown on the real Valve page: the cause was that `data/index.json` had no `rankType` for demo `b613b969282fd665`, although its parsed file had 11. The startup check only re-parsed a demo whose parse version was out of date, so the index was never repaired. Fix in `backend/src/demos/demos.service.ts`: the startup check that already reads each ready demo's parsed file now also copies `rankType` into the index when it is missing. No re-parse is needed. Test: TS-94 in `backend/test/demos.test.ts`. Backend `npm test` 210 pass, `npm run build` ok. The live API returned `mode: premier` after the backend reloaded.

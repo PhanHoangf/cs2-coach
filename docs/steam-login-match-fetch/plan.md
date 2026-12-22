@@ -1,6 +1,6 @@
 # Steam login and Valve match fetch — Implementation plan
 
-Status: Implemented; manual checks pending (see `dev-log.md`). M6 (T-30..T-33) and M7 (T-34, BUG-15 sign-out keeps the fetched match list) are done. Open: the manual checks TS-54, TS-55, TS-56, TS-57, TS-75 and TS-87, the 17-step walkthrough (steps 13 to 16 skipped so far), and TS-47 with the second account.
+Status: Implemented. M6 (T-30..T-33) and M7 (T-34, BUG-15 sign-out keeps the fetched match list) are done. Manual results (user, 2026-12-22): TS-54, TS-55, TS-56, TS-57 and TS-75 pass; TS-87 passes (live, throwaway folder); Premier label correct on the Valve page. Skipped by user decision: TS-47 with the second account. Still open: walkthrough steps 13 to 16 (skipped so far). Other manual checks still pending are listed per task in `dev-log.md`.
 Spec: ./spec.md · Design: ./design.md
 Last updated: 2026-12-22
 
@@ -788,7 +788,7 @@ Conventions used below:
 - Tests: TS-55, TS-56, TS-57, TS-75
 - Verify: the commands under "Verification → Full feature".
 - Done when: README and CLAUDE.md mention `STEAM_API_KEY`, `APP_ORIGIN`, `HOST`, `data/steam.json` and the 127.0.0.1 default. CLAUDE.md mentions `parse-child.ts` and `UnreadableFileError`, and no longer says that parsing is synchronous. TS-55, TS-56, TS-57 and TS-75 pass. Every Definition of Done box is ticked.
-- [ ] Done — implemented, manual check pending (TS-55, TS-56, TS-57, TS-75, walkthrough, Definition of Done)
+- [ ] Done — implemented; TS-55, TS-56, TS-57 and TS-75 passed on 2026-12-22 (user). Not ticked yet: the walkthrough (steps 13 to 16 skipped) and the Definition of Done.
 
 ### M6 Mode labels (new on 2026-12-22)
 
@@ -826,7 +826,7 @@ Starting state, checked in the code on 2026-12-22: `rankType` and `rankTypes` ap
 - Tests: TS-81, TS-82
 - Verify: `cd backend && node --test --test-name-pattern="demos:|demos queue:" -r ts-node/register/transpile-only test/demos.test.ts`, then `cd backend && npm test && npm run build`, `cd frontend && npm run build`. Live: TS-87 steps 1 to 4 (throwaway `DATA_DIR`).
 - Done when: TS-81 and TS-82 pass, and in TS-87 both demos re-parse once on the first start and not on the second, with `rankType: 11` for `b613b969282fd665` in `GET /api/demos`.
-- [ ] Done — implemented, manual check pending (TS-87 steps 1 to 4, live re-parse)
+- [x] Done — implemented. TS-87 steps 1 to 4 passed on 2026-12-22 (throwaway folder, port 3187).
 
 ### T-32: Valve status: mode from the rank type, GC rankTypes stored and logged  [M]
 - Refs: FR-14 (steps 2 and 3), FR-20, FR-22, ADR-7 (table "When the mode is known", "Status view", "Wingman filter", "How the assumptions get confirmed" step 1), R-5
@@ -849,7 +849,7 @@ Starting state, checked in the code on 2026-12-22: `rankType` and `rankTypes` ap
 - Tests: TS-83, TS-84, TS-85, and TS-12, TS-13, TS-14, TS-18 still pass
 - Verify: `cd backend && node --test --test-name-pattern="valve status:|valve check:" -r ts-node/register/transpile-only test/valve.test.ts`, then `cd backend && npm test && npm run build`, `cd frontend && npm run build`. Grep for `GAME_TYPE_MODES` in `backend/` returns no matches. Live: TS-87 step 5.
 - Done when: TS-83 to TS-85 pass, `npm test` and both builds pass, the Grep is empty, and in TS-87 the seeded match shows `"mode":"premier"` without `parsing` once `b613b969282fd665` is `ready`.
-- [ ] Done — implemented, manual check pending (TS-87 step 5, live status)
+- [x] Done — implemented. TS-87 step 5 passed on 2026-12-22 (throwaway folder, port 3187).
 
 ### T-33: Valve page: poll while a linked demo parses  [S]
 - Refs: FR-14, FR-22, ADR-7 (Testing: "UI: the page polls while a match has `parsing: true`, then shows Premier and stops")
@@ -909,7 +909,7 @@ Starting state, checked in the code on 2026-12-22: `rankType` and `rankTypes` ap
   - TS-88 to TS-93 and the changed tests in step 6 pass, and `npm test`, both builds and the whole e2e suite pass (only the BUG-2 test is `test.fail`).
   - TS-37 passes live: after the logout, `steam.json` still holds the three seeded matches (the `downloading` one now `available`, all with `demoUrl`), the same `lastCheckAt` and `"listOwner":"76561198000000001"`, with `identity`, `gc`, `lastError` and both `fetch` fields null.
   - The BUG-15 repro steps no longer reproduce: after step 3 the match list is still in `steam.json`. Step 5 (a real sign-in again) is the user's TS-54 check, logged as pending in `dev-log.md`.
-- [ ] Done — implemented, manual check pending (TS-54: sign in again with real Steam)
+- [x] Done — implemented. TS-54 passed on 2026-12-22 (user, real Steam).
 
 ## Test scenarios
 
@@ -1750,20 +1750,20 @@ M7 (2026-12-22, BUG-15): A-4 and A-11 → T-34, TS-37, TS-54, TS-88 to TS-93. AD
 UI coverage added to earlier rows: FR-11 and FR-12 → TS-71, FR-13 → TS-72, FR-14, FR-17 and FR-22 → TS-73. Locked-file coverage: FR-13, FR-14, FR-17 and FR-19 → TS-78.
 
 ## Definition of Done
-- [ ] Every task's "Done when" criteria are met, and every TS passes: unit TS-1 to TS-30, TS-58 to TS-60, TS-65 to TS-68, TS-77 to TS-79, TS-80 to TS-85 and TS-88 to TS-91 run, API TS-31 to TS-38, TS-61 to TS-64 and TS-87 run, UI TS-69 to TS-74, TS-76, TS-86, TS-92 and TS-93 run, manual TS-39 to TS-57 and TS-75 walked through, including TS-47 with the second account. The one exception is TS-50(a), which is not run (PQ-5) and is covered by TS-19(b) and TS-22(b).
+- [ ] Every task's "Done when" criteria are met, and every TS passes (2026-12-22: TS-47 skipped by user decision; walkthrough steps 13 to 16 skipped by user, so this box stays open): unit TS-1 to TS-30, TS-58 to TS-60, TS-65 to TS-68, TS-77 to TS-79, TS-80 to TS-85 and TS-88 to TS-91 run, API TS-31 to TS-38, TS-61 to TS-64 and TS-87 run, UI TS-69 to TS-74, TS-76, TS-86, TS-92 and TS-93 run, manual TS-39 to TS-57 and TS-75 walked through, including TS-47 with the second account. The one exception is TS-50(a), which is not run (PQ-5) and is covered by TS-19(b) and TS-22(b).
 - [x] `backend: npm test` and `npm run build` pass. `frontend: npm run build` passes with no new warnings, and `npm run e2e:typecheck` and `npm run e2e` pass. No e2e test is marked `test.fail` (the BUG-2 test was made a normal test in the 2026-12-22 bugfix round). Re-run after T-34 on 2026-12-22: backend 209 pass, frontend build, e2e:typecheck and e2e (63 passed) all pass.
 - [ ] No demo file can stop the backend or keep it from starting, and stopping the backend leaves no `parse-child` process (TS-60, TS-61, TS-63). The measured parse times are in `dev-log.md`.
 - [ ] A locked `steam.json` never stops the backend while it runs, never leaves a match stuck, and never leaves a sign-out or switch half done (`BUG-4:` tests, TS-77, TS-78). No code turns `UnreadableFileError` into a default.
 - [x] New and changed components have separate `.component.ts`, `.html` and `.scss` files, with no inline templates or styles.
 - [x] No test or agent check wrote to the real `data/` folder.
 - [x] The new API shapes in `backend/src/types.ts` are mirrored in `frontend/src/app/types.ts`, and the `DemoMeta` fields are mirrored between `demos.service.ts` and the frontend copy.
-- [ ] ~~`MATCH_DATA_VERSION` is unchanged, and existing demos are not re-parsed on restart (TS-57).~~ Replaced on 2026-12-22 by ADR-11 (DQ-5), so this box is unticked again: `MATCH_DATA_VERSION` is 2, every `ready` demo is re-parsed exactly once on the first start after M6 and never on later starts, `error` demos are not re-parsed, and every `MatchData` field other than `version` and `rankType` is unchanged (TS-57, TS-82, TS-87).
+- [x] ~~`MATCH_DATA_VERSION` is unchanged, and existing demos are not re-parsed on restart (TS-57).~~ Replaced on 2026-12-22 by ADR-11 (DQ-5), and ticked again after TS-57 and TS-87 passed on 2026-12-22: `MATCH_DATA_VERSION` is 2, every `ready` demo is re-parsed exactly once on the first start after M6 and never on later starts, `error` demos are not re-parsed, and every `MatchData` field other than `version` and `rankType` is unchanged (TS-57, TS-82, TS-87).
 - [x] M6: `MatchData.rankType` and `DemoMeta.rankType` are mirrored in both `types.ts` files, and `ValveMatchView.parsing` is too. `GAME_TYPE_MODES` no longer exists. The digest, analyzer, `THRESHOLDS` and `TAG_LABELS` are unchanged.
 - [x] M6: an `added` match with a `ready` demo shows "Premier" for 11, "Competitive" for 12 and "Wingman" for 7. Any other value, no value, a queued, parsing or failed demo, and every match not downloaded yet show "mode unknown". The Library shows no mode. The GC `rankTypes` are stored and logged but never change a label (TS-83 to TS-86).
 - [ ] `SteamState.listOwner` is never sent to the client: no field in `backend/src/types.ts` or `frontend/src/app/types.ts`, and `status()` stays an allowlist (TS-89). `CLAUDE.md` says that sign-out keeps the match list (T-34 step 7).
 - [ ] The only new persistent file under `data/` is `steam.json`. `data/tmp/valve-*.part` files are removed on success, failure, logout and startup. Demos fetched from Valve are removed by the existing `DemosService.remove`, which marks their match `skipped`.
 - [ ] The Valve page, Library download line, wall and match page handle loading, empty and error states, and all their state lives in signals.
-- [ ] No API response or log line contains the refresh token, the unmasked auth code or `STEAM_API_KEY` (TS-55). The one exception is BUG-9, accepted by the user. There are no `debug` listeners on the Steam libraries.
+- [x] No API response or log line contains the refresh token, the unmasked auth code or `STEAM_API_KEY` (TS-55, passed 2026-12-22). The one exception is BUG-9, accepted by the user. There are no `debug` listeners on the Steam libraries.
 - [x] The backend binds to `127.0.0.1` by default and warns for a non-loopback `HOST`. The dev proxy targets `127.0.0.1:3100`.
 - [ ] No check, GC session or download starts without a user click, and no Steam session outlives a check (TS-22, TS-79).
 - [ ] The app never renews the Steam token, and a check never writes it. An expired token leads to "Reconnect your Steam account" (TS-20, TS-22).
@@ -1776,7 +1776,7 @@ UI coverage added to earlier rows: FR-11 and FR-12 → TS-71, FR-13 → TS-72, F
   - [ ] Manual upload (TS-38, TS-44)
   - [ ] No picker, and "View as" is never saved (TS-42)
   - [ ] Settings are locked (TS-34)
-  - [ ] Acknowledgement and wrong-account rejection (TS-23, TS-46, TS-47)
+  - [ ] Acknowledgement and wrong-account rejection (TS-23, TS-46; TS-47 skipped by user decision 2026-12-22)
   - [ ] Check lists matches with no stray session (TS-48, TS-79)
   - [ ] CS2-running abort (TS-21, TS-49)
   - [x] Download, badge and dedup (TS-51)
@@ -1784,8 +1784,8 @@ UI coverage added to earlier rows: FR-11 and FR-12 → TS-71, FR-13 → TS-72, F
   - [x] No secrets (TS-55)
   - [x] QR only, renew and cancel (TS-46)
   - [ ] Loopback (TS-35)
-  - [ ] Sign-out removes the identity, token, auth code, latest share code and last error, shows the wall, and keeps all demos, reports, the match list and `lastCheckAt` (TS-37, TS-54, TS-89). Revised 2026-12-22 for BUG-15: the list used to be wiped.
-  - [ ] A-4/A-11: with an `available`, a `skipped` and a `downloading` match stored for A, sign out and in again as A → the same matches and statuses, `downloading` now `available`, and the `available` one downloads without codes. Sign out and in as B instead → B's list is empty (TS-89, TS-90, TS-91, TS-92, TS-93, TS-54)
+  - [x] Sign-out removes the identity, token, auth code, latest share code and last error, shows the wall, and keeps all demos, reports, the match list and `lastCheckAt` (TS-37, TS-54 passed 2026-12-22, TS-89). Revised 2026-12-22 for BUG-15: the list used to be wiped.
+  - [x] A-4/A-11: with an `available`, a `skipped` and a `downloading` match stored for A, sign out and in again as A → the same matches and statuses, `downloading` now `available`, and the `available` one downloads without codes. Sign out and in as B instead → B's list is empty (TS-89, TS-90, TS-91, TS-92, TS-93, TS-54)
   - [x] FR-7: a failed sign-out keeps the user signed in and shows "Sign-out failed, try again", which is gone after a successful retry and after the next sign-in (TS-76)
   - [x] FR-27: switch clears A, same account keeps everything, rejected sign-in changes nothing (TS-65)
   - [x] FR-27: running work stops on a switch, nothing of A appears later (TS-66, TS-67, TS-68)
