@@ -3,6 +3,17 @@
   @if (!d.demos.length) {
     <p class="muted">No parsed demos with you in them yet</p>
   } @else {
+    @if (verdict(); as v) {
+      <section class="verdict">
+        <p class="lead">{{ v.headline }}</p>
+        @if (v.second) {
+          <p class="sub">{{ v.second }}.</p>
+        }
+        @if (v.where) {
+          <p class="sub">{{ v.where }}</p>
+        }
+      </section>
+    }
     <p class="muted">{{ d.summary.totalDeaths }} deaths over {{ d.demos.length }} matches.</p>
     <div class="grid two">
       <div class="card">

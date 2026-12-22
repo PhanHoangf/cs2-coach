@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import Anthropic from '@anthropic-ai/sdk';
 import * as fs from 'fs';
-import * as os from 'os';
 import * as path from 'path';
-import { DIRS, readJson, writeJson } from '../storage';
+import { DIRS } from '../storage';
+import { Database, UnreadableRowError, isDbFailure, toDbError } from '../db/database';
+import { CoachStateRow } from '../db/entities';
+import { anthropicConfigured } from '../config/env';
 import { DemosService } from '../demos/demos.service';
 import { buildDigest } from './digest';
 
@@ -52,19 +54,39 @@ export interface StreamSink {
 export class CoachService {
   private client: Anthropic | null = null;
 
-  constructor(private readonly demos: DemosService) {}
+  constructor(
+    private readonly demos: DemosService,
+    private readonly db: Database,
+  ) {}
 
   configured(): boolean {
-    return !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN || fs.existsSync(path.join(os.homedir(), '.config', 'anthropic')));
+    return anthropicConfigured();
   }
 
-  state(id: string): CoachState | null {
-    return readJson<CoachState | null>(this.file(id), null);
+  async state(id: string): Promise<CoachState | null> {
+    let row: CoachStateRow | null;
+    try {
+      row = await this.db.repo(CoachStateRow).findOneBy({ demoId: id });
+    } catch (e) {
+      throw isDbFailure(e) ? toDbError(e, 'reading the review') : e;
+    }
+    if (!row) return null;
+    const s: any = row.state;
+    if (
+      !s ||
+      typeof s.steamId !== 'string' ||
+      typeof s.report !== 'string' ||
+      !Array.isArray(s.reportContent) ||
+      !Array.isArray(s.chat)
+    ) {
+      throw new UnreadableRowError('review');
+    }
+    return s as CoachState;
   }
 
   /** Visible chat transcript for the UI (text only). */
-  view(id: string) {
-    const s = this.state(id);
+  async view(id: string) {
+    const s = await this.state(id);
     if (!s) return { report: null, chat: [] };
     return {
       steamId: s.steamId,
@@ -74,22 +96,22 @@ export class CoachService {
   }
 
   /** The same instructions, match data and request the API call uses, as one text to paste into Claude.ai. */
-  prompt(id: string, steamId: string): string {
-    const digest = buildDigest(this.demos.match(id), steamId);
+  async prompt(id: string, steamId: string): Promise<string> {
+    const digest = buildDigest(await this.demos.match(id), steamId);
     return `${SYSTEM_PROMPT}\n\n<match_data>\n${digest}\n</match_data>\n\n${REPORT_REQUEST}\n`;
   }
 
   async report(id: string, steamId: string, sink: StreamSink) {
     try {
-      this.state(id); // a stored review that can't be read must not be replaced
+      await this.state(id); // a stored review that can't be read must not be replaced
     } catch (e: any) {
       return sink.error(e.message);
     }
-    const system = this.system(id, steamId);
+    const system = await this.system(id, steamId);
     const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: 'user', content: REPORT_REQUEST }];
-    await this.run(system, messages, 'medium', sink, (content) => {
+    await this.run(system, messages, 'medium', sink, async (content) => {
       const report = textOf(content);
-      writeJson(this.file(id), { steamId, report, reportContent: content, chat: [] } satisfies CoachState);
+      await this.upsert(id, { steamId, report, reportContent: content, chat: [] });
       try {
         fs.writeFileSync(path.join(DIRS.reports, `${id}.md`), report);
       } catch (e) {
@@ -101,26 +123,30 @@ export class CoachService {
   async chat(id: string, message: string, sink: StreamSink) {
     let s: CoachState | null;
     try {
-      s = this.state(id);
+      s = await this.state(id);
     } catch (e: any) {
       return sink.error(e.message);
     }
     if (!s) return sink.error('Generate the review first.');
-    const system = this.system(id, s.steamId);
+    const system = await this.system(id, s.steamId);
     const messages: Anthropic.Beta.BetaMessageParam[] = [
       { role: 'user', content: REPORT_REQUEST },
       { role: 'assistant', content: s.reportContent },
       ...s.chat.map((t) => ({ role: t.role, content: t.content }) as Anthropic.Beta.BetaMessageParam),
       { role: 'user', content: message },
     ];
-    await this.run(system, messages, 'medium', sink, (content) => {
-      s.chat.push({ role: 'user', content: message }, { role: 'assistant', content });
-      writeJson(this.file(id), s);
+    await this.run(system, messages, 'medium', sink, async (content) => {
+      const chat: ChatTurn[] = [...s.chat, { role: 'user', content: message }, { role: 'assistant', content }];
+      await this.upsert(id, { ...s, chat });
     });
   }
 
-  private system(id: string, steamId: string): Anthropic.Beta.BetaTextBlockParam[] {
-    const digest = buildDigest(this.demos.match(id), steamId);
+  private async upsert(id: string, state: CoachState): Promise<void> {
+    await this.db.tx((t) => t.em.getRepository(CoachStateRow).upsert({ demoId: id, state: state as unknown as Record<string, any> }, ['demoId']));
+  }
+
+  private async system(id: string, steamId: string): Promise<Anthropic.Beta.BetaTextBlockParam[]> {
+    const digest = buildDigest(await this.demos.match(id), steamId);
     return [
       { type: 'text', text: SYSTEM_PROMPT },
       { type: 'text', text: `<match_data>\n${digest}\n</match_data>`, cache_control: { type: 'ephemeral' } },
@@ -133,7 +159,7 @@ export class CoachService {
     messages: Anthropic.Beta.BetaMessageParam[],
     effort: 'medium' | 'high',
     sink: StreamSink,
-    save: (content: StoredBlock[]) => void,
+    save: (content: StoredBlock[]) => Promise<void>,
   ): Promise<void> {
     try {
       this.client ??= new Anthropic();
@@ -155,10 +181,10 @@ export class CoachService {
         return;
       }
       try {
-        save(msg.content as StoredBlock[]);
+        await save(msg.content as StoredBlock[]);
       } catch (e) {
-        console.error('Could not save the coach answer:', e);
-        sink.error('The answer could not be saved. Another program may be using its file. Try again.');
+        console.error('Could not save the coach answer: ' + (e as Error).message);
+        sink.error('The answer could not be saved. The database is not reachable. Try again.');
         return;
       }
       sink.done({
@@ -175,10 +201,6 @@ export class CoachService {
     } catch (e) {
       sink.error(describeError(e));
     }
-  }
-
-  private file(id: string) {
-    return path.join(DIRS.reports, `${id}.chat.json`);
   }
 }
 

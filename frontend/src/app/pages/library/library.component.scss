@@ -1,41 +1,63 @@
 .drop {
-  border: 2px dashed var(--line);
-  border-radius: 12px;
-  padding: 44px 20px;
+  border: 1.5px dashed var(--line);
+  border-radius: var(--radius);
+  padding: 48px 20px;
   text-align: center;
   cursor: pointer;
   background: var(--bg-2);
-  transition: 0.15s;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
 }
 .drop.over,
 .drop:hover {
   border-color: var(--accent);
-  background: #1a1712;
+  background: var(--accent-wash);
 }
 .big {
-  font-size: 18px;
+  font-family: var(--display);
+  font-size: 22px;
   font-weight: 600;
   margin-bottom: 6px;
 }
-code {
-  background: var(--bg-3);
-  padding: 1px 5px;
-  border-radius: 4px;
+h2 {
+  margin-top: 36px;
 }
 .list {
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
 .item {
   display: grid;
-  grid-template-columns: 140px 1fr auto auto;
+  grid-template-columns: 150px 1fr auto auto;
   gap: 18px;
   align-items: center;
-  padding: 14px 18px;
+  padding: 14px 18px 14px 22px;
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.12s;
+}
+.item:hover {
+  border-color: var(--line);
+}
+// Result edge: a thin bar on the left that shows win or loss before you read anything
+.item::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: var(--line);
+}
+.item:has(.score.win)::before {
+  background: var(--win);
+}
+.item:has(.score.loss)::before {
+  background: var(--loss);
 }
 .map {
-  font-weight: 700;
-  font-size: 15px;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 18px;
 }
 .name {
   overflow: hidden;
@@ -43,19 +65,20 @@ code {
   white-space: nowrap;
 }
 .badge {
-  margin-left: 6px;
-  padding: 1px 6px;
+  margin-left: 8px;
+  padding: 1px 7px;
   border-radius: 4px;
-  background: var(--bg-3);
+  background: var(--accent-wash);
   color: var(--accent);
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
 }
 .small {
-  font-size: 12px;
+  font-size: 12.5px;
 }
 .score {
-  font-size: 18px;
+  font-family: var(--display);
+  font-size: 22px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -63,6 +86,29 @@ code {
   display: flex;
   gap: 8px;
 }
+.actions .danger {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+.actions .danger:hover,
+.actions .danger:focus-visible {
+  border-color: var(--loss);
+}
 .err {
   grid-column: 1 / -1;
+}
+@media (max-width: 720px) {
+  .item {
+    grid-template-columns: 1fr auto;
+    gap: 6px 14px;
+  }
+  .info {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
 }

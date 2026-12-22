@@ -1,28 +1,48 @@
 import './helpers/temp-data-dir';
-import { lockFile, lockReads } from './helpers/lock-file';
+import { resetDb, testDb } from './helpers/temp-database';
+import { failWrites } from './helpers/fail-writes';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as path from 'path';
 import { CoachService, StreamSink } from '../src/coach/coach.service';
+import { DbError } from '../src/db/database';
+import { CoachStateRow, DemoRow } from '../src/db/entities';
 import { DIRS } from '../src/storage';
 
 const ME = '76561198000000001';
 const OTHER = '76561198000000002';
 
+const SAVE_ERROR = 'The answer could not be saved. The database is not reachable. Try again.';
+
 /** A coach whose Claude always answers with `answer`, and a sink that records what the browser gets. */
-function setup() {
-  const coach = new CoachService({} as any);
-  const fake = { answer: '' };
+async function setup(...demoIds: string[]) {
+  await resetDb();
+  const db = await testDb();
+  for (const id of demoIds) await db.repo(DemoRow).insert({ id, meta: { id } } as any);
+  const coach = new CoachService({ match: async () => ({ players: [{ steamId: ME }] }) } as any, db);
+  const fake = {
+    content: [] as unknown[],
+    requests: [] as any[],
+    gate: null as Promise<void> | null,
+    calls: 0,
+  };
   Object.assign(coach, {
-    system: () => [],
+    system: async () => [],
     client: {
       beta: {
         messages: {
-          stream: () => ({
-            on: (_event: string, onText: (delta: string) => void) => onText(fake.answer),
-            finalMessage: async () => ({ stop_reason: 'end_turn', model: 'm', usage: {}, content: [{ type: 'text', text: fake.answer }] }),
-          }),
+          stream: (req: any) => {
+            fake.calls++;
+            fake.requests.push(JSON.parse(JSON.stringify(req)));
+            return {
+              on: (_event: string, onText: (delta: string) => void) => onText(textOf(fake.content)),
+              finalMessage: async () => {
+                if (fake.gate) await fake.gate;
+                return { stop_reason: 'end_turn', model: 'm', usage: {}, content: fake.content };
+              },
+            };
+          },
         },
       },
     },
@@ -38,88 +58,127 @@ function setup() {
     },
     error: (message) => events.push(`error ${message}`),
   });
-  const report = (id: string, answer: string) => ((fake.answer = answer), coach.report(id, ME, sink(id)));
-  const chat = (id: string, question: string, answer: string) => ((fake.answer = answer), coach.chat(id, question, sink(id)));
-  return { coach, events, atDone, report, chat };
+  const answer = (answerText: string | unknown[]) => {
+    fake.content = typeof answerText === 'string' ? [{ type: 'text', text: answerText }] : answerText;
+  };
+  const report = (id: string, a: string | unknown[]) => (answer(a), coach.report(id, ME, sink(id)));
+  const chat = (id: string, question: string, a: string) => (answer(a), coach.chat(id, question, sink(id)));
+  const row = async (id: string) => (await db.repo(CoachStateRow).findOneBy({ demoId: id }))?.state;
+  return { coach, db, fake, events, atDone, report, chat, row, sink };
+}
+
+function textOf(content: any[]): string {
+  return content.filter((b) => b.type === 'text').map((b) => b.text).join('');
 }
 
 const NOT_SAVED = /^error .*could not be saved/;
 
-test('BUG-5: a review or chat answer is stored before the stream says done', async () => {
-  const { events, atDone, report, chat } = setup();
-  await report('ok', 'Review');
+test('BUG-5: a review or chat answer is stored before the stream says done [TS-65]', async () => {
+  const { events, atDone, report, chat, row } = await setup('ok');
+  const content = [{ type: 'thinking', thinking: 't', signature: 'sig-1' }, { type: 'text', text: 'Review' }];
+  await report('ok', content);
+  assert.deepEqual(await row('ok'), { steamId: ME, report: 'Review', reportContent: content, chat: [] });
   await chat('ok', 'Why?', 'Because');
   assert.deepEqual(events, ['text Review', 'done', 'text Because', 'done']);
-  assert.deepEqual(atDone, [
+  assert.deepEqual(await Promise.all(atDone), [
     { steamId: ME, report: 'Review', chat: [] },
     { steamId: ME, report: 'Review', chat: [{ role: 'user', text: 'Why?' }, { role: 'assistant', text: 'Because' }] },
   ]);
   assert.equal(fs.readFileSync(path.join(DIRS.reports, 'ok.md'), 'utf8'), 'Review');
 });
 
-test('BUG-5: a review or chat answer that cannot be stored ends with an error, not done', async (t) => {
-  const { coach, events, report, chat } = setup();
-  await report('locked', 'Review');
-  const before = coach.view('locked');
-  events.length = 0;
-  lockFile(t, 'locked.chat.json');
-  await chat('locked', 'Why?', 'Because');
-  await report('locked', 'New review');
-  assert.equal(events.length, 4);
-  assert.equal(events[0], 'text Because');
-  assert.match(events[1], NOT_SAVED);
-  assert.equal(events[2], 'text New review');
-  assert.match(events[3], NOT_SAVED);
-  assert.deepEqual(coach.view('locked'), before);
+test('chat appends and leaves reportContent unchanged [TS-66]', async () => {
+  const { fake, report, chat, row } = await setup('d');
+  const content = [{ type: 'thinking', thinking: 't', signature: 'sig-1' }, { type: 'text', text: 'Review' }];
+  await report('d', content);
+  await chat('d', 'why?', 'Because');
+  const state: any = await row('d');
+  assert.deepEqual(state.reportContent, content);
+  assert.deepEqual(state.chat, [
+    { role: 'user', content: 'why?' },
+    { role: 'assistant', content: [{ type: 'text', text: 'Because' }] },
+  ]);
+  const second = fake.requests[1].messages;
+  assert.deepEqual(second[1], { role: 'assistant', content });
+  assert.equal(second[second.length - 1].content, 'why?');
 });
 
-test('BUG-5: a short lock does not lose the answer', async (t) => {
-  const { coach, events, report } = setup();
-  lockFile(t, 'short.chat.json', 2);
-  await report('short', 'Review');
-  assert.deepEqual(events, ['text Review', 'done']);
-  assert.equal(coach.view('short').report, 'Review');
+test('BUG-5: a review or chat answer that cannot be stored ends with an error, not done [TS-67]', async (t) => {
+  const { coach, db, events, report, chat, row } = await setup('locked');
+  await report('locked', 'Review');
+  const before = await coach.view('locked');
+  events.length = 0;
+  const writes = failWrites(t, db);
+  await chat('locked', 'Why?', 'Because');
+  await report('locked', 'New review');
+  writes.release();
+  assert.deepEqual(events.filter((e) => e.startsWith('error')), [`error ${SAVE_ERROR}`, `error ${SAVE_ERROR}`]);
+  assert.equal(events.includes('done'), false);
+  assert.match(events[1], NOT_SAVED);
+  assert.deepEqual(await coach.view('locked'), before);
+  assert.equal((await row('locked') as any).report, 'Review');
 });
 
 test('BUG-5: a review whose .md copy cannot be written is still stored', async () => {
-  const { coach, events, report } = setup();
-  fs.mkdirSync(path.join(DIRS.reports, 'copy.md')); // writing to a folder fails
+  const { coach, events, report } = await setup('copy');
+  fs.mkdirSync(path.join(DIRS.reports, 'copy.md'), { recursive: true }); // writing to a folder fails
   await report('copy', 'Review');
   assert.deepEqual(events, ['text Review', 'done']);
-  assert.equal(coach.view('copy').report, 'Review');
+  assert.equal((await coach.view('copy')).report, 'Review');
 });
 
-test('BUG-7: a stored review that cannot be read is reported, and never replaced', async (t) => {
-  const { coach, events, report, chat } = setup();
-  await report('busy', 'Review');
-  await chat('busy', 'Why?', 'Because');
-  const before = coach.view('busy');
-  const unreadable = async (reason: RegExp) => {
+test('BUG-7: a stored review that cannot be read is reported, and never replaced [TS-68]', async () => {
+  const { coach, db, fake, events, report, chat, row } = await setup('busy');
+  for (const broken of ['broken', { steamId: ME }]) {
+    await db.repo(CoachStateRow).upsert({ demoId: 'busy', state: broken as any }, ['demoId']);
     events.length = 0;
-    assert.throws(() => coach.view('busy'), reason);
+    await assert.rejects(coach.view('busy'), /damaged/);
     await report('busy', 'New review');
     await chat('busy', 'How?', 'Like this');
     assert.equal(events.length, 2);
-    for (const e of events) assert.match(e, reason);
-  };
-  const lock = lockReads(t, 'busy.chat.json');
-  await unreadable(/Could not read busy\.chat\.json \(EBUSY\)/);
-  lock.release();
-  assert.deepEqual(coach.view('busy'), before);
+    for (const e of events) assert.match(e, /^error .*review.*damaged/);
+    assert.equal(fake.calls, 0);
+    assert.deepEqual(await row('busy'), broken);
+  }
+});
 
-  const file = path.join(DIRS.reports, 'busy.chat.json');
-  fs.writeFileSync(file, '{"steamId":');
-  await unreadable(/is damaged/);
-  assert.equal(fs.readFileSync(file, 'utf8'), '{"steamId":');
+test('a connection error is never "no data" [TS-63]', async (t) => {
+  const { coach, db, fake, events, report } = await setup('conn');
+  const original = db.repo.bind(db) as (...a: any[]) => any;
+  const refused = Object.assign(new Error('x'), { code: 'ECONNREFUSED' });
+  t.mock.method(db, 'repo', ((entity: unknown) =>
+    entity === CoachStateRow ? { findOneBy: async () => Promise.reject(refused) } : original(entity)) as any);
+  await assert.rejects(coach.state('conn'), (e) => e instanceof DbError);
+  await report('conn', 'Review');
+  assert.equal(events.length, 1);
+  assert.match(events[0], /^error /);
+  assert.equal(fake.calls, 0);
+});
+
+test('a demo deleted during the stream gives the save error and no row [TS-69]', async () => {
+  const { db, fake, events, report, row } = await setup('gone');
+  let release!: () => void;
+  fake.gate = new Promise<void>((r) => (release = r));
+  const running = report('gone', 'Review');
+  await db.repo(DemoRow).delete({ id: 'gone' });
+  release();
+  await running;
+  assert.deepEqual(events, ['text Review', `error ${SAVE_ERROR}`]);
+  assert.equal(await row('gone'), undefined);
+});
+
+test('view without a row [TS-70]', async () => {
+  const { coach } = await setup();
+  assert.deepEqual(await coach.view('none'), { report: null, chat: [] });
 });
 
 test('BUG-8: the prompt and report routes answer 400, not 500, when the player is not in the match', async () => {
   const { CoachController } = require('../src/coach/coach.controller');
-  const demos = { match: () => ({ players: [{ steamId: ME }] }) };
+  const demos = { match: async () => ({ players: [{ steamId: ME }] }) };
   const coach = { prompt: () => 'text', report: async () => assert.fail('must not start a report') };
-  const controller = new CoachController(coach, demos, { get: () => ({ steamId: OTHER }) });
-  assert.equal(controller.prompt('d', ME), 'text');
+  const controller = new CoachController(coach, demos);
+  assert.equal(await controller.prompt('d', ME), 'text');
   for (const steamId of [OTHER, 'abc'])
-    assert.throws(() => controller.prompt('d', steamId), (e: any) => e.getStatus() === 400 && /not in this match/.test(e.message));
-  await assert.rejects(controller.report('d', { steamId: 'abc' }, {} as any), (e: any) => e.getStatus() === 400);
+    await assert.rejects(controller.prompt('d', steamId), (e: any) => e.getStatus() === 400 && /not in this match/.test(e.message));
+  await assert.rejects(controller.report('d', 'abc', {} as any), (e: any) => e.getStatus() === 400);
 });

@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { marked } from 'marked';
 import { ApiService, StreamEvent } from '../../api.service';
@@ -20,6 +20,9 @@ export class CoachTabComponent {
   steamId = input.required<string>();
   /** Name of the viewed player, or null when the match is the signed-in user's own. */
   viewedName = input<string | null>(null);
+  /** Rounds where the viewed player died: only these become links in the coach text. */
+  diedRounds = input<Set<number>>(new Set());
+  openRound = output<number>();
 
   configured = signal<boolean | null>(null);
   report = signal('');
@@ -59,7 +62,30 @@ export class CoachTabComponent {
   }
 
   html(md: string) {
-    return marked.parse(md ?? '', { async: false }) as string;
+    const html = marked.parse(md ?? '', { async: false }) as string;
+    const died = this.diedRounds();
+    if (!died.size) return html;
+    // Link "R14" and "round 14" in text (never inside a tag or an existing link).
+    let inLink = false;
+    return html
+      .split(/(<[^>]+>)/)
+      .map((part) => {
+        if (part.startsWith('<')) {
+          if (/^<a[\s>]/i.test(part)) inLink = true;
+          else if (/^<\/a>/i.test(part)) inLink = false;
+          return part;
+        }
+        if (inLink) return part;
+        return part.replace(/\b(?:R|[Rr]ound )(\d{1,2})\b/g, (m, n) => (died.has(+n) ? `<a class="rref" href="#round-${n}">${m}</a>` : m));
+      })
+      .join('');
+  }
+
+  onText(e: Event) {
+    const a = (e.target as HTMLElement).closest('a[href^="#round-"]');
+    if (!a) return;
+    e.preventDefault();
+    this.openRound.emit(+a.getAttribute('href')!.slice(7));
   }
 
   async generate() {

@@ -1,36 +1,51 @@
 .topbar {
   display: flex;
   align-items: center;
-  gap: 28px;
-  padding: 14px 28px;
-  border-bottom: 1px solid var(--line);
-  background: var(--bg-2);
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  padding: 0 28px;
+  min-height: 56px;
+  border-bottom: 1px solid var(--line-soft);
+  background: rgba(248, 249, 246, 0.92);
+  backdrop-filter: blur(8px);
   position: sticky;
   top: 0;
   z-index: 10;
 }
 .brand {
+  font-family: var(--display);
   font-weight: 700;
-  font-size: 17px;
+  font-size: 18px;
   color: var(--text);
-  letter-spacing: 0.3px;
+  letter-spacing: 0.02em;
+}
+.brand:hover {
+  text-decoration: none;
 }
 .logo {
   color: var(--accent);
+  margin-right: 2px;
 }
 nav {
   display: flex;
-  gap: 4px;
+  gap: 2px;
+  align-self: stretch;
 }
 nav a {
+  display: flex;
+  align-items: center;
   color: var(--muted);
-  padding: 6px 12px;
-  border-radius: 6px;
+  padding: 0 14px;
+  border-bottom: 2px solid transparent;
+  transition: color 0.12s, border-color 0.12s;
 }
-nav a.active,
 nav a:hover {
   color: var(--text);
-  background: var(--bg-3);
+  text-decoration: none;
+}
+nav a.active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
 }
 .me {
   margin-left: auto;
@@ -39,11 +54,12 @@ nav a:hover {
 }
 .me b {
   color: var(--text);
+  font-weight: 600;
 }
 main {
   max-width: 1240px;
   margin: 0 auto;
-  padding: 24px 28px 64px;
+  padding: 32px 28px 72px;
 }
 .center {
   min-height: 100vh;
@@ -51,16 +67,36 @@ main {
   place-content: center;
   justify-items: center;
   gap: 8px;
+  padding: 24px;
 }
 .wall {
   max-width: 420px;
-  padding: 36px;
+  padding: 40px 36px;
   text-align: center;
+}
+.wall h1 {
+  font-size: 30px;
+  margin-bottom: 18px;
 }
 .wall .btn {
   display: inline-block;
   margin: 8px 0;
+  padding: 10px 20px;
 }
 .wall p {
   margin: 8px 0;
+}
+@media (max-width: 640px) {
+  .topbar {
+    padding: 8px 16px;
+  }
+  nav a {
+    padding: 10px 10px;
+  }
+  .me {
+    margin-left: 0;
+  }
+  main {
+    padding: 20px 16px 56px;
+  }
 }

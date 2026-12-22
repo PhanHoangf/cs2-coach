@@ -1,9 +1,11 @@
 import './helpers/temp-data-dir';
-import { lockFile } from './helpers/lock-file';
+import './helpers/temp-database';
+import { DbError } from '../src/db/errors';
+import { SettingsRow, SteamStateRow } from '../src/db/entities';
+import { failWrites } from './helpers/fail-writes';
+import { resetDb, testDb } from './helpers/temp-database';
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import * as fs from 'fs';
-import * as path from 'path';
 import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { isRequestAllowed, SteamAuthGuard } from '../src/steam/auth.guard';
 import { AuthService, NonceStore } from '../src/steam/auth.service';
@@ -13,7 +15,6 @@ import { AUTH_CODE_RE, decodeShareCode, SHARE_CODE_RE } from '../src/steam/share
 import { emptyState, signedOut, SteamStore } from '../src/steam/steam-store';
 import { nextShareCode, playerName } from '../src/steam/steam-web-api';
 import { SettingsService } from '../src/settings/settings.service';
-import { DATA_DIR } from '../src/storage';
 
 const ME = '76561198000000001';
 const OTHER = '76561198000000002';
@@ -246,13 +247,15 @@ test('guard: a foreign Host is blocked even on auth routes', () => {
   assert.throws(() => canActivate(null, 'GET', '/api/auth/status', 'evil.example:3100'), (e) => e instanceof ForbiddenException && e.message === 'Request blocked');
 });
 
-const STEAM_FILE = path.join(DATA_DIR, 'steam.json');
-
 /** A service signed in as ME, with every fetch field set. `onProfile` can hold the name lookup open. */
-function signedInAsMe(t: TestContext, opts: { valid?: boolean; onProfile?: () => Promise<void> } = {}) {
-  const store = new SteamStore();
-  store.clear();
-  store.update((s) => {
+async function signedInAsMe(
+  t: TestContext,
+  opts: { valid?: boolean; onProfile?: () => Promise<void>; demos?: object } = {},
+) {
+  await resetDb();
+  const db = await testDb();
+  const store = await SteamStore.open(db);
+  await store.update((s) => {
     s.identity = { steamId: ME, name: 'Old name', signedInAt: '2026-12-01T00:00:00.000Z' };
     s.gc = { refreshToken: 'tok-a', connectedAt: '2026-12-01T00:00:00.000Z', logonId: 7 };
     s.fetch = { authCode: 'ABCD-EFGHJ-KLMN', latestShareCode: SHARE_CODE };
@@ -260,13 +263,18 @@ function signedInAsMe(t: TestContext, opts: { valid?: boolean; onProfile?: () =>
     s.lastCheckAt = '2026-12-01T00:00:00.000Z';
     s.lastError = 'x';
   });
-  const settings = new SettingsService();
-  settings.set({ steamId: ME, name: 'Old name' });
-  const auth = new AuthService(store, settings, { list: () => [] } as any, { reset() {} } as any, { cancel() {} } as any);
+  const settings = await SettingsService.open(db);
+  await settings.set({ steamId: ME, name: 'Old name' });
+  const effects: string[] = [];
+  const effectReads: Promise<string | undefined>[] = [];
+  const rawIdentity = async () => (await db.repo(SteamStateRow).findOneBy({ id: 1 }))?.state.identity?.steamId as string | undefined;
+  const valve = { reset: () => (effects.push('reset'), effectReads.push(rawIdentity())) };
+  const qr = { cancel: () => effects.push('cancel') };
+  const auth = new AuthService(store, settings, (opts.demos ?? { list: () => [] }) as any, valve as any, qr as any);
   t.mock.method(globalThis, 'fetch', async (url: any) => {
     if (String(url).startsWith(OP)) return new Response(`ns:http://specs.openid.net/auth/2.0\nis_valid:${opts.valid ?? true}\n`);
     await opts.onProfile?.();
-    return new Response(PROFILE_XML);
+    return opts.demos ? new Response('', { status: 500 }) : new Response(PROFILE_XML);
   });
   const signIn = (steamId: string, change: Record<string, string> = {}) => {
     const returnTo = new URL(auth.loginUrl()).searchParams.get('openid.return_to')!;
@@ -274,21 +282,23 @@ function signedInAsMe(t: TestContext, opts: { valid?: boolean; onProfile?: () =>
     params.set('state', new URL(returnTo).searchParams.get('state')!);
     return auth.handleReturn(`/api/auth/steam/return?${params}`);
   };
-  return { auth, store, settings, signIn };
+  const rawSteam = async () => (await db.repo(SteamStateRow).findOneBy({ id: 1 }))!;
+  const rawSettingsRow = async () => (await db.repo(SettingsRow).findOneBy({ id: 1 }))!;
+  return { auth, store, settings, signIn, db, effects, effectReads, rawSteam, rawSettingsRow };
 }
 
-test('auth: signing in with another account clears the old account', async (t) => {
-  const { store, settings, signIn } = signedInAsMe(t);
+test('auth: signing in with another account clears the old account [TS-33]', async (t) => {
+  const { store, db, signIn } = await signedInAsMe(t);
   assert.equal(await signIn(OTHER), true);
   const { identity, ...rest } = store.get();
   assert.equal(identity?.steamId, OTHER);
   assert.deepEqual({ identity: null, ...rest }, emptyState());
-  assert.deepEqual(JSON.parse(fs.readFileSync(STEAM_FILE, 'utf8')), store.get());
-  assert.equal(settings.get().steamId, OTHER);
+  assert.deepEqual((await SteamStore.open(db)).get(), store.get());
+  assert.equal((await SettingsService.open(db)).get().steamId, OTHER);
 });
 
-test('auth: signing in with the same account keeps everything', async (t) => {
-  const { store, signIn } = signedInAsMe(t);
+test('auth: signing in with the same account keeps everything [TS-34]', async (t) => {
+  const { store, signIn } = await signedInAsMe(t);
   const before = structuredClone(store.get());
   assert.equal(await signIn(ME), true);
   const { identity, ...rest } = store.get();
@@ -298,25 +308,29 @@ test('auth: signing in with the same account keeps everything', async (t) => {
   assert.deepEqual({ identity: before.identity, ...rest }, before);
 });
 
-test('auth: a rejected or cancelled sign-in changes nothing', async (t) => {
-  const { settings, signIn } = signedInAsMe(t, { valid: false });
-  const before = fs.readFileSync(STEAM_FILE);
+test('auth: a rejected or cancelled sign-in changes nothing [TS-35]', async (t) => {
+  const { signIn, rawSteam, rawSettingsRow } = await signedInAsMe(t, { valid: false });
+  const steamBefore = await rawSteam();
+  const settingsBefore = await rawSettingsRow();
   assert.equal(await signIn(OTHER), false);
-  assert.deepEqual(fs.readFileSync(STEAM_FILE), before);
+  assert.deepEqual(await rawSteam(), steamBefore);
+  assert.deepEqual(await rawSettingsRow(), settingsBefore);
   assert.equal(await signIn(OTHER, { 'openid.mode': 'cancel' }), false);
-  assert.deepEqual(fs.readFileSync(STEAM_FILE), before);
-  assert.equal(settings.get().steamId, ME);
+  assert.deepEqual(await rawSteam(), steamBefore);
+  assert.deepEqual(await rawSettingsRow(), settingsBefore);
 });
 
-test('auth: the account is compared after the name lookup', async (t) => {
+test('auth: the account is compared on the latest committed state [TS-36]', async (t) => {
   let release!: () => void;
   let lookupStarted!: () => void;
   const started = new Promise<void>((r) => (lookupStarted = r));
   const held = new Promise<void>((r) => (release = r));
-  const { store, signIn } = signedInAsMe(t, { onProfile: () => (lookupStarted(), held) });
+  const { store, signIn } = await signedInAsMe(t, { onProfile: () => (lookupStarted(), held) });
   const pending = signIn(ME);
   await started;
-  store.update((s) => (s.identity = { steamId: OTHER, name: 'Other', signedInAt: '2026-12-02T00:00:00.000Z' }));
+  await store.update((s) => {
+    s.identity = { steamId: OTHER, name: 'Other', signedInAt: '2026-12-02T00:00:00.000Z' };
+  });
   release();
   assert.equal(await pending, true);
   const { identity, ...rest } = store.get();
@@ -324,50 +338,104 @@ test('auth: the account is compared after the name lookup', async (t) => {
   assert.deepEqual({ identity: null, ...rest }, emptyState());
 });
 
-for (const file of ['steam.json', 'settings.json']) {
-  test(`BUG-4: a sign-out or sign-in that fails because ${file} is locked changes nothing`, async (t) => {
-    const { auth, store, settings, signIn } = signedInAsMe(t);
-    const before = structuredClone(store.get());
-    const unchanged = (action: string) => {
-      assert.deepEqual(store.get(), before, `${action}: memory`);
-      assert.deepEqual(new SteamStore().get(), before, `${action}: after a restart`);
-      assert.deepEqual(settings.get(), { steamId: ME, name: 'Old name' }, `${action}: settings.json`);
-    };
-    const lock = lockFile(t, file);
-    assert.throws(() => auth.logout(), { code: 'EPERM' });
-    unchanged('sign-out');
-    await assert.rejects(signIn(OTHER), { code: 'EPERM' });
-    unchanged('switch');
-    await assert.rejects(signIn(ME), { code: 'EPERM' });
-    unchanged('same account');
+test('auth: failing writes change nothing, then recover [TS-37]', async (t) => {
+  const { auth, store, settings, signIn, db, effects } = await signedInAsMe(t);
+  const before = structuredClone(store.get());
+  const unchanged = async (action: string) => {
+    assert.deepEqual(store.get(), before, `${action}: memory`);
+    assert.deepEqual((await SteamStore.open(db)).get(), before, `${action}: after a restart`);
+    assert.deepEqual(settings.get(), { steamId: ME, name: 'Old name' }, `${action}: settings`);
+    assert.deepEqual((await SettingsService.open(db)).get(), { steamId: ME, name: 'Old name' }, `${action}: settings after a restart`);
+  };
+  const failing = failWrites(t, db);
+  await assert.rejects(auth.logout(), DbError);
+  await unchanged('sign-out');
+  await assert.rejects(signIn(OTHER), DbError);
+  await unchanged('switch');
+  await assert.rejects(signIn(ME), DbError);
+  await unchanged('same account');
+  assert.deepEqual(effects, []);
 
-    lock.release();
-    auth.logout();
-    const expected = structuredClone(before);
-    signedOut(expected);
-    assert.equal(expected.listOwner, ME);
-    assert.deepEqual(new SteamStore().get(), expected);
-    assert.deepEqual(settings.get(), { steamId: null, name: null });
-  });
+  failing.release();
+  await auth.logout();
+  const expected = structuredClone(before);
+  signedOut(expected);
+  assert.equal(expected.listOwner, ME);
+  assert.deepEqual((await SteamStore.open(db)).get(), expected);
+  assert.deepEqual((await SettingsService.open(db)).get(), { steamId: null, name: null });
+});
 
-  test(`BUG-4: a short lock on ${file} does not stop a sign-out or account switch`, async (t) => {
-    const { auth, store, settings, signIn } = signedInAsMe(t);
-    const first = lockFile(t, file, 2);
-    assert.equal(await signIn(OTHER), true);
-    assert.equal(new SteamStore().get().identity?.steamId, OTHER);
-    assert.equal(settings.get().steamId, OTHER);
-    first.release();
-    lockFile(t, file, 2);
-    auth.logout();
-    assert.deepEqual(store.get(), { ...emptyState(), listOwner: OTHER });
-    assert.deepEqual(new SteamStore().get(), { ...emptyState(), listOwner: OTHER });
-    assert.equal(settings.get().steamId, null);
-  });
+test('auth: one transaction per action, side effects after the commit [TS-38]', async (t) => {
+  const { auth, signIn, db, effects, effectReads } = await signedInAsMe(t);
+  const tx = t.mock.method(db, 'tx');
+  assert.equal(await signIn(OTHER), true);
+  assert.equal(tx.mock.callCount(), 1);
+  assert.deepEqual(effects, ['reset', 'cancel']);
+  assert.deepEqual(await Promise.all(effectReads), [OTHER]);
+
+  tx.mock.resetCalls();
+  await auth.logout();
+  assert.equal(tx.mock.callCount(), 1);
+  tx.mock.restore();
+
+  const failed = await signedInAsMe(t);
+  const failing = failWrites(t, failed.db, 1);
+  await assert.rejects(failed.auth.logout(), DbError);
+  assert.deepEqual(failed.effects, []);
+  failing.release();
+});
+
+test('auth: the name comes from a parsed demo when the profile fails [TS-39]', async (t) => {
+  const demos = {
+    list: () => [{ id: 'aaaaaaaaaaaaaaa1', status: 'ready', teamA: [ME], teamB: [] }],
+    match: async () => ({ players: [{ steamId: ME, name: 'DemoName' }] }),
+  };
+  const { signIn, store } = await signedInAsMe(t, { demos });
+  assert.equal(await signIn(ME), true);
+  assert.equal(store.get().identity?.name, 'DemoName');
+});
+
+// ---- settings ----
+
+async function rawSettings() {
+  const db = await testDb();
+  return (await db.repo(SettingsRow).find()).map((r) => ({ id: r.id, steamId: r.steamId, name: r.name }));
 }
 
-test('BUG-4: an account switch saves steam.json once, so a lock cannot leave it half done', async (t) => {
-  const { signIn } = signedInAsMe(t);
-  const rename = t.mock.method(require('fs'), 'renameSync');
-  assert.equal(await signIn(OTHER), true);
-  assert.equal(rename.mock.calls.filter((c) => c.arguments[1] === STEAM_FILE).length, 1);
+test('settings: open, set, reopen [TS-18]', async () => {
+  await resetDb();
+  const db = await testDb();
+  const settings = await SettingsService.open(db);
+  assert.deepEqual(settings.get(), { steamId: null, name: null });
+  await settings.set({ steamId: ME, name: 'Me' });
+  assert.deepEqual(settings.get(), { steamId: ME, name: 'Me' });
+  assert.deepEqual((await SettingsService.open(db)).get(), { steamId: ME, name: 'Me' });
+  assert.deepEqual(await rawSettings(), [{ id: 1, steamId: ME, name: 'Me' }]);
+});
+
+test('settings: a failed write changes nothing [TS-19]', async (t) => {
+  await resetDb();
+  const db = await testDb();
+  const settings = await SettingsService.open(db);
+  await settings.set({ steamId: ME, name: 'Me' });
+  failWrites(t, db, 1);
+  await assert.rejects(settings.set({ name: 'X' }), DbError);
+  assert.deepEqual(settings.get(), { steamId: ME, name: 'Me' });
+  assert.deepEqual(await rawSettings(), [{ id: 1, steamId: ME, name: 'Me' }]);
+});
+
+test('settings: write inside a failing transaction changes nothing [TS-20]', async () => {
+  await resetDb();
+  const db = await testDb();
+  const settings = await SettingsService.open(db);
+  await settings.set({ steamId: ME, name: 'Me' });
+  await assert.rejects(
+    db.tx(async (t) => {
+      await settings.write(t, { name: 'Y' });
+      throw new Error('later');
+    }),
+    /later/,
+  );
+  assert.equal(settings.get().name, 'Me');
+  assert.deepEqual(await rawSettings(), [{ id: 1, steamId: ME, name: 'Me' }]);
 });

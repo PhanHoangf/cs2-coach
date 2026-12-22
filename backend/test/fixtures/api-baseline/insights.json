@@ -1,0 +1,154 @@
+{
+  "body": {
+    "demos": [
+      {
+        "adr": 0,
+        "deaths": 2,
+        "id": "bbbbbbbbbbbbbbb2",
+        "kills": 0,
+        "map": "de_mirage",
+        "summary": {
+          "byPlace": [
+            {
+              "deaths": 2,
+              "place": "TSpawn"
+            }
+          ],
+          "bySide": {
+            "CT": 1,
+            "T": 1
+          },
+          "byTime": [
+            {
+              "bucket": "0-20s",
+              "deaths": 2
+            },
+            {
+              "bucket": "20-45s",
+              "deaths": 0
+            },
+            {
+              "bucket": "45-75s",
+              "deaths": 0
+            },
+            {
+              "bucket": "75s+",
+              "deaths": 0
+            }
+          ],
+          "tagCounts": {
+            "crossfire": 1,
+            "early": 2,
+            "eco_loss": 0,
+            "flashed": 0,
+            "isolated": 0,
+            "late": 0,
+            "moving": 2,
+            "opening": 2,
+            "team_flashed": 0,
+            "untraded": 2,
+            "unused_util": 2
+          },
+          "totalDeaths": 2
+        }
+      },
+      {
+        "adr": 0,
+        "deaths": 2,
+        "id": "aaaaaaaaaaaaaaa1",
+        "kills": 0,
+        "map": "de_mirage",
+        "summary": {
+          "byPlace": [
+            {
+              "deaths": 2,
+              "place": "TSpawn"
+            }
+          ],
+          "bySide": {
+            "CT": 1,
+            "T": 1
+          },
+          "byTime": [
+            {
+              "bucket": "0-20s",
+              "deaths": 2
+            },
+            {
+              "bucket": "20-45s",
+              "deaths": 0
+            },
+            {
+              "bucket": "45-75s",
+              "deaths": 0
+            },
+            {
+              "bucket": "75s+",
+              "deaths": 0
+            }
+          ],
+          "tagCounts": {
+            "crossfire": 1,
+            "early": 2,
+            "eco_loss": 0,
+            "flashed": 0,
+            "isolated": 0,
+            "late": 0,
+            "moving": 2,
+            "opening": 2,
+            "team_flashed": 0,
+            "untraded": 2,
+            "unused_util": 2
+          },
+          "totalDeaths": 2
+        }
+      }
+    ],
+    "steamId": "76561198000000001",
+    "summary": {
+      "byPlace": [
+        {
+          "deaths": 4,
+          "place": "TSpawn"
+        }
+      ],
+      "bySide": {
+        "CT": 2,
+        "T": 2
+      },
+      "byTime": [
+        {
+          "bucket": "0-20s",
+          "deaths": 4
+        },
+        {
+          "bucket": "20-45s",
+          "deaths": 0
+        },
+        {
+          "bucket": "45-75s",
+          "deaths": 0
+        },
+        {
+          "bucket": "75s+",
+          "deaths": 0
+        }
+      ],
+      "tagCounts": {
+        "crossfire": 2,
+        "early": 4,
+        "eco_loss": 0,
+        "flashed": 0,
+        "isolated": 0,
+        "late": 0,
+        "moving": 4,
+        "opening": 4,
+        "team_flashed": 0,
+        "untraded": 4,
+        "unused_util": 4
+      },
+      "totalDeaths": 4
+    }
+  },
+  "status": 200
+}

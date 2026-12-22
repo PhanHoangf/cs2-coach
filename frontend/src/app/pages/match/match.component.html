@@ -37,11 +37,11 @@
     </div>
   } @else {
     <div class="tabs">
-      <button [class.on]="tab() === 'overview'" (click)="tab.set('overview')">Overview</button>
-      <button [class.on]="tab() === 'deaths'" (click)="tab.set('deaths')">
+      <button [class.on]="tab() === 'overview'" (click)="openTab('overview')">Overview</button>
+      <button [class.on]="tab() === 'deaths'" (click)="openTab('deaths')">
         {{ viewAs() ? 'Deaths' : 'My deaths' }}
       </button>
-      <button [class.on]="tab() === 'coach'" (click)="tab.set('coach')">AI coach</button>
+      <button [class.on]="tab() === 'coach'" (click)="openTab('coach')">AI coach</button>
       @if (viewAs()) {
         <button class="link" (click)="viewAs.set(null)">
           Viewing as {{ viewAsName() }} · change
@@ -51,24 +51,52 @@
 
     @switch (tab()) {
       @case ('overview') {
+        @if (verdict(); as v) {
+          <section class="verdict">
+            <p class="lead">{{ v.headline }}</p>
+            @if (v.second) {
+              <p class="sub">{{ v.second }}.</p>
+            }
+            @if (v.where) {
+              <p class="sub">{{ v.where }}</p>
+            }
+            <button class="primary" (click)="openTab('deaths', v.tag)">
+              {{ v.count === 1 ? 'Review this death' : 'Review these ' + v.count + ' deaths' }}
+            </button>
+          </section>
+        }
         <div class="card">
           <h2>Rounds</h2>
           <div class="rounds">
             @for (r of m.rounds; track r.number) {
               @let won = r.winnerTeam === meTeam();
               @let side = mySide(r.number);
-              <div
-                class="rd"
-                [class.w]="won"
-                [class.l]="!won"
-                [title]="'R' + r.number + ' ' + (side ?? '') + ' · ' + r.reason"
-              >
-                <span class="n">{{ r.number }}</span>
-                <span class="s side-{{ side }}">{{ side }}</span>
-                @if (diedIn().has(r.number)) {
+              @let b = buy(r);
+              @if (diedIn().has(r.number)) {
+                <button
+                  class="rd"
+                  [class.w]="won"
+                  [class.l]="!won"
+                  [title]="'R' + r.number + ' ' + (side ?? '') + ' · ' + r.reason + ' · ' + b.cls + ' $' + b.value + ' · open this death'"
+                  (click)="openRound(r.number)"
+                >
+                  <span class="n">{{ r.number }}</span>
+                  <span class="s side-{{ side }}">{{ side }}</span>
+                  <span class="buy" [class]="'buy ' + b.cls.split(' ')[0]"><i [style.width.%]="b.pct"></i></span>
                   <span class="dead">✕</span>
-                }
-              </div>
+                </button>
+              } @else {
+                <div
+                  class="rd"
+                  [class.w]="won"
+                  [class.l]="!won"
+                  [title]="'R' + r.number + ' ' + (side ?? '') + ' · ' + r.reason + ' · ' + b.cls + ' $' + b.value"
+                >
+                  <span class="n">{{ r.number }}</span>
+                  <span class="s side-{{ side }}">{{ side }}</span>
+                  <span class="buy" [class]="'buy ' + b.cls.split(' ')[0]"><i [style.width.%]="b.pct"></i></span>
+                </div>
+              }
               @if (r.number === 12) {
                 <div class="half"></div>
               }
@@ -77,6 +105,10 @@
           <div class="muted small">
             Green = {{ viewedName() ? viewedName() + "'s" : 'your' }} team won · ✕ =
             {{ viewedName() ?? 'you' }} died that round
+          </div>
+          <div class="muted small legend">
+            Bar under a round: buy size (eco, force buy, full buy). Click a round with ✕ to open that
+            death.
           </div>
         </div>
 
@@ -126,14 +158,22 @@
       }
       @case ('deaths') {
         <app-deaths-tab
-          [demoId]="id()"
-          [steamId]="subject()!"
+          [data]="deaths()"
+          [error]="deathsError()"
           [match]="m"
           [viewedName]="viewedName()"
+          [focusTag]="focusTag()"
+          [focusRound]="focusRound()"
         />
       }
       @case ('coach') {
-        <app-coach-tab [demoId]="id()" [steamId]="subject()!" [viewedName]="viewedName()" />
+        <app-coach-tab
+          [demoId]="id()"
+          [steamId]="subject()!"
+          [viewedName]="viewedName()"
+          [diedRounds]="diedIn()"
+          (openRound)="openRound($event)"
+        />
       }
     }
   }

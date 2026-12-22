@@ -1,34 +1,47 @@
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
-import { ApiService } from '../../api.service';
-import { DeathTag, DeathsResponse, MatchOverview, TAG_HELP, TAG_HELP_NEUTRAL, TAG_LABELS } from '../../types';
+import { Component, computed, effect, input, signal } from '@angular/core';
+import { DeathTag, DeathsResponse, AnalyzedDeath, MatchOverview, TAG_HELP, TAG_HELP_NEUTRAL, TAG_LABELS } from '../../types';
+import { BAD_TAGS } from '../../verdict';
 import { SnapshotComponent } from '../snapshot/snapshot.component';
-
-const BAD_TAGS: DeathTag[] = ['untraded', 'team_flashed', 'isolated', 'moving', 'unused_util', 'eco_loss', 'late'];
 
 @Component({
   selector: 'app-deaths-tab',
   imports: [SnapshotComponent],
   templateUrl: './deaths-tab.component.html',
   styleUrl: './deaths-tab.component.scss',
+  host: { '(window:keydown)': 'onKey($event)' },
 })
 export class DeathsTabComponent {
-  private api = inject(ApiService);
-  demoId = input.required<string>();
-  steamId = input.required<string>();
+  /** Loaded by the match page, which also needs it for the overview verdict. */
+  data = input<DeathsResponse | null>(null);
+  error = input<string | null>(null);
   match = input.required<MatchOverview>();
   /** Name of the viewed player, or null when the match is the signed-in user's own. */
   viewedName = input<string | null>(null);
+  /** Pattern to filter by when the tab opens (set by the overview's "Review" button). */
+  focusTag = input<DeathTag | null>(null);
+  /** Round to put on the stage when the tab opens. */
+  focusRound = input<number | null>(null);
 
-  data = signal<DeathsResponse | null>(null);
-  error = signal<string | null>(null);
   filter = signal<DeathTag | null>(null);
+  private picked = signal<number | null>(null);
   labels = TAG_LABELS;
   help = computed(() => (this.viewedName() ? TAG_HELP_NEUTRAL : TAG_HELP));
+  mapSize = typeof window !== 'undefined' && window.innerWidth < 900 ? 330 : 420;
 
   shown = computed(() => {
     const f = this.filter();
     const all = this.data()?.deaths ?? [];
     return f ? all.filter((d) => d.tags.includes(f)) : all;
+  });
+
+  /** The death on the stage: the picked one if it is still in the list, otherwise the first. */
+  current = computed(() => {
+    const list = this.shown();
+    return list.find((d) => d.tick === this.picked()) ?? list[0] ?? null;
+  });
+  position = computed(() => {
+    const cur = this.current();
+    return cur ? this.shown().indexOf(cur) + 1 : 0;
   });
 
   tagRows = computed(() => {
@@ -44,14 +57,48 @@ export class DeathsTabComponent {
 
   constructor() {
     effect(() => {
-      const id = this.demoId(), sid = this.steamId();
-      this.data.set(null);
-      this.api.deaths(id, sid).then((d) => this.data.set(d)).catch(() => this.error.set('Could not analyze deaths.'));
+      const t = this.focusTag();
+      if (t) this.filter.set(t);
     });
+    effect(() => {
+      const r = this.focusRound();
+      const hit = r === null ? undefined : this.data()?.deaths.find((d) => d.round === r);
+      if (hit) {
+        this.filter.set(null);
+        this.picked.set(hit.tick);
+      }
+    });
+    // Keep the selected row in view when stepping with the keyboard.
+    effect(() => {
+      const cur = this.current();
+      if (cur) document.getElementById('death-' + cur.tick)?.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  select(tick: number) {
+    this.picked.set(tick);
+  }
+  step(by: number) {
+    const list = this.shown();
+    const cur = this.current();
+    if (!cur || !list.length) return;
+    const next = list[Math.min(list.length - 1, Math.max(0, list.indexOf(cur) + by))];
+    this.picked.set(next.tick);
+  }
+  onKey(e: KeyboardEvent) {
+    const t = e.target as HTMLElement | null;
+    if (e.altKey || e.ctrlKey || e.metaKey || t?.closest('input, textarea, select, [contenteditable]')) return;
+    if (e.key === 'ArrowRight' || e.key === 'j') this.step(1);
+    else if (e.key === 'ArrowLeft' || e.key === 'k') this.step(-1);
+    else return;
+    e.preventDefault();
   }
 
   isBad(t: DeathTag) {
     return BAD_TAGS.includes(t);
+  }
+  hasBad(d: AnalyzedDeath) {
+    return d.tags.some((t) => BAD_TAGS.includes(t));
   }
   clock(sec: number) {
     const left = Math.max(0, 115 - sec);

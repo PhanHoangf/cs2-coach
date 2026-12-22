@@ -8,6 +8,42 @@ Review your CS2 demos without starting the game:
 
 Everything runs locally. Only the text summary of a match is sent to Claude, and only when you click "Generate review".
 
+## Database
+
+The backend stores the library, the parsed matches, the reviews and the Steam login in PostgreSQL 14 or newer, on your own machine. It also needs Node 22.13 or newer.
+
+1. Start a PostgreSQL server, either a local install or Docker. With Docker, bind it to `127.0.0.1` only:
+   ```powershell
+   docker run -d --name cs2coach-db -e POSTGRES_PASSWORD=<password> -p 127.0.0.1:5432:5432 postgres:17
+   ```
+2. Create two databases, one for the app and one for the tests:
+   ```powershell
+   createdb cs2coach
+   createdb cs2coach_test
+   ```
+   (With Docker: `docker exec cs2coach-db createdb -U postgres cs2coach`, and the same for `cs2coach_test`.)
+3. Generate the key that encrypts the stored Steam login, and copy the output:
+   ```powershell
+   node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+   ```
+4. Put these in `backend/.env` (see "AI coach setup" below for the other keys):
+   ```
+   DATABASE_URL=postgres://postgres:<password>@127.0.0.1:5432/cs2coach
+   DATABASE_SCHEMA=public             # optional, default public
+   STEAM_SECRET_KEY=<the key from step 3>
+   TEST_DATABASE_URL=postgres://postgres:<password>@127.0.0.1:5432/cs2coach_test
+   ```
+
+The tables are created when the backend starts. Without `DATABASE_URL` or `STEAM_SECRET_KEY` it refuses to start and names the missing setting.
+
+**First start with old data.** If `data/` holds files from an older version (`index.json`, `parsed/`, `steam.json`, `settings.json`, `reports/*.chat.json`), the first start imports them into the database and moves them to `data/legacy-json/`. That folder holds plaintext Steam secrets, so keep it private, and delete it once you have checked that everything is in the new database.
+
+**Lost `STEAM_SECRET_KEY`.** The stored Valve login can no longer be read. With a database tool, set `refresh_token_enc` and `auth_code_enc` to NULL and remove `gc` from `state` in the `steam_state` table. Then reconnect the Valve account by QR and enter the authentication code again. Your library, reviews and sign-in are not affected.
+
+**Failed parse.** Re-upload a demo whose parse failed to retry it.
+
+Two backends on one database are not supported. Stop `npm run dev` before starting another backend on the same `DATABASE_URL`.
+
 ## Run
 
 ```powershell
@@ -31,7 +67,7 @@ The **Valve matches** page fetches your Premier and Competitive matches and down
 2. Your match history authentication code and your latest share code. The page has a help link that says where to find them.
 3. A Steam login for the GC connection: tick the warning checkbox, click Connect, and approve the QR code in the Steam mobile app.
 
-Warnings: this uses an unofficial route to Valve's servers, so Valve could change or block it (R-1). The stored Steam login lets this app act as your account on Valve's game servers, so keep `data/steam.json` private (R-2). The login expires after a while, and then the page asks for a new QR code. If CS2 is running on your account, a check is refused and CS2 is not kicked: close the game and try again.
+Warnings: this uses an unofficial route to Valve's servers, so Valve could change or block it (R-1). The stored Steam login lets this app act as your account on Valve's game servers, so keep the database and `data/legacy-json/` private (R-2). The login expires after a while, and then the page asks for a new QR code. If CS2 is running on your account, a check is refused and CS2 is not kicked: close the game and try again.
 
 Switching to a different Steam account clears the Valve setup (steps 2 and 3).
 
@@ -42,20 +78,23 @@ ANTHROPIC_API_KEY=sk-ant-...
 STEAM_API_KEY=...                  # for Valve matches and player names
 APP_ORIGIN=http://localhost:4310   # optional: the address the browser uses
 HOST=127.0.0.1                     # optional: bind address, keep the default
+DATABASE_URL=postgres://...        # required, see "Database"
+STEAM_SECRET_KEY=...               # required, see "Database"
 ```
 Then restart the backend. The coach uses `claude-opus-5-5`. A review costs a few cents, and follow-up questions reuse the cached match summary.
 
 No API key? In the AI coach tab, click **Copy prompt for Claude.ai** and paste it into a new chat at claude.ai. It contains the same instructions and match summary the app would send (`GET /api/demos/:id/coach/prompt`).
 
 ## Layout
-- `backend/src/parser/parse-demo.ts` parses a `.dem` (via `@laihoe/demoparser2`) into `MatchData`, cached in `data/parsed/`.
+- `backend/src/parser/parse-demo.ts` parses a `.dem` (via `@laihoe/demoparser2`) into `MatchData`, cached in the database (`parsed_matches` table).
 - `backend/src/parser/parse-runner.ts` runs each parse in its own child process (`parse-child.ts`, one per demo). A parse that takes longer than `PARSE_TIMEOUT_MS` (5 minutes) is stopped and the demo ends as `error`.
 - `backend/src/analysis/` holds the death tagging rules (`THRESHOLDS` in `death-analyzer.ts`) and the stats.
 - `backend/src/coach/` builds the match summary for Claude (`digest.ts`) and handles the review and chat streaming.
 - `backend/src/steam/` holds Steam sign-in, the request guard and the Valve match fetch.
 - `frontend/` is the Angular app (Library, Match: Overview / My deaths / AI coach, Insights, Valve matches).
-- `data/` holds uploaded demos, the parse cache, reports, settings and `steam.json` (Steam sign-in and Valve login). It is gitignored.
+- `backend/src/db/` holds the PostgreSQL connection, the tables and the one-time import of old JSON files.
+- `data/` holds the uploaded demos (`demos/`), temporary files (`tmp/`), the report texts (`reports/*.md`) and `legacy-json/`. It is gitignored. Everything else is in the database.
 
 ## Tests
-- `cd backend && npm test` runs all backend tests (`test/*.test.ts`). Each test file imports `test/helpers/temp-data-dir` first, so `DATA_DIR` points to a temp folder and your real `data/` is never touched.
+- `cd backend && npm test` runs all backend tests (`test/*.test.ts`). Each test file imports `test/helpers/temp-data-dir` first, so `DATA_DIR` points to a temp folder and your real `data/` is never touched. They also need `TEST_DATABASE_URL` (see "Database"): each test process creates its own throwaway schema there and drops it afterwards. Tests never connect with `DATABASE_URL`, and refuse to run if both point to the same database.
 - `cd frontend && npm run e2e` runs the Playwright UI tests. They fake every `/api` call in the browser, so no backend runs. `npm run e2e:typecheck` typechecks them.
