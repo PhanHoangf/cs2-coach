@@ -8,6 +8,7 @@ import { CoachService, StreamSink } from '../src/coach/coach.service';
 import { DIRS } from '../src/storage';
 
 const ME = '76561198000000001';
+const OTHER = '76561198000000002';
 
 /** A coach whose Claude always answers with `answer`, and a sink that records what the browser gets. */
 function setup() {
@@ -110,4 +111,15 @@ test('BUG-7: a stored review that cannot be read is reported, and never replaced
   fs.writeFileSync(file, '{"steamId":');
   await unreadable(/is damaged/);
   assert.equal(fs.readFileSync(file, 'utf8'), '{"steamId":');
+});
+
+test('BUG-8: the prompt and report routes answer 400, not 500, when the player is not in the match', async () => {
+  const { CoachController } = require('../src/coach/coach.controller');
+  const demos = { match: () => ({ players: [{ steamId: ME }] }) };
+  const coach = { prompt: () => 'text', report: async () => assert.fail('must not start a report') };
+  const controller = new CoachController(coach, demos, { get: () => ({ steamId: OTHER }) });
+  assert.equal(controller.prompt('d', ME), 'text');
+  for (const steamId of [OTHER, 'abc'])
+    assert.throws(() => controller.prompt('d', steamId), (e: any) => e.getStatus() === 400 && /not in this match/.test(e.message));
+  await assert.rejects(controller.report('d', { steamId: 'abc' }, {} as any), (e: any) => e.getStatus() === 400);
 });

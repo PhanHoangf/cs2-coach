@@ -13,13 +13,14 @@ export class NotFoundError extends Error {}
  */
 export async function downloadDemo(url: string, destPath: string, onProgress: (pct: number | null) => void, signal: AbortSignal): Promise<void> {
   let unpackError: unknown;
+  let received = 0;
   try {
+    if (!URL.canParse(url)) throw new Error('The replay URL is invalid'); // fetch's own message would quote the URL
     const res = await fetch(url, { signal });
     if (res.status === 404) throw new NotFoundError('Replay not found');
     if (!res.ok) throw new Error(`Replay server answered HTTP ${res.status}`);
 
     const total = Number(res.headers.get('content-length')) || null;
-    let received = 0;
     let lastPct: number | null | undefined;
     const byteCounter = new Transform({
       transform(chunk, _encoding, done) {
@@ -32,6 +33,7 @@ export async function downloadDemo(url: string, destPath: string, onProgress: (p
     const unpack = unbzip2Stream();
     unpack.once('error', (e: unknown) => (unpackError = e));
     await pipeline(Readable.fromWeb(res.body as any), byteCounter, unpack, fs.createWriteStream(destPath));
+    if (received === 0) throw new Error('Decompression failed'); // unbzip2 ends without an error when it gets no input
   } catch (e) {
     fs.rmSync(destPath, { force: true });
     throw unpackError && e === unpackError ? new Error('Decompression failed') : e;

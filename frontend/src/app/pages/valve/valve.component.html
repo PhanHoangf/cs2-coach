@@ -119,7 +119,7 @@
       }
     </section>
 
-    @if (setupDone()) {
+    @if (setupDone() || s.matches.length) {
       <section class="card" aria-labelledby="matches">
         <h2 id="matches">Your matches</h2>
         <div class="row">
@@ -133,7 +133,7 @@
         @if (stale()) {
           <p class="muted">Valve deletes replays after a few weeks. Check regularly.</p>
         }
-        @if (!checking() && (checkError() || s.lastError); as error) {
+        @if (setupDone() && !checking() && (checkError() || s.lastError); as error) {
           <p class="loss" role="alert">{{ error }}</p>
         }
         @if (s.matches.length) {

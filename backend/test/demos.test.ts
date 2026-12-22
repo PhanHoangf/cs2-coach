@@ -7,7 +7,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as zlib from 'zlib';
 import { byPlayedAtDesc, DemoMeta, DemosService, mergeExtra } from '../src/demos/demos.service';
-import { MATCH_DATA_VERSION } from '../src/parser/parse-demo';
+import { MATCH_DATA_VERSION, sharedRankType } from '../src/parser/parse-demo';
 import { startParse } from '../src/parser/parse-runner';
 import { DATA_DIR, DIRS } from '../src/storage';
 
@@ -156,7 +156,7 @@ function upload(service: DemosService, content: string | Buffer) {
 }
 
 const parsed = (demoId: string) => ({
-  version: MATCH_DATA_VERSION, demoId, map: 'de_mirage', players: [], rounds: [{ number: 1, scoreA: 1, scoreB: 0 }],
+  version: MATCH_DATA_VERSION, demoId, map: 'de_mirage', rankType: null, players: [], rounds: [{ number: 1, scoreA: 1, scoreB: 0 }],
 });
 
 /** Records every parse that starts. The test decides how each one ends. */
@@ -408,4 +408,104 @@ test('BUG-1: a text file ends with the error of the parser itself', async () => 
   const { id } = await upload(service, 'not a demo '.repeat(400).slice(0, 4096));
   await until(() => service.meta(id).status === 'error', 'the text file to fail', 20_000);
   assert.match(service.meta(id).error!, /UnknownFile/);
+});
+
+test('rank type: sharedRankType (TS-80)', () => {
+  const row = (n: number, v: unknown, extra: Record<string, unknown> = {}) => ({
+    steamid: '7656119800000000' + n,
+    team_num: n % 2 ? 2 : 3,
+    comp_rank_type: v,
+    ...extra,
+  });
+  const rows = (vals: unknown[]) => vals.map((v, i) => row(i, v));
+  // (a)
+  assert.equal(sharedRankType(rows(Array(10).fill(11))), 11);
+  // (b) 0, null, -1 and a missing field are ignored
+  const b = [row(0, 11), row(1, 0), row(2, null), row(3, -1)];
+  const { comp_rank_type: _omit, ...noField } = row(4, 0);
+  assert.equal(sharedRankType([...b, noField]), 11);
+  // (c)
+  assert.equal(sharedRankType(rows([11, 12])), null);
+  // (d)
+  assert.equal(sharedRankType([]), null);
+  // (e)
+  assert.equal(sharedRankType(rows([0, null, 0])), null);
+  // (f) a row without a side is ignored
+  assert.equal(sharedRankType([row(0, 12, { team_num: 1 }), row(1, 7), row(2, 7)]), 7);
+  // (g) a row without a steamid is ignored
+  assert.equal(sharedRankType([row(0, 12, { steamid: null }), row(1, 11), row(2, 11)]), 11);
+});
+
+test('demos: rankType copied to DemoMeta, removed when none (TS-81)', async () => {
+  seed();
+  const service = new FakeParserService();
+  const a = (await upload(service, 'A')).id;
+  await settled();
+  service.runs[0].resolve({ ...parsed(a), rankType: 11 });
+  await settled();
+  assert.equal(service.meta(a).rankType, 11);
+  assert.equal(savedIndex()[a].rankType, 11);
+
+  const b = (await upload(service, 'B')).id;
+  await settled();
+  service.runs[1].resolve({ ...parsed(b), rankType: null });
+  await settled();
+  assert.equal('rankType' in service.meta(b), false);
+
+  seed(meta({ id: 'x', status: 'ready', rankType: 12 }));
+  fs.writeFileSync(parsedFile('x'), JSON.stringify({ ...parsed('x'), version: 0 }));
+  const again = new FakeParserService();
+  await settled();
+  again.runs[0].resolve({ ...parsed('x'), rankType: null });
+  await settled();
+  assert.equal(again.meta('x').status, 'ready');
+  assert.equal('rankType' in again.meta('x'), false);
+
+  seed(meta({ id: 'x', status: 'ready', rankType: 12 }));
+  fs.writeFileSync(parsedFile('x'), JSON.stringify({ ...parsed('x'), version: 0 }));
+  const failing = new FakeParserService();
+  await settled();
+  failing.runs[0].reject(new Error('boom'));
+  await settled();
+  assert.equal(failing.meta('x').status, 'error');
+  assert.equal(failing.meta('x').error, 'boom');
+});
+
+test('demos: a ready demo missing its rankType gets it from the parsed file on start, without a re-parse (TS-94)', () => {
+  seed(meta({ id: 'x', status: 'ready' }));
+  fs.writeFileSync(parsedFile('x'), JSON.stringify({ ...parsed('x'), rankType: 11 }));
+  const service = new DemosService();
+  assert.equal(service.meta('x').rankType, 11);
+  assert.equal(savedIndex()['x'].rankType, 11);
+  assert.equal(service.meta('x').status, 'ready');
+});
+
+test('demos queue: version 2 re-parses a version 1 library once (TS-82)', async () => {
+  seed(
+    meta({ id: 'v1', status: 'ready' }),
+    meta({ id: 'parsing', status: 'parsing' }),
+    meta({ id: 'failed', status: 'error', error: 'boom' }),
+    meta({ id: 'current', status: 'ready' }),
+  );
+  fs.writeFileSync(parsedFile('v1'), JSON.stringify({ ...parsed('v1'), version: 1 }));
+  fs.writeFileSync(parsedFile('current'), JSON.stringify(parsed('current')));
+  const service = new FakeParserService();
+  await settled();
+  assert.deepEqual(service.runs.map((r) => r.id), ['v1']);
+  assert.throws(() => service.match('v1'), (e: any) => e.status === 404 && /^Demo is (queued|parsing)$/.test(e.message));
+  service.runs[0].resolve({ ...parsed('v1'), rankType: 11 });
+  await settled();
+  assert.deepEqual(service.runs.map((r) => r.id), ['v1', 'parsing']);
+  service.runs[1].resolve({ ...parsed('parsing'), rankType: 11 });
+  await settled();
+  assert.equal(service.meta('v1').status, 'ready');
+  assert.equal(service.meta('v1').rankType, 11);
+  assert.equal(service.meta('parsing').rankType, 11);
+  assert.equal(service.meta('failed').error, 'boom');
+  assert.equal(JSON.parse(fs.readFileSync(parsedFile('v1'), 'utf8')).version, MATCH_DATA_VERSION);
+  assert.equal(MATCH_DATA_VERSION, 2);
+
+  const second = new FakeParserService();
+  await settled();
+  assert.deepEqual(second.runs, []);
 });

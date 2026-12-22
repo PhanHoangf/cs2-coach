@@ -13,12 +13,12 @@ import {
   UtilityType,
 } from '../types';
 
-export const MATCH_DATA_VERSION = 1;
+export const MATCH_DATA_VERSION = 2;
 const TICK_RATE = 64;
 /** A demo starts with a 16-byte header. The native parser aborts the whole process on anything shorter. */
 const MIN_DEMO_BYTES = 16;
 
-type Row = Record<string, any>;
+export type Row = Record<string, any>;
 
 /** Normalizes a steamid from the parser (string / number / bigint / "0") to a string or null. */
 export function sid(v: unknown): string | null {
@@ -31,6 +31,17 @@ function sideFromTeamNum(n: unknown): Side | null {
   if (n === 2 || n === '2') return 'T';
   if (n === 3 || n === '3') return 'CT';
   return null;
+}
+
+/** The rank type (11 Premier, 12 Competitive, 7 Wingman) all players in the rows share, or null if missing or mixed. */
+export function sharedRankType(rows: Row[]): number | null {
+  const seen = new Set<number>();
+  for (const r of rows) {
+    if (!sid(r.steamid) || !sideFromTeamNum(r.team_num)) continue;
+    const v = r.comp_rank_type;
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) seen.add(v);
+  }
+  return seen.size === 1 ? [...seen][0] : null;
 }
 
 function winnerSide(v: unknown): Side | null {
@@ -154,7 +165,7 @@ export function parseDemo(buf: Buffer, demoId: string): MatchData {
   const props = [
     'X', 'Y', 'Z', 'yaw', 'health', 'is_alive', 'team_num', 'last_place_name',
     'flash_duration', 'active_weapon_name',
-    'current_equip_value', 'balance', 'inventory',
+    'current_equip_value', 'balance', 'inventory', 'comp_rank_type',
   ];
   const tickRows: Row[] = wantedTicks.length ? parseTicks(buf, props, wantedTicks) ?? [] : [];
   const byTick = new Map<number, Row[]>();
@@ -321,6 +332,7 @@ export function parseDemo(buf: Buffer, demoId: string): MatchData {
     version: MATCH_DATA_VERSION,
     demoId,
     map,
+    rankType: sharedRankType(tickRows),
     tickRate: TICK_RATE,
     players,
     rounds,

@@ -41,9 +41,8 @@ test('TS-44: a file that is not a demo is refused', async ({ page, api }) => {
   expect(api.calls).not.toContain('POST /api/demos');
 });
 
-test('TS-44: the upload percentage advances (BUG-2)', async ({ page, api }) => {
-  test.fail(true, 'BUG-2 is open. Remove this line when it is fixed.');
-  // A real server that reads slowly: a faked answer would skip sending the body, so no progress would exist.
+test('BUG-2: TS-44 the upload percentage advances', async ({ page, api }) => {
+  // Needs the XHR backend: the fetch backend can't report upload progress. A real server that reads slowly: a faked answer would skip sending the body, so no progress would exist.
   const server = createServer((req, res) => {
     req.on('data', () => { req.pause(); setTimeout(() => req.resume(), 5); });
     req.on('end', () => res.writeHead(201, { 'Content-Type': 'application/json' }).end('[]'));

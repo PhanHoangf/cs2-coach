@@ -1,18 +1,18 @@
 import { BadGatewayException, BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
-import { DemosService } from '../demos/demos.service';
+import { DemoMeta, DemosService } from '../demos/demos.service';
 import { DIRS } from '../storage';
 import { ValveMatchStatus, ValveMatchView, ValveMode, ValveStatus } from '../types';
 import { downloadDemo, NotFoundError } from './download';
 import { CsRunningError, GcTimeoutError, TokenError, withGcSession } from './gc-session';
 import { QrLoginService } from './qr-login.service';
 import { AUTH_CODE_RE, decodeShareCode, SHARE_CODE_RE } from './share-code';
-import { SteamState, SteamStore, StoredValveMatch } from './steam-store';
+import { isInterrupted, SteamState, SteamStore, StoredValveMatch } from './steam-store';
 import { nextShareCode } from './steam-web-api';
 
-/** GC `game_type` values confirmed with real matches. Any other value shows as "mode unknown". */
-export const GAME_TYPE_MODES: Record<number, 'premier' | 'competitive'> = {};
+/** CS2 rank type from the parsed demo (ADR-7). Any other value, or none, shows as "mode unknown". */
+export const RANK_TYPE_MODES: Record<number, ValveMode> = { 11: 'premier', 12: 'competitive', 7: 'wingman' };
 
 /** Wingman is 2v2. */
 const WINGMAN_PLAYERS = 4;
@@ -33,10 +33,10 @@ export function maskAuthCode(code: string): string {
   return `${code.slice(0, 4)}-*****-**${code.slice(-2)}`;
 }
 
-export function classifyMatch(m: Pick<StoredValveMatch, 'demoUrl' | 'playerCount' | 'gameType'>): { status: ValveMatchStatus; mode: ValveMode | null } {
+export function classifyMatch(m: Pick<StoredValveMatch, 'demoUrl' | 'playerCount'>): { status: ValveMatchStatus; mode: ValveMode | null } {
   if (!m.demoUrl) return { status: 'expired', mode: null };
   if (m.playerCount && m.playerCount <= WINGMAN_PLAYERS) return { status: 'skipped', mode: 'wingman' };
-  return { status: 'available', mode: GAME_TYPE_MODES[m.gameType ?? -1] ?? null };
+  return { status: 'available', mode: null };
 }
 
 function newMatch(shareCode: string): StoredValveMatch {
@@ -53,21 +53,25 @@ function readGame(game: any): Partial<StoredValveMatch> {
     gameType: last?.reservation?.game_type,
     playerCount: last?.reservation?.account_ids?.length,
   };
+  const rankings: any[] = last?.reservation?.rankings ?? [];
+  const ids = rankings.map((r) => r?.rank_type_id).filter((id) => typeof id === 'number' && Number.isFinite(id) && id > 0);
+  const rankTypes = [...new Set<number>(ids)].sort((a, b) => a - b);
   const { status, mode } = classifyMatch(details);
-  return { ...details, status, mode: mode ?? undefined };
+  return { ...details, rankTypes, status, mode: mode ?? undefined };
 }
 
 /** Lists every field by hand, so a backend-only one such as demoUrl can't reach the API. */
-export function toView(m: StoredValveMatch, map?: string): ValveMatchView {
+export function toView(m: StoredValveMatch, demo?: Pick<DemoMeta, 'map' | 'rankType' | 'status'>): ValveMatchView {
   return {
     shareCode: m.shareCode,
     matchId: m.matchId,
     status: m.status,
     playedAt: m.playedAt,
-    mode: m.mode ?? GAME_TYPE_MODES[m.gameType ?? -1] ?? null,
-    map,
+    mode: (demo?.status === 'ready' && demo.rankType != null ? RANK_TYPE_MODES[demo.rankType] : undefined) ?? m.mode ?? null,
+    map: demo?.map,
     demoId: m.demoId,
     error: m.error,
+    parsing: demo?.status === 'queued' || demo?.status === 'parsing' ? true : undefined,
   };
 }
 
@@ -79,6 +83,8 @@ export class ValveService {
   protected download = downloadDemo;
   private checking = false;
   private checkAbort: AbortController | null = null;
+  /** The refresh token the running check logs on with. */
+  private checkToken: string | null = null;
   private activeDownload: ValveStatus['download'] = null;
   private queue: string[] = [];
   /** True while a worker is going through the queue. */
@@ -89,10 +95,11 @@ export class ValveService {
 
   constructor(private readonly store: SteamStore, private readonly demos: DemosService, private readonly qr: QrLoginService) {
     // Downloads don't survive a restart. The user starts them again.
-    const isInterrupted = (m: StoredValveMatch) => m.status === 'downloading' || m.status === 'queued';
-    if (Object.values(store.get().matches).some(isInterrupted))
+    // Only the matches that were interrupted now: a download requested while the save waits for a lock must stay.
+    const interrupted = Object.values(store.get().matches).filter(isInterrupted).map((m) => m.shareCode);
+    if (interrupted.length)
       void this.saveWithRetry(this.epoch, (s) => {
-        for (const m of Object.values(s.matches)) if (isInterrupted(m)) m.status = 'available';
+        for (const code of interrupted) if (s.matches[code] && isInterrupted(s.matches[code])) s.matches[code].status = 'available';
       });
     this.deletePartFiles();
   }
@@ -111,7 +118,7 @@ export class ValveService {
       download: this.activeDownload,
       matches: Object.values(matches)
         .sort((a, b) => (b.playedAt ?? b.foundAt).localeCompare(a.playedAt ?? a.foundAt))
-        .map((m) => toView(m, this.mapOf(m))),
+        .map((m) => toView(m, this.linkedDemo(m))),
     };
   }
 
@@ -151,6 +158,8 @@ export class ValveService {
     this.checkAbort = new AbortController();
     this.runCheck(this.checkAbort, epoch).catch((e) => {
       if (epoch !== this.epoch) return;
+      // Steam refused the token the check logged on with. A login approved meanwhile replaced it, and that one is fine.
+      if (e instanceof TokenError && this.store.get().gc?.refreshToken !== this.checkToken) return;
       const message = this.store.redact(String(e?.message ?? e));
       let log = !(e instanceof CsRunningError || e instanceof TokenError); // the user can fix these two
       try {
@@ -313,6 +322,7 @@ export class ValveService {
     const { gc, matches } = this.store.get();
     const pending = Object.values(matches).filter((m) => m.status === 'pending').map((m) => m.shareCode);
     if (!pending.length) return;
+    this.checkToken = gc!.refreshToken;
     await this.gcSession({ refreshToken: gc!.refreshToken, logonId: gc!.logonId, signal }, async (requestGame) => {
       for (const [i, shareCode] of pending.entries()) {
         if (i > 0) await new Promise((resolve) => setTimeout(resolve, REQUEST_GAP));
@@ -327,7 +337,7 @@ export class ValveService {
         }
         if (epoch !== this.epoch) return;
         const resolved = readGame(game);
-        console.log('[valve] match', matches[shareCode].matchId, 'gameType', resolved.gameType, 'players', resolved.playerCount);
+        console.log('[valve] match', matches[shareCode].matchId, 'gameType', resolved.gameType, 'players', resolved.playerCount, 'rankTypes', resolved.rankTypes?.length ? resolved.rankTypes.join(',') : 'none');
         this.store.update((s) => Object.assign(s.matches[shareCode], resolved));
       }
     });
@@ -342,10 +352,10 @@ export class ValveService {
     });
   }
 
-  private mapOf(m: StoredValveMatch): string | undefined {
+  private linkedDemo(m: StoredValveMatch): DemoMeta | undefined {
     if (!m.demoId) return undefined;
     try {
-      return this.demos.meta(m.demoId).map;
+      return this.demos.meta(m.demoId);
     } catch {
       return undefined; // the demo was deleted
     }

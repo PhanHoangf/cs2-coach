@@ -5,7 +5,7 @@ import { Settings, SettingsService } from '../settings/settings.service';
 import { AuthStatus } from '../types';
 import { buildLoginUrl, verifyAssertion } from './openid';
 import { QrLoginService } from './qr-login.service';
-import { SteamState, SteamStore } from './steam-store';
+import { SteamState, SteamStore, signedOut } from './steam-store';
 import { playerName } from './steam-web-api';
 import { ValveService } from './valve.service';
 
@@ -64,17 +64,27 @@ export class AuthService {
     if (!steamId) return false;
     const name = await this.resolveName(steamId);
     // Read after the last await, so a sign-in that finished in the meantime counts too.
-    const previous = this.store.get().identity;
+    const s = this.store.get();
+    const previous = s.identity?.steamId ?? s.listOwner;
     const identity = { steamId, name, signedInAt: new Date().toISOString() };
     this.withPlayer({ steamId, name }, () => {
-      if (previous && previous.steamId !== steamId) this.clearAccount(identity);
-      else this.store.update((s) => (s.identity = identity));
+      if (previous !== steamId) this.clearAccount(identity);
+      else
+        this.store.update((x) => {
+          x.identity = identity;
+          x.listOwner = null;
+        });
     });
     return true;
   }
 
+  /** Keeps the match list and lastCheckAt (ADR-12). The store write comes first: if it throws, running work goes on. */
   logout() {
-    this.withPlayer({ steamId: null, name: null }, () => this.clearAccount());
+    this.withPlayer({ steamId: null, name: null }, () => {
+      this.store.update(signedOut);
+      this.valve.reset();
+      this.qr.cancel();
+    });
   }
 
   /** Changes settings.json and steam.json together: if steam.json can't be saved, settings.json is put back. */
@@ -89,7 +99,7 @@ export class AuthService {
     }
   }
 
-  /** Removes everything that belongs to the signed-in account. Demos and reports stay. */
+  /** Account switch only: removes everything that belongs to the previous account. Demos and reports stay. */
   private clearAccount(next: SteamState['identity'] = null) {
     this.store.clear(next); // first: if it throws, sign-out or the switch fails and running work must go on
     this.valve.reset();

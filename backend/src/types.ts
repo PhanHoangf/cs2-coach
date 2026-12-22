@@ -107,6 +107,8 @@ export interface MatchData {
   version: number;
   demoId: string;
   map: string;
+  /** Raw CS2 rank type shared by the players (11 Premier, 12 Competitive, 7 Wingman), or null if missing or mixed. Not used by the analysis, the digest or the match endpoints. */
+  rankType: number | null;
   tickRate: number;
   players: PlayerInfo[];
   rounds: Round[];
@@ -197,6 +199,7 @@ export interface ValveMatchView {
   map?: string; // joined from DemoMeta once added
   demoId?: string;
   error?: string;
+  parsing?: boolean; // true while the linked demo is queued or parsing
 }
 
 export interface ValveStatus {

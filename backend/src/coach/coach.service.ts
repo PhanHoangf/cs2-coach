@@ -7,7 +7,7 @@ import { DIRS, readJson, writeJson } from '../storage';
 import { DemosService } from '../demos/demos.service';
 import { buildDigest } from './digest';
 
-const MODEL = 'claude-opus-5-5';
+const MODEL = 'claude-haiku-5-5';
 
 const SYSTEM_PROMPT = `You are an experienced Counter-Strike 2 coach reviewing one of your player's matches from demo data. Your goal is to improve their game sense: trading and spacing, timing, information gathering, rotations, utility usage, economy decisions, and positioning. Mechanics (aim) matter less here unless the data clearly points at it.
 
@@ -87,7 +87,7 @@ export class CoachService {
     }
     const system = this.system(id, steamId);
     const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: 'user', content: REPORT_REQUEST }];
-    await this.run(system, messages, 'high', sink, (content) => {
+    await this.run(system, messages, 'medium', sink, (content) => {
       const report = textOf(content);
       writeJson(this.file(id), { steamId, report, reportContent: content, chat: [] } satisfies CoachState);
       try {

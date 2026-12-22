@@ -27,6 +27,11 @@ function sse(res: Response): StreamSink {
 export class CoachController {
   constructor(private readonly coach: CoachService, private readonly demos: DemosService, private readonly settings: SettingsService) {}
 
+  /** The digest can't be built for a player who isn't in the match, which is a normal case ("View as"). */
+  private requirePlayer(id: string, steamId: string) {
+    if (!this.demos.match(id).players.some((p) => p.steamId === steamId)) throw new BadRequestException('Player not in this match');
+  }
+
   @Get('coach/status')
   status() {
     return { configured: this.coach.configured() };
@@ -44,6 +49,7 @@ export class CoachController {
   prompt(@Param('id') id: string, @Query('steamId') steamId?: string) {
     const sid = steamId || this.settings.get().steamId;
     if (!sid) throw new BadRequestException('Pick your player first');
+    this.requirePlayer(id, sid);
     return this.coach.prompt(id, sid);
   }
 
@@ -51,7 +57,7 @@ export class CoachController {
   async report(@Param('id') id: string, @Body() body: { steamId?: string }, @Res() res: Response) {
     const steamId = body?.steamId || this.settings.get().steamId;
     if (!steamId) throw new BadRequestException('Pick your player first');
-    this.demos.match(id); // 404 if not ready
+    this.requirePlayer(id, steamId); // 404 if not ready
     await this.coach.report(id, steamId, sse(res));
   }
 

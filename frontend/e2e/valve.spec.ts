@@ -337,3 +337,95 @@ test('TS-73: no hint after a recent check, and no polling when idle', async ({ p
   await page.waitForTimeout(4000);
   expect(api.calls.filter((c) => c === 'GET /api/valve/status')).toHaveLength(1);
 });
+
+test('TS-86: the page polls while a linked demo parses, then shows the mode and stops', async ({ page, api }) => {
+  const added = (over: Partial<ValveMatchView>) =>
+    valveMatch('added', { demoId: 'abc', map: 'de_anubis', ...over });
+  api.on('GET /api/valve/status', { json: ready({ matches: [added({ mode: null, parsing: true })] }) });
+  await page.goto('/valve');
+  await expect(row(page, 'de_anubis')).toContainText('mode unknown');
+  api.on('GET /api/valve/status', { json: ready({ matches: [added({ mode: 'premier' })] }) });
+  await expect(row(page, 'de_anubis')).toContainText('Premier', { timeout: 3000 });
+  const polls = () => api.calls.filter((c) => c === 'GET /api/valve/status').length;
+  const before = polls();
+  await page.waitForTimeout(4000);
+  expect(polls()).toBe(before);
+});
+
+test('TS-86: a parsed match shows its mode and the page does not poll', async ({ page, api }) => {
+  api.on('GET /api/valve/status', {
+    json: ready({ matches: [valveMatch('added', { demoId: 'abc', map: 'de_anubis', mode: 'competitive' })] }),
+  });
+  await page.goto('/valve');
+  await expect(row(page, 'de_anubis')).toContainText('Competitive');
+  await page.waitForTimeout(4000);
+  expect(api.calls.filter((c) => c === 'GET /api/valve/status')).toHaveLength(1);
+});
+
+const KEPT = { apiKey: true, matchHistory: false, account: false };
+const heading = (page: Page) => page.getByRole('heading', { name: 'Your matches' });
+
+test('TS-92: sign-out: a kept list shows without setup, and Download works', async ({ page, api }) => {
+  const matches = [valveMatch('available'), valveMatch('skipped'), valveMatch('added', { demoId: 'aaaaaaaaaaaaaaaa' })];
+  api.on('GET /api/valve/status', { json: valveStatus({ setup: KEPT, lastCheckAt: daysAgo(1), matches }) });
+  await page.goto('/valve');
+  await expect(page.getByText('Missing')).toHaveCount(2);
+  await expect(heading(page)).toBeVisible();
+  await expect(row(page, 'Skipped')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open match' })).toBeVisible();
+  await expect(page.getByText('Last checked:')).toBeVisible();
+  await expect(checkButton(page)).toBeDisabled();
+
+  const asked = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/api/valve/matches/available/download'));
+  api.on('POST /api/valve/matches/available/download', {
+    status: 201,
+    json: valveStatus({ setup: KEPT, lastCheckAt: daysAgo(1), matches: [valveMatch('queued'), ...matches.slice(1)] }),
+  });
+  await row(page, 'Download').getByRole('button', { name: 'Download' }).click();
+  await asked;
+  await expect(row(page, 'Waiting…')).toBeVisible();
+});
+
+test('TS-92: sign-out: the error of a kept list shows once', async ({ page, api }) => {
+  api.on('GET /api/valve/status', {
+    json: valveStatus({ setup: KEPT, lastError: 'Re-enter your match-history code', matches: [valveMatch('available')] }),
+  });
+  await page.goto('/valve');
+  await expect(heading(page)).toBeVisible();
+  await expect(page.getByText('Re-enter your match-history code')).toHaveCount(1);
+});
+
+test('TS-92: sign-out: an incomplete setup without matches shows only the checklist', async ({ page, api }) => {
+  api.on('GET /api/valve/status', { json: valveStatus({ setup: KEPT }) });
+  await page.goto('/valve');
+  await expect(page.getByText('Missing')).toHaveCount(2);
+  await expect(heading(page)).toHaveCount(0);
+  await expect(checkButton(page)).toHaveCount(0);
+  await expect(page.getByText(EMPTY)).toHaveCount(0);
+});
+
+test('TS-93: sign-out: the same account gets the list back, another account starts empty', async ({ page, api }) => {
+  const matches = [valveMatch('available'), valveMatch('skipped')];
+  api.on('GET /api/valve/status', { json: ready({ matches }) });
+  api.on('POST /api/auth/steam/logout', { json: { ok: true } });
+  await page.goto('/valve');
+  await expect(row(page, 'Skipped')).toBeVisible();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('link', { name: 'Sign in through Steam' })).toBeVisible();
+
+  // Same account signs in again.
+  api.auth(signedIn());
+  api.on('GET /api/valve/status', { json: valveStatus({ setup: KEPT, matches }) });
+  await page.goto('/valve');
+  await expect(row(page, 'Skipped')).toBeVisible();
+  await expect(row(page, 'Download').getByRole('button', { name: 'Download' })).toBeVisible();
+  await expect(checkButton(page)).toBeDisabled();
+
+  // Another account signs in.
+  api.auth({ signedIn: true, steamId: '76561198000000002', name: 'Other' });
+  api.on('GET /api/valve/status', { json: valveStatus({ setup: KEPT, matches: [] }) });
+  await page.goto('/valve');
+  await expect(page.getByText('Playing as Other')).toBeVisible();
+  await expect(page.getByRole('row')).toHaveCount(0);
+  await expect(heading(page)).toHaveCount(0);
+});

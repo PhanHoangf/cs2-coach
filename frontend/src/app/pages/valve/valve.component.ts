@@ -66,7 +66,8 @@ export class ValveComponent {
     const s = this.status();
     if (!s) return false;
     const downloading = s.matches.some((m) => m.status === 'queued' || m.status === 'downloading');
-    return s.checking || !!s.download || downloading;
+    const parsing = s.matches.some((m) => m.parsing);
+    return s.checking || !!s.download || downloading || parsing;
   });
 
   private polling = false;

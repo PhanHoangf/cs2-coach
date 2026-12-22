@@ -10,7 +10,7 @@ import { AuthService, NonceStore } from '../src/steam/auth.service';
 import { buildLoginUrl, verifyAssertion } from '../src/steam/openid';
 import { redactSecrets } from '../src/steam/redact';
 import { AUTH_CODE_RE, decodeShareCode, SHARE_CODE_RE } from '../src/steam/share-code';
-import { emptyState, SteamStore } from '../src/steam/steam-store';
+import { emptyState, signedOut, SteamStore } from '../src/steam/steam-store';
 import { nextShareCode, playerName } from '../src/steam/steam-web-api';
 import { SettingsService } from '../src/settings/settings.service';
 import { DATA_DIR } from '../src/storage';
@@ -343,7 +343,10 @@ for (const file of ['steam.json', 'settings.json']) {
 
     lock.release();
     auth.logout();
-    assert.deepEqual(new SteamStore().get(), emptyState());
+    const expected = structuredClone(before);
+    signedOut(expected);
+    assert.equal(expected.listOwner, ME);
+    assert.deepEqual(new SteamStore().get(), expected);
     assert.deepEqual(settings.get(), { steamId: null, name: null });
   });
 
@@ -356,8 +359,8 @@ for (const file of ['steam.json', 'settings.json']) {
     first.release();
     lockFile(t, file, 2);
     auth.logout();
-    assert.deepEqual(store.get(), emptyState());
-    assert.deepEqual(new SteamStore().get(), emptyState());
+    assert.deepEqual(store.get(), { ...emptyState(), listOwner: OTHER });
+    assert.deepEqual(new SteamStore().get(), { ...emptyState(), listOwner: OTHER });
     assert.equal(settings.get().steamId, null);
   });
 }

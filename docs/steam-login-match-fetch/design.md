@@ -2,7 +2,7 @@
 
 Status: Approved-ready
 Spec: ./spec.md
-Last updated: 2026-12-21
+Last updated: 2026-12-22
 
 ## Summary
 A new backend folder `backend/src/steam/` adds three pieces. The first is a hand-written Steam OpenID 2.0 sign-in that uses Node 22 `fetch`, with no library. The second is a global Nest guard that returns 401 for everything except `/api/auth/*` while no identity is stored. The third is a `ValveService` that implements the fetch pipeline: Web API share-code walk, then one short-lived headless Steam session (`steam-user` + `globaloffensive`) that resolves demo URLs from the CS2 GC, then a manual, queued, streamed download that is bzip2-decompressed by `unbzip2-stream` and handed to `DemosService.add`. The GC account is connected with a `steam-session` QR login (SteamClient platform). Only the refresh token is kept, in `data/steam.json`, which is the single persistent file for all new state.
@@ -10,6 +10,8 @@ A new backend folder `backend/src/steam/` adds three pieces. The first is a hand
 On the frontend, the wall lives in `app.ts` and is driven by an `auth` signal on `Api`, and a functional HTTP interceptor flips it back on any 401. A new lazy `/valve` page handles setup, the QR flow (rendered with `lean-qr`) and the match list. It polls `GET /api/valve/status` while a check, download or QR login is active. The match page replaces "pick me" with a non-persisted "View as" signal. The mode label of a match (Premier, Competitive, Wingman) comes from the rank type stored in its demo, so it appears once the demo is parsed (ADR-7). This adds one field to `MatchData` and bumps `MATCH_DATA_VERSION` to 2, which re-parses every demo once (ADR-11).
 
 Three requirements were added after M1: each demo is parsed in its own child process, so a native parser crash only fails that demo (FR-29). Signing in with a different account clears the previous account's fetch state (FR-27). The match page names the viewed player instead of saying "you" (FR-28).
+
+**Revised 2026-12-22 (BUG-15):** sign-out now keeps the fetched match list and `lastCheckAt` (spec A-4, A-11, FR-7). Logout and the account switch no longer share `clearAccount()`. Logout applies a new `signedOut()` reset that deletes the identity, token, codes and last error, puts `queued`/`downloading` matches back to `available` and records the list's owner in a new `SteamState.listOwner`. The next sign-in keeps the list only if it is that owner (ADR-12). The Valve page shows the match list even while setup is incomplete, so a kept match can be downloaded right after signing in again. No new dependency, and no `MATCH_DATA_VERSION` change.
 
 **Implementation state:** M1 (plan T-1 to T-9) is built: sign-in, guard, wall, `SteamStore`, "View as". The rest of this document describes work still to do unless it says otherwise.
 
@@ -58,9 +60,9 @@ New Steam files are in `backend/src/steam/`. The two parser files for FR-29 are 
 
 | File | Responsibility | Spec |
 |---|---|---|
-| `steam-store.ts` | `SteamStore` injectable. Keeps an in-memory copy of `data/steam.json`. Exposes `get()`, `update(fn)` (mutate + `writeJson`) and `clear()`. It is the only module that touches the file. | FR-3, FR-25 |
+| `steam-store.ts` | `SteamStore` injectable. Keeps an in-memory copy of `data/steam.json`. Exposes `get()`, `update(fn)` (mutate + `writeJson`) and `clear()`. It is the only module that touches the file. Also exports the pure `signedOut(s)` (new, ADR-12), the sign-out reset applied through `update`, and `isInterrupted(m)` (new, the FR-19 rule, moved from the `ValveService` constructor so both use it). | FR-3, FR-7, FR-25 |
 | `openid.ts` | Pure functions `buildLoginUrl(origin, nonce)` and `verifyAssertion(params, expectedReturnTo, fetchFn) → steamId \| null`. Testable with an injected `fetch`. | FR-1, FR-2 |
-| `auth.service.ts` / `auth.controller.ts` | Nonce map (`Map<nonce, expiresAt>`, 10 min, single use), the login redirect, the return handler, status, logout. The display name is resolved through A-2, which needs `DemosService` for the demo-name fallback. Logout and an account switch share one helper, `clearAccount()` (new): `QrLoginService.cancel()`, `ValveService.reset()`, `store.clear()`. | FR-1–FR-3, FR-5, FR-7, FR-27 |
+| `auth.service.ts` / `auth.controller.ts` | Nonce map (`Map<nonce, expiresAt>`, 10 min, single use), the login redirect, the return handler, status, logout. The display name is resolved through A-2, which needs `DemosService` for the demo-name fallback. An account switch, or a sign-in by someone other than `listOwner`, calls `clearAccount(identity)`: `store.clear(identity)`, `ValveService.reset()`, `QrLoginService.cancel()`. Logout no longer calls it (revised 2026-12-22, ADR-12): it runs `store.update(signedOut)`, then the same `reset()` and `cancel()`. In both, the store write comes first. | FR-1–FR-3, FR-5, FR-7, FR-27 |
 | `auth.guard.ts` | `SteamAuthGuard implements CanActivate`, registered as `{ provide: APP_GUARD, useClass: SteamAuthGuard }` in `app.module.ts`. Lets requests whose `req.path` starts with `/api/auth/` through. Otherwise throws `UnauthorizedException('Sign in with Steam first')` when `store.get().identity` is null. Before that check, it applies the Host/Origin allowlist to every route, auth routes included (403 on mismatch, DQ-1 decided). | FR-4, R-7 |
 | `share-code.ts` | Regexes for the share code and auth code, plus `decodeShareCode(code) → { matchId, outcomeId, token }`: base-57 with `BigInt`, about 25 lines. | FR-12, FR-17 |
 | `steam-web-api.ts` | `nextShareCode(key, steamId, authCode, known)`, which maps HTTP 200/202/403/412/503 to typed results, and `playerName(steamId, key?)` (GetPlayerSummaries, then profile XML). Every call has a timeout of `AbortSignal.timeout(10_000)`. | FR-12, FR-14.1, A-2 |
@@ -175,7 +177,7 @@ Checked against the installed `steam-user` 5.3.0 and `globaloffensive` 3.3.0. An
    - Params are parsed from `req.originalUrl` with `URLSearchParams`, not Express `qs`, to avoid array and dot quirks.
    - All checks must pass: the nonce is consumed, `openid.mode === 'id_res'`, `openid.op_endpoint === 'https://steamcommunity.com/openid/login'`, `openid.return_to` equals the exact expected URL, `openid.signed` covers `claimed_id, identity, return_to, response_nonce, op_endpoint`, `identity === claimed_id`, and `claimed_id` matches the FR-2 regex.
    - Then it POSTs `check_authentication` (all `openid.*` params with mode replaced, each sent once with the value that was checked) to the fixed Steam URL and requires the line `is_valid:true`.
-   - On success it resolves the name (A-2, 5 s budget per source). **Account switch (FR-27):** after that last `await`, it reads the stored identity again. If one exists with a different SteamID, it calls `clearAccount()`. With the same SteamID it clears nothing and running work continues.
+   - On success it resolves the name (A-2, 5 s budget per source). **Account switch (FR-27):** after that last `await`, it reads the stored identity again. The previous account is `identity?.steamId ?? listOwner` (ADR-12, revised 2026-12-22). If that differs from the new SteamID, or is null, it calls `clearAccount(identity)`. If it matches, it clears nothing, sets `identity`, sets `listOwner` to null in the same write, and running work continues.
    - Then it writes `identity` to the store, calls `settings.set({steamId, name})`, and redirects to `/`. No `await` sits between the comparison and these writes. Any failure redirects to `/?signin=failed` and changes nothing.
    - `clearAccount()` ships with only `store.clear()` until `ValveService` and `QrLoginService` exist, and gains their calls in the tasks that add them.
 2. **Config.** `PUT /api/valve/config` checks the regexes, then calls `nextShareCode` once. 200 or 202 means it's valid. 403 → 400 "Steam rejected the match-history code". 412 → 400 "That share code doesn't belong to your account or is invalid". It then stores `authCode` and `latestShareCode`, and adds the submitted code as a `pending` match (FR-12).
@@ -197,10 +199,12 @@ Checked against the installed `steam-user` 5.3.0 and `globaloffensive` 3.3.0. An
 5. **Download.** `POST /api/valve/matches/:shareCode/download` (only for `available`/`failed`) puts the match in the queue (`queued`) and returns status. The worker takes one match at a time and sets `downloading` with `pct`.
    - It streams into `data/tmp/valve-<matchId>-<epoch>.dem.part` (`epoch`: see flow 6), then calls `demos.add(part, 'match730_<matchId>.dem', { source:'valve', shareCode, playedAt })`, stores `demoId` and sets `added`.
    - A 404 → `expired`. Any other error → `failed` with the redacted message, and the part file is removed in every case (FR-17, FR-18).
-6. **Logout and account switch.** `POST /api/auth/steam/logout` calls `clearAccount()` and then `settings.set({steamId:null,name:null})`. `clearAccount()` runs `QrLoginService.cancel()`, `ValveService.reset()` and `store.clear()`, which wipes the whole `SteamState`, including matches and `lastCheckAt`. Demos and reports are untouched (FR-7, FR-27).
+6. **Logout and account switch.** Demos and reports are untouched by both (FR-7, FR-27). Revised 2026-12-22 (BUG-15, ADR-12): the two no longer do the same thing to `steam.json`.
+   - **Logout:** `POST /api/auth/steam/logout` sets `settings` to `{steamId:null,name:null}` and runs `store.update(signedOut)`, then `ValveService.reset()` and `QrLoginService.cancel()`. `signedOut(s)` sets `listOwner = s.identity?.steamId ?? s.listOwner`, then `identity`, `gc` and `lastError` to null and both `fetch` fields to null. It keeps `matches` (with each `demoUrl`) and `lastCheckAt`, and sets every match for which `isInterrupted` holds back to `available` (FR-19, A-11). If the write throws, `withPlayer` puts `settings.json` back and nothing is stopped, as today (BUG-4).
+   - **Account switch** (and a sign-in by someone other than `listOwner`): `clearAccount(identity)` runs `store.clear(identity)`, which wipes the whole `SteamState`, including matches, `lastCheckAt` and `listOwner`, then `reset()` and `cancel()`.
    - `reset()` aborts the check (which logs the Steam session off), aborts the active download (`AbortController`), empties the queue and deletes `valve-*.part` files. A file that Windows still has open is skipped there and removed by the download's own `finally`.
    - **Late results:** `reset()` also increments an in-memory `epoch`. The check job, `saveConfig` and the download worker each remember the `epoch` they started with, and compare it after every `await` and in `finally` before touching the store or `checking`/`download`. On a mismatch they stop without writing. `QrLoginService` ignores events from any flow that isn't its current one.
-   - If the switch lands while `demos.add` is finishing, the demo stays in the shared library, but no match entry is stored for the new account.
+   - If the switch lands while `demos.add` is finishing, the demo stays in the shared library, but no match entry is stored for the new account. After a logout the same race leaves the kept match `available`. Downloading it again later hits the `DemosService.add` dedup and links the existing demo.
 7. **Startup** (`ValveService` constructor, FR-19): matches left in `downloading` or `queued` go back to `available`, and any `data/tmp/valve-*.part` file is deleted. Only the `valve-` prefix is deleted, because `data/tmp` is shared with multer uploads.
 8. **Deleted demo** (FR-20): when building the status view, any `added` match whose `demoId` fails `demos.has()` is set to `skipped` and saved (ADR-6).
 
@@ -216,6 +220,8 @@ interface SteamState {
   lastCheckAt: string | null;
   lastError: string | null;
   matches: Record<string /* shareCode */, StoredValveMatch>;
+  listOwner: string | null;  // (new, ADR-12, null in emptyState()) SteamID64 the kept matches and lastCheckAt belong to while
+                             // nobody is signed in. Set by signedOut(), null while signed in. Never in the API.
 }
 interface StoredValveMatch {
   shareCode: string;
@@ -233,6 +239,8 @@ interface StoredValveMatch {
 }
 ```
 Size is about 300 bytes per match, so a year of matches comes to well under 1 MB.
+
+`listOwner` needs no migration: `SteamStore` loads the file as `{ ...emptyState(), ...file }`, so a file written before this change reads as `null`. Such a file can only hold matches while someone is signed in, because the old logout wiped them.
 
 ### `backend/src/types.ts` (API shapes, new section) and the copy in `frontend/src/app/types.ts`
 ```ts
@@ -311,7 +319,7 @@ FR-14 asks for "409 or the status payload". The design returns the status payloa
 - `me = computed(() => this.auth()?.steamId ?? null)` replaces every `settings().steamId` use. `settings`, `loadSettings` and `saveSettings` are removed (FR-6, FR-8).
 - New methods: `valveStatus()`, `saveValveConfig(authCode, shareCode)`, `startConnect()`, `connectStatus(flowId)`, `cancelConnect(flowId)`, `checkNow()` and `downloadMatch(shareCode)`.
 - 401 handling:
-  - A functional interceptor (`authInterceptor`, new, registered with `provideHttpClient(withFetch(), withInterceptors([authInterceptor]))` in `app.config.ts`) sets `auth` to signed-out on any 401 from an `/api` call except `/api/auth/status` (FR-5).
+  - A functional interceptor (`authInterceptor`, new, registered with `provideHttpClient(withXhr(), withInterceptors([authInterceptor]))` in `app.config.ts`; changed from `withFetch()` by BUG-2, which is fixed) sets `auth` to signed-out on any 401 from an `/api` call except `/api/auth/status` (FR-5).
   - `Api.stream()` gets the same check, because it uses raw `fetch`.
 
 ### `app.ts` (wall)
@@ -345,8 +353,9 @@ Add `{ path: 'valve', loadComponent: () => import('./pages/valve').then(m => m.V
    - `skipped`: "Skipped".
    - `failed`: error text plus a Retry button.
    - `pending`: "Not resolved yet, check again".
+   - **Shown whenever `matches.length > 0`** (revised 2026-12-22, ADR-12), not only when setup is complete. After signing in again, the codes and token are gone, but the kept list must show and its `available` matches must download (spec A-11 acceptance criterion). Download needs no setup flag. Today `valve.component.html` renders the list inside `@if (setupDone())`, so it moves out of that block, with its "Last checked" line. "Check now" stays gated by `canCheck`.
 4. Empty states:
-   - Setup incomplete: the checklist only.
+   - Setup incomplete and no matches: the checklist only.
    - Setup complete but no matches: "No matches yet. Play a Premier or Competitive match, then Check now."
 
 **`valve-connect.ts`:**
@@ -587,6 +596,23 @@ Redesigned on 2026-12-21. The user chose the rank type over the earlier exact-va
   - The other `MatchData` fields must not change. The TS-57 baseline still proves that.
 - **Why not B or C:** with B, the parser output changes without the version saying so, and the extra re-parse rule must also cover a download linked by hash to an older demo. C leaves the user's existing match at "mode unknown".
 
+### ADR-12: Who owns the match list kept after sign-out (A-4, A-11, BUG-15)
+Added on 2026-12-22.
+
+- **Context:** Sign-out now keeps `matches` and `lastCheckAt` but deletes `identity`. A-11 says the list belongs to the account that fetched it, and must be cleared if a different account signs in next. Today the switch check in `AuthService.handleReturn` compares with `identity`, which is null after sign-out, so without more state the next sign-in can't tell A from B.
+- **Options:**
+  - A. A top-level `listOwner: string | null` in `SteamState`. `signedOut()` sets it to the leaving SteamID. Sign-in compares with `identity?.steamId ?? listOwner`: a match keeps everything and sets `listOwner` to null, anything else (including null) runs `clearAccount(identity)`.
+  - B. Keep a stripped identity after sign-out, for example `identity` with a `signedOut` flag. No new field, but the guard, `status()` and every `identity` null check would have to learn the flag, and a missed check would let a signed-out install through the wall.
+  - C. Clear the list at the next sign-in whenever nobody is signed in, unless a cheap hint says it is the same account, such as `settings.json` or the players in the linked demos. FR-7 clears `settings.json`, and the demos can't prove who fetched the list. It would also break the round trip the user asked for.
+  - D. Keep one list per SteamID (`lists: Record<steamId, …>`). B's sign-in would then hide A's list instead of deleting it. The spec asks for the list to be cleared, so this is storage nobody asked for.
+- **Decision:** A.
+- **Consequences:**
+  - One small field, written in the same `writeJson` as the rest of the sign-out, so a crash can't separate the list from its owner. The sign-in check stays one comparison, and the account switch path (`clearAccount`, `store.clear`) is unchanged.
+  - `identity` keeps meaning "signed in", so the guard and the wall need no change.
+  - A SteamID stays in `steam.json` after sign-out. It is not a secret (FR-23 covers the token, auth code and API key), and the kept list already identifies the account. The status view is allowlisted, so `listOwner` never reaches the API.
+  - A missing `listOwner` (an older file, or a first sign-in) counts as "different account", so the store is cleared. It is empty in both cases, so nothing is lost.
+  - The kept list has no setup after the round trip (codes and token are deleted, FR-7). Its `available` matches still download, because FR-17 uses the stored `demoUrl` and needs no GC session. The Valve page therefore shows the list outside the setup-complete block (see "Frontend").
+
 ## Frameworks and libraries
 
 | Need | Choice | Why | Alternatives considered |
@@ -630,6 +656,7 @@ All backend packages are CommonJS, which suits the `module: commonjs` tsconfig w
 - **Queue with a fake `startParse`:** one parse at a time, the next demo runs after a failure, delete during a parse, delete and re-upload during a parse, a double upload of a failed file, and re-queue after a restart followed by no re-queue after `error`.
 - **Real crash:** embed the 1,331-byte file from BUG-1 as base64 and run it through the real entry point, as an upload and as a stored `parsing` demo. The existing BUG-1 test must keep passing.
 - **Account switch (FR-27):** seed all fields for A, then sign in as B, as A again, and with a rejected assertion. With the Valve seams, hold a check and a download open, switch, release them, and assert that nothing of A is stored and `data/tmp/` is empty.
+- **Sign-out round trip (A-4, A-11, ADR-12), added 2026-12-22:** seed A with an `available`, a `skipped` and a `downloading` match, a token, codes, `lastCheckAt` and `lastError`. Sign out: identity, token, codes and `lastError` are gone, `listOwner` is A, the matches and `lastCheckAt` remain, and `downloading` is `available` with its `demoUrl`. Sign in as A: the same list, `listOwner` null, and the `available` match downloads. Sign out and sign in as B instead: the list and `lastCheckAt` are empty. A sign-out during a held download leaves no part file and no late write. A failing sign-out write changes nothing. UI: `e2e/valve.spec.ts` shows the list and Download with all setup flags false.
 
 - **GC session with fake clients:** tokens in these tests must be JWT-shaped, because the token check runs first. Cases:
   - no `playingState` at all, and `playingState(true)` before and after the 3 s wait
@@ -679,6 +706,7 @@ M1 is done: steps 1 to 6 of this list. Steps 7 to 9 come next, before the Valve 
 14. Valve UI: `pages/valve.ts`, `components/valve-connect.ts`, the route in `app.routes.ts`, the nav link, the Library badge and download line in `pages/library.ts`, `e2e/valve.spec.ts` and the `FakeApi` default.
     - **Mode labels (ADR-7, ADR-11), before step 15:** `rankType` in both `types.ts` files, `parser/parse-demo.ts` (prop, `sharedRankType`, version 2) and `demos/demos.service.ts` with its frontend `DemoMeta` copy. Then `steam/steam-store.ts` and `steam/valve.service.ts` (`rankTypes`, `RANK_TYPE_MODES`, status view, log line), and the polling in `pages/valve/valve.component.ts`. Tests: `demos.test.ts`, `valve.test.ts`, `e2e/valve.spec.ts`. The Library work in step 14 doesn't depend on it.
 15. Docs: the README (setup, `.env` keys `STEAM_API_KEY`, `APP_ORIGIN`, `HOST`) and CLAUDE.md. In CLAUDE.md, the "synchronous and CPU-heavy" parsing note becomes one child process per demo, and the Playwright commands replace the "no spec files" note. Each step above adds its own tests.
+16. Sign-out keeps the match list (BUG-15, ADR-12, added 2026-12-22): `listOwner`, `signedOut()` and `isInterrupted()` in `steam/steam-store.ts`; `logout()` and the owner comparison in `steam/auth.service.ts`; the constructor in `steam/valve.service.ts` uses `isInterrupted()`; the list moves out of `@if (setupDone())` in `pages/valve/valve.component.html`. Tests: `test/steam.test.ts` or `test/valve.test.ts`, and `e2e/valve.spec.ts`. CLAUDE.md's "A switch to another account clears `steam.json`" stays true, but add that sign-out keeps the match list.
 
 ## Risks and mitigations
 - **R-1, interrupting the user's CS2 or desktop Steam.** The session exists only during a check. It waits up to 3 s for `playingState` before `gamesPlayed([730])`, never uses `force`, uses a unique stored `logonID` (avoids `LogonSessionReplaced` on desktop Steam), and has a 3-minute hard cap. Cleanup stops the library's own logon retry, so no session is left behind. Remaining risk: if Steam reports the running game later than 3 s, the headless game session has already started. The check then still aborts, and the spec accepts best-effort detection.
@@ -695,6 +723,7 @@ M1 is done: steps 1 to 6 of this list. Steps 7 to 9 come next, before the Valve 
 - **Orphaned parser processes.** The Windows protection comes from libuv's source and has not been tested here. The stop-mid-parse checks in "Testing approach" are therefore required, not optional.
 - **Deleting a file the child is still reading.** Windows may refuse or delay the delete, or the re-upload of the same file. Killing the child first makes this unlikely, but process exit isn't instant. Test a delete right after an upload. If it fails, wait for the child's `close` before deleting.
 - **Late results after an account switch.** The `epoch` check has to be repeated after every `await` in `ValveService`, which is easy to miss. The FR-27 tests hold each kind of work open across a switch.
+- **A kept list shown to the wrong account (ADR-12).** The owner comparison is the only guard, and a sign-in path that writes `identity` without it would show A's list to B. Mitigation: both sign-in branches stay in `handleReturn`, and the round-trip test signs in as B after A's sign-out.
 - **Disk usage.** Each download peaks at roughly one `.dem` (150–400 MB) in `data/tmp`, which is renamed in place by `DemosService.add`.
 
 ## Performance
@@ -723,9 +752,10 @@ M1 is done: steps 1 to 6 of this list. Steps 7 to 9 come next, before the Valve 
     - FR-14 step 3 skips every known mode other than Premier and Competitive. In practice only Wingman is recognized before the download.
     - FR-26 should list `rankType`.
 14. **`MATCH_DATA_VERSION` (ADR-11, DQ-5 decided by the user).** "Out of scope: changes to what the parser extracts" needs an exception for the rank type. The "no bump" note under "Data model changes" must change. The one in FR-29 should say that it is about FR-29 only.
+15. **Kept list without setup (BUG-15, 2026-12-22).** Behavior 8 and the A-4/A-11 acceptance criterion expect the kept list, and a download from it, right after signing in again, while FR-7 has deleted the codes and token. The spec never says that the Valve page shows matches while setup is incomplete, and the design's earlier empty state ("Setup incomplete: the checklist only") contradicted it. The design now shows the list whenever it has matches. A spec note under behavior 6 or A-11 would make this explicit. No requirement changes.
 
 ## Design questions
-None are open. DQ-1 to DQ-5 were resolved on 2026-12-21. The user first chose option a for each of DQ-1 to DQ-4, and later the same day reversed DQ-3 to option b. DQ-5 came from the redesign of ADR-7, and the user chose option a. FR-27 to FR-29 raised no new questions.
+None are open. DQ-1 to DQ-5 were resolved on 2026-12-21. The user first chose option a for each of DQ-1 to DQ-4, and later the same day reversed DQ-3 to option b. DQ-5 came from the redesign of ADR-7, and the user chose option a. FR-27 to FR-29 raised no new questions. The 2026-12-22 revision for BUG-15 (ADR-12) raised none either: the spec fixed the behavior and left only the owner mechanism to the design.
 
 DQ-1 [decided by user: a] Host/Origin hardening in `SteamAuthGuard`. Only `Host` values in {`localhost:<port>`, `127.0.0.1:<port>`, `APP_ORIGIN` host} are allowed. Non-GET requests must carry an `Origin` (when present) equal to `APP_ORIGIN` or the backend origin, otherwise they get 403. This blocks DNS-rebinding reads and drive-by cross-site POSTs against an install that holds the main account's token. The OpenID return is a top-level GET and is unaffected. (Rejected: b, no extra checks.)
 

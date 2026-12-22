@@ -11,6 +11,7 @@ export interface StoredValveMatch {
   status: ValveMatchStatus;
   playedAt?: string; // ISO from GC matchtime
   gameType?: number; // raw GC reservation.game_type
+  rankTypes?: number[]; // distinct non-zero GC rank_type_id values, stored and logged, not shown (ADR-7)
   playerCount?: number;
   mode?: ValveMode;
   demoUrl?: string; // backend-only, never in the API
@@ -26,6 +27,8 @@ export interface SteamState {
   lastCheckAt: string | null;
   lastError: string | null;
   matches: Record<string, StoredValveMatch>; // by share code
+  /** SteamID64 the kept matches and lastCheckAt belong to while nobody is signed in. Set by signedOut(), null while signed in. Never in the API. */
+  listOwner: string | null;
 }
 
 const FILE = path.join(DATA_DIR, 'steam.json');
@@ -38,7 +41,23 @@ export function emptyState(): SteamState {
     lastCheckAt: null,
     lastError: null,
     matches: {},
+    listOwner: null,
   };
+}
+
+/** A match whose download was running or waiting (FR-19). */
+export function isInterrupted(m: StoredValveMatch): boolean {
+  return m.status === 'downloading' || m.status === 'queued';
+}
+
+/** Sign-out reset, used as `store.update(signedOut)`. Keeps the match list and lastCheckAt. */
+export function signedOut(s: SteamState): void {
+  s.listOwner = s.identity?.steamId ?? s.listOwner;
+  s.identity = null;
+  s.gc = null;
+  s.lastError = null;
+  s.fetch = { authCode: null, latestShareCode: null };
+  for (const m of Object.values(s.matches)) if (isInterrupted(m)) m.status = 'available';
 }
 
 @Injectable()

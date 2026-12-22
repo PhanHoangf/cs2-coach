@@ -13,9 +13,9 @@ import { AuthService } from '../src/steam/auth.service';
 import { downloadDemo, NotFoundError } from '../src/steam/download';
 import { CsRunningError, type GcSessionOptions, GcTimeoutError, TokenError, withGcSession } from '../src/steam/gc-session';
 import { QrLoginService } from '../src/steam/qr-login.service';
-import { emptyState, SteamStore, type StoredValveMatch } from '../src/steam/steam-store';
+import { emptyState, isInterrupted, signedOut, SteamStore, type StoredValveMatch } from '../src/steam/steam-store';
 import type { NextShareCode } from '../src/steam/steam-web-api';
-import { classifyMatch, GAME_TYPE_MODES, ValveService } from '../src/steam/valve.service';
+import { classifyMatch, RANK_TYPE_MODES, ValveService } from '../src/steam/valve.service';
 
 const SteamUser = require('steam-user'); // has no type declarations
 
@@ -49,6 +49,41 @@ test('store: persists to steam.json, clears, and creates no other file', () => {
   assert.deepEqual(fs.readdirSync(DATA_DIR).filter((f) => !dirs.includes(f)), ['steam.json']);
 });
 
+test('store: signedOut keeps the list and its owner, and isInterrupted is true for downloading and queued', () => {
+  const statuses = ['pending', 'available', 'added', 'expired', 'skipped', 'failed', 'downloading', 'queued'] as const;
+  for (const status of statuses) assert.equal(isInterrupted(valveMatch('c', { status })), status === 'downloading' || status === 'queued', status);
+
+  const s = emptyState();
+  s.identity = { steamId: ME, name: 'N', signedInAt: '2026-12-21T00:00:00Z' };
+  s.gc = { refreshToken: 'tok', connectedAt: 'x', logonId: 7 };
+  s.fetch = { authCode: AUTH_CODE, latestShareCode: CODE };
+  s.lastError = 'x';
+  s.lastCheckAt = '2026-12-20T10:00:00.000Z';
+  for (const status of statuses) s.matches[status] = valveMatch(status, { status, demoUrl: `http://replay.test/${status}`, ...(status === 'added' ? { demoId: 'aaaaaaaaaaaaaaaa' } : {}) });
+  const before = structuredClone(s);
+
+  signedOut(s);
+  assert.equal(s.identity, null);
+  assert.equal(s.gc, null);
+  assert.equal(s.lastError, null);
+  assert.deepEqual(s.fetch, { authCode: null, latestShareCode: null });
+  assert.equal(s.lastCheckAt, before.lastCheckAt);
+  assert.equal(s.listOwner, ME);
+  assert.deepEqual(Object.keys(s.matches), Object.keys(before.matches));
+  for (const status of statuses) {
+    const expected = { ...before.matches[status], status: status === 'downloading' || status === 'queued' ? 'available' : status };
+    assert.deepEqual(s.matches[status], expected, status);
+  }
+
+  signedOut(s); // a second sign-out keeps the owner
+  assert.equal(s.listOwner, ME);
+
+  assert.equal(emptyState().listOwner, null);
+  fs.writeFileSync(FILE, JSON.stringify({ lastCheckAt: 'x' }));
+  assert.equal(new SteamStore().get().listOwner, null);
+  fs.rmSync(FILE);
+});
+
 /** A signed-in store with nothing else in it. */
 function signedInStore() {
   const store = new SteamStore();
@@ -80,10 +115,12 @@ function fakeDemos(maps: Record<string, string> = {}): any {
       maps.aaaaaaaaaaaaaaaa = 'de_mirage';
       return { id: 'aaaaaaaaaaaaaaaa' };
     },
-    has: (id: string) => id in maps,
+    /** Full DemoMeta fields by id, for demos that are not only a map. */
+    metas: {} as Record<string, any>,
+    has: (id: string) => id in maps || id in demos.metas,
     meta: (id: string) => {
-      if (!(id in maps)) throw new Error('Demo not found');
-      return { id, map: maps[id] };
+      if (!(id in maps) && !(id in demos.metas)) throw new Error('Demo not found');
+      return { id, map: maps[id], ...demos.metas[id] };
     },
   };
   return demos;
@@ -174,16 +211,59 @@ test('valve status: a match whose demo was deleted becomes skipped, with one sav
   assert.throws(() => valve.requestDownload(CODE), { status: 409, message: 'This match is skipped' });
 });
 
-test('valve status: classifyMatch', (t) => {
+test('valve status: classifyMatch', () => {
   const fiveVsFive = { demoUrl: 'http://x', playerCount: 10, gameType: 999 };
   assert.deepEqual(classifyMatch(fiveVsFive), { status: 'available', mode: null });
   assert.deepEqual(classifyMatch({ playerCount: 10 }), { status: 'expired', mode: null });
   assert.deepEqual(classifyMatch({ demoUrl: 'http://x', playerCount: 4 }), { status: 'skipped', mode: 'wingman' });
   assert.deepEqual(classifyMatch({ demoUrl: 'http://x', playerCount: 0 }), { status: 'available', mode: null });
+  assert.deepEqual(RANK_TYPE_MODES, { 11: 'premier', 12: 'competitive', 7: 'wingman' });
+});
 
-  t.after(() => delete GAME_TYPE_MODES[999]);
-  GAME_TYPE_MODES[999] = 'premier';
-  assert.deepEqual(classifyMatch(fiveVsFive), { status: 'available', mode: 'premier' });
+test('valve status: mode from the linked demo', () => {
+  const cases: [string, any, string | null, boolean | undefined, string?][] = [
+    ['a', { status: 'ready', rankType: 11, map: 'de_anubis' }, 'premier', undefined, 'de_anubis'],
+    ['b', { status: 'ready', rankType: 12 }, 'competitive', undefined],
+    ['c', { status: 'ready', rankType: 7 }, 'wingman', undefined],
+    ['d', { status: 'ready', rankType: 99 }, null, undefined],
+    ['e', { status: 'ready' }, null, undefined],
+    ['f', { status: 'ready', rankType: 11, source: 'upload' }, 'premier', undefined],
+    ['g1', { status: 'queued', rankType: 11 }, null, true],
+    ['g2', { status: 'parsing', rankType: 11 }, null, true],
+    ['h', { status: 'error', rankType: 11 }, null, undefined],
+  ];
+  const store = signedInStore();
+  const demos = fakeDemos();
+  const valve = new TestValve(store, undefined, demos);
+  for (const [name, meta, mode, parsing, map] of cases) {
+    store.clear({ steamId: ME, name: 'Me', signedInAt: '2026-12-21T00:00:00.000Z' });
+    demos.metas = { d: meta };
+    store.update((s) => {
+      s.matches[CODE] = valveMatch(CODE, { status: 'added', demoId: 'd' });
+    });
+    const before = fs.readFileSync(FILE);
+    const view = valve.status().matches[0];
+    assert.equal(view.mode, mode, name);
+    assert.equal(view.parsing, parsing, name);
+    assert.equal(view.map, map, name);
+    assert.ok(before.equals(fs.readFileSync(FILE)), `${name}: steam.json unchanged`);
+  }
+
+  // (i) the demo is gone
+  store.clear({ steamId: ME, name: 'Me', signedInAt: '2026-12-21T00:00:00.000Z' });
+  demos.metas = {};
+  store.update((s) => {
+    s.matches[CODE] = valveMatch(CODE, { status: 'added', demoId: 'd' });
+  });
+  const gone = valve.status().matches[0];
+  assert.deepEqual([gone.status, gone.mode, gone.map], ['skipped', null, undefined]);
+
+  // (j) a skipped Wingman match keeps its stored mode
+  store.clear({ steamId: ME, name: 'Me', signedInAt: '2026-12-21T00:00:00.000Z' });
+  store.update((s) => {
+    s.matches[CODE] = valveMatch(CODE, { status: 'skipped', mode: 'wingman' });
+  });
+  assert.equal(valve.status().matches[0].mode, 'wingman');
 });
 
 test('valve config: refuses a missing key and badly formatted codes without asking Steam', async (t) => {
@@ -505,13 +585,34 @@ test('valve check: resolves pending matches one by one, and one without an answe
   assert.equal(valve.finished, 1);
   assert.equal(valve.status().checking, false);
 
-  // A label that is added later shows without a new check.
-  const mode = () => valve.status().matches.find((m) => m.shareCode === CODE)!.mode;
-  assert.equal(mode(), null);
-  t.after(() => delete GAME_TYPE_MODES[999]);
-  GAME_TYPE_MODES[999] = 'premier';
-  assert.equal(mode(), 'premier');
+  // The GC alone never gives a mode before the download.
+  assert.equal(matches[CODE].mode, undefined);
+  assert.deepEqual(matches[CODE].rankTypes, []);
+  assert.equal(valve.status().matches.find((m) => m.shareCode === CODE)!.mode, null);
 });
+
+for (const [name, rankings, stored, tail] of [
+  ['missing', undefined, [], 'none'],
+  ['empty', [], [], 'none'],
+  ['no usable ids', [{ rank_type_id: null }, { rank_type_id: 0 }, {}], [], 'none'],
+  ['ten of 11', Array.from({ length: 10 }, () => ({ rank_type_id: 11 })), [11], '11'],
+  ['12, 11, 11', [{ rank_type_id: 12 }, { rank_type_id: 11 }, { rank_type_id: 11 }], [11, 12], '11,12'],
+] as [string, any[] | undefined, number[], string][])
+  test(`valve check: GC rankTypes ${name} are stored and logged (TS-85)`, async (t) => {
+    const log = t.mock.method(console, 'log', () => {});
+    const { store, valve } = readyToCheck(t);
+    const [first, last] = GAME.roundstatsall;
+    valve.session = (fn) => fn(async () => ({ ...GAME, roundstatsall: [first, { ...last, reservation: { ...last.reservation, rankings } }] }));
+    valve.startCheck();
+    await flush();
+    const m = store.get().matches[CODE];
+    assert.equal(m.status, 'available');
+    assert.equal(m.mode, undefined);
+    assert.deepEqual(m.rankTypes, stored);
+    assert.equal(valve.status().matches[0].mode, null);
+    const line = log.mock.calls.map((c) => c.arguments.join(' ')).find((l) => l.startsWith('[valve] match'))!;
+    assert.equal(line, `[valve] match ${m.matchId} gameType 999 players 10 rankTypes ${tail}`);
+  });
 
 test('valve check: a Wingman match is skipped', async (t) => {
   const { store, valve } = readyToCheck(t);
@@ -725,8 +826,11 @@ test('valve switch: a cancel that throws does not stop a sign-out', async () => 
   qr.sessions[0].cancelLoginAttempt = () => {
     throw new Error('closed');
   };
+  const expected = structuredClone(store.get());
+  signedOut(expected);
   auth.logout();
-  assert.deepEqual(store.get(), emptyState());
+  assert.equal(expected.listOwner, ME);
+  assert.deepEqual(store.get(), expected);
   assert.equal(qr.get(flowId).state, 'cancelled');
 });
 
@@ -823,6 +927,7 @@ for (const change of ['switch', 'sign-out'])
     await assert.rejects(saving, { status: 409, message: 'Your account changed, try again' });
     assert.deepEqual(store.get().fetch, { authCode: null, latestShareCode: null });
     assert.deepEqual(store.get().matches, {});
+    assert.equal(store.get().matches[CODE], undefined);
   });
 
 test('valve switch: a check goes on when the same account signs in again', async (t) => {
@@ -897,12 +1002,17 @@ test('valve lock: a sign-out or switch that fails leaves a running check alone',
   assert.equal(valve.status().checking, false);
 
   valve.startCheck();
+  const lastCheckAt = store.get().lastCheckAt;
   auth.logout();
   assert.equal(checkSignal(valve).aborted, true);
   assert.equal(valve.status().checking, false);
   second.release({ kind: 'next', code: CODE_2 });
   await flush();
-  assert.deepEqual(store.get(), emptyState());
+  const after = store.get();
+  assert.deepEqual(Object.keys(after.matches), [CODE]);
+  assert.equal(after.lastCheckAt, lastCheckAt);
+  assert.deepEqual([after.fetch, after.gc, after.identity], [{ authCode: null, latestShareCode: null }, null, null]);
+  assert.equal(after.listOwner, ME);
 });
 
 test('valve lock: a check that cannot save ends, and the next one finds the match', async (t) => {
@@ -1300,6 +1410,7 @@ for (const { title, status, body, expected } of [
   { title: 'another HTTP error', status: 503, body: 'busy', expected: { message: 'Replay server answered HTTP 503' } },
   { title: 'a file that is not bzip2', status: 200, body: 'not bzip2 at all', expected: { message: 'Decompression failed' } },
   { title: 'a file that is cut off', status: 200, body: DEMO_BZ2.subarray(0, 30), expected: { message: 'Decompression failed' } },
+  { title: 'an empty answer (BUG-10)', status: 200, body: '', expected: { message: 'Decompression failed' } },
 ]) {
   test(`download: ${title} fails and leaves no file`, async (t) => {
     const url = await replayServer(t, (_req, res) => res.writeHead(status).end(body));
@@ -1580,7 +1691,13 @@ test('valve lock: a sign-out or switch that fails leaves a running download alon
   await flush();
   auth.logout();
   assert.equal(valve.downloads[2].signal.aborted, true);
-  assert.deepEqual(store.get(), emptyState());
+  const after = store.get();
+  assert.equal(after.matches[CODE].status, 'available');
+  assert.equal(after.matches[CODE].demoUrl, 'http://replay.test/101.dem.bz2');
+  assert.equal(after.matches[CODE_2].status, 'added');
+  assert.equal(after.matches[CODE_2].demoUrl, 'http://replay.test/102.dem.bz2');
+  assert.equal(after.listOwner, ME);
+  assert.equal(after.identity, null);
   assert.deepEqual(partFiles(), []);
 });
 
@@ -1623,7 +1740,12 @@ test('valve lock: a save that waits for the lock is dropped after a sign-out', a
   auth.logout();
   t.mock.timers.tick(1000);
   await flush();
-  assert.deepEqual(store.get(), emptyState());
+  const after = store.get();
+  assert.equal(after.matches[CODE].status, 'available');
+  assert.equal(after.matches[CODE].demoId, undefined);
+  assert.equal(after.matches[CODE_2].status, 'available');
+  assert.equal(after.listOwner, ME);
+  assert.equal(after.identity, null);
   assert.equal(valve.status().download, null);
 });
 
@@ -1640,4 +1762,203 @@ test('valve lock: the start goes on, and interrupted downloads recover once the 
   t.mock.timers.tick(1000);
   await flush();
   assert.equal(statusOf(CODE), 'available');
+});
+
+test('BUG-9: a body that is not JSON gets a 400 that does not repeat the body', async () => {
+  const { Controller, Module, Put } = require('@nestjs/common');
+  const { NestFactory } = require('@nestjs/core');
+  const { useBodyParsers } = require('../src/body-parsers');
+  class EchoController {
+    config() {
+      return { ok: true };
+    }
+  }
+  Put('config')(EchoController.prototype, 'config', Object.getOwnPropertyDescriptor(EchoController.prototype, 'config')!);
+  Controller('valve')(EchoController);
+  class TestModule {}
+  Module({ controllers: [EchoController] })(TestModule);
+
+  const app = await NestFactory.create(TestModule, { bodyParser: false, logger: false });
+  useBodyParsers(app);
+  await app.listen(0, '127.0.0.1');
+  try {
+    const url = `http://127.0.0.1:${new URL(await app.getUrl()).port}/valve/config`;
+    const put = (body: string) => fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body });
+    for (const body of [AUTH_CODE, `{"shareCode":"x","authCode":${AUTH_CODE}}`]) {
+      const res = await put(body);
+      const text = await res.text();
+      assert.equal(res.status, 400);
+      assert.ok(!text.includes('ABCD') && !text.includes('EFGHI'), text);
+    }
+    assert.equal((await put('{"a":1}')).status, 200);
+  } finally {
+    await app.close();
+  }
+});
+
+test('BUG-13: a malformed replay URL fails without quoting the URL', async () => {
+  const dest = path.join(DIRS.tmp, 'd.dem');
+  await assert.rejects(downloadDemo('not a url SECRETURLPART', dest, () => {}, new AbortController().signal), (e: any) => {
+    assert.equal(e.message, 'The replay URL is invalid');
+    return true;
+  });
+  assert.equal(fs.existsSync(dest), false);
+});
+
+test('BUG-11: a refused old token keeps a login that was approved during the check', async (t) => {
+  const { store, valve } = readyToCheck(t);
+  t.mock.method(console, 'warn', () => {});
+  const newGc = { refreshToken: 'tok-new', connectedAt: '2026-12-22T00:00:00Z', logonId: 8 };
+  valve.session = async () => {
+    store.update((s) => (s.gc = newGc)); // the QR login is approved while the check logs on
+    throw new TokenError(); // Steam refuses the token the check started with
+  };
+  valve.startCheck();
+  await flush();
+  assert.deepEqual(store.get().gc, newGc);
+  assert.equal(valve.status().setup.account, true);
+  assert.notEqual(store.get().lastError, 'Reconnect your Steam account');
+  assert.equal(valve.status().checking, false);
+});
+
+test('BUG-12: the recovery after a locked start leaves a download that was requested later alone', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  t.mock.method(console, 'warn', () => {});
+  const { store, statusOf } = readyToDownload();
+  store.update((s) => (s.matches[CODE].status = 'downloading')); // interrupted by the restart
+  const lock = lockFile(t, 'steam.json');
+  const valve = new TestValve(store);
+  valve.transfer = () => new Promise<void>(() => {}); // the download goes on for the whole test
+  await flush();
+  lock.release();
+  valve.requestDownload(CODE_2); // a click before the recovery's next try
+  await flush();
+  assert.equal(statusOf(CODE_2), 'downloading');
+  t.mock.timers.tick(1000);
+  await flush();
+  assert.equal(statusOf(CODE), 'available');
+  assert.equal(statusOf(CODE_2), 'downloading');
+  assert.throws(() => valve.requestDownload(CODE_2), { status: 409 });
+});
+
+/** A real sign-in: the OpenID check says `id`, Steam says the name. */
+async function signIn(t: TestContext, auth: AuthService, id: string) {
+  t.mock.method(require('../src/steam/openid'), 'verifyAssertion', async () => id);
+  t.mock.method(require('../src/steam/steam-web-api'), 'playerName', async () => `Name ${id.slice(-1)}`);
+  const state = new URL(new URL(auth.loginUrl()).searchParams.get('openid.return_to')!).searchParams.get('state');
+  return auth.handleReturn(`/api/auth/steam/return?state=${state}`);
+}
+
+/** ME signed in with a complete setup, CODE downloading, CODE_2 queued and CODE_3 skipped, then signed out. */
+async function signedOutWithList(t: TestContext) {
+  setApiKey(t, 'KEY123456');
+  const setup = readyToDownload();
+  const { store, valve } = setup;
+  completeSetup(store, 'tok-a');
+  store.update((s) => {
+    s.lastCheckAt = '2026-12-20T10:00:00.000Z';
+    s.matches[CODE_3] = valveMatch(CODE_3, { matchId: '103', status: 'skipped', demoUrl: 'http://replay.test/103.dem.bz2' });
+  });
+  valve.requestDownload(CODE);
+  valve.requestDownload(CODE_2);
+  await flush();
+  assert.equal(setup.statusOf(CODE), 'downloading');
+  assert.equal(setup.statusOf(CODE_2), 'queued');
+  setup.auth.logout();
+  return setup;
+}
+
+test('sign-out: the same account gets the list back', async (t) => {
+  const { store, valve, auth, demos, transfers } = await signedOutWithList(t);
+  assert.equal(valve.downloads[0].signal.aborted, true);
+  assert.deepEqual(partFiles(), []);
+  assert.equal(valve.status().download, null);
+  assert.equal(new SettingsService().get().steamId, null);
+  const after = structuredClone(store.get());
+  assert.equal(after.matches[CODE].status, 'available');
+  assert.equal(after.matches[CODE].demoUrl, 'http://replay.test/101.dem.bz2');
+  assert.equal(after.matches[CODE_2].status, 'available');
+  assert.equal(after.matches[CODE_2].demoUrl, 'http://replay.test/102.dem.bz2');
+  assert.equal(after.matches[CODE_3].status, 'skipped');
+  assert.equal(after.lastCheckAt, '2026-12-20T10:00:00.000Z');
+  assert.equal(after.listOwner, ME);
+  assert.deepEqual([after.identity, after.gc, after.lastError, after.fetch], [null, null, null, { authCode: null, latestShareCode: null }]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(FILE, 'utf8')), after);
+
+  transfers[0].release();
+  await flush();
+  assert.deepEqual(store.get(), after);
+  assert.equal(demos.added.length, 0);
+
+  assert.equal(await signIn(t, auth, ME), true);
+  const back = store.get();
+  assert.equal(back.identity!.steamId, ME);
+  assert.equal(back.listOwner, null);
+  assert.deepEqual(back.matches, after.matches);
+  assert.equal(back.lastCheckAt, after.lastCheckAt);
+  const status = valve.status();
+  assert.deepEqual(status.matches.map((m) => [m.shareCode, m.status]).sort(), [[CODE, 'available'], [CODE_2, 'available'], [CODE_3, 'skipped']].sort());
+  assert.deepEqual(status.setup, { apiKey: true, matchHistory: false, account: false });
+  assert.equal(JSON.stringify(status).includes('listOwner'), false);
+  assert.deepEqual(JSON.parse(fs.readFileSync(FILE, 'utf8')), back);
+});
+
+test('sign-out: a different account after the sign-out starts empty', async (t) => {
+  const { store, qr, auth } = await signedOutWithList(t);
+  const { flowId } = await qr.start(true);
+  assert.equal(await signIn(t, auth, OTHER), true);
+  const s = store.get();
+  assert.deepEqual({ ...s, identity: null }, emptyState());
+  assert.equal(s.identity!.steamId, OTHER);
+  assert.equal(qr.get(flowId).state, 'cancelled');
+  assert.equal(new SettingsService().get().steamId, OTHER);
+});
+
+test('sign-out: an older steam.json without an owner counts as a different account', async (t) => {
+  const store = new SteamStore();
+  store.clear();
+  store.update((s) => (s.matches[CODE] = valveMatch(CODE, { status: 'available', demoUrl: 'http://replay.test/1' })));
+  const demos = fakeDemos();
+  const qr = new TestQr(store);
+  const auth = new AuthService(store, new SettingsService(), demos, new TestValve(store, undefined, demos, qr), qr);
+  assert.equal(await signIn(t, auth, ME), true);
+  assert.deepEqual(store.get().matches, {});
+  assert.equal(store.get().identity!.steamId, ME);
+});
+
+test('sign-out: a second sign-out and a sign-in as the same account keep the list', async (t) => {
+  const { store, auth } = await signedOutWithList(t);
+  auth.logout();
+  assert.equal(store.get().listOwner, ME);
+  assert.equal(await signIn(t, auth, ME), true);
+  assert.equal(Object.keys(store.get().matches).length, 3);
+  assert.equal(store.get().listOwner, null);
+});
+
+test('sign-out: a locked steam.json stops a sign-in as another account and changes nothing', async (t) => {
+  const { store, auth } = await signedOutWithList(t);
+  const before = structuredClone(store.get());
+  lockFile(t, 'steam.json');
+  await assert.rejects(signIn(t, auth, OTHER), { code: 'EPERM' });
+  assert.deepEqual(store.get(), before);
+  assert.equal(before.listOwner, ME);
+  assert.equal(new SettingsService().get().steamId, null);
+});
+
+test('sign-out: a kept available match downloads after the round trip', async (t) => {
+  const { store, valve, auth, demos, transfers } = await signedOutWithList(t);
+  assert.equal(await signIn(t, auth, ME), true);
+  const status = valve.requestDownload(CODE);
+  assert.equal(status.matches.find((m) => m.shareCode === CODE)!.status, 'downloading');
+  transfers[1].release();
+  await flush();
+  assert.equal(valve.downloads.at(-1)!.url, 'http://replay.test/101.dem.bz2');
+  assert.equal(demos.added.length, 1);
+  assert.deepEqual(demos.added[0].slice(1), ['match730_101.dem', { source: 'valve', shareCode: CODE, playedAt: '2026-12-01T20:00:00.000Z' }]);
+  assert.match(demos.added[0][0], /valve-101-\d+\.dem\.part$/);
+  assert.equal(store.get().matches[CODE].status, 'added');
+  assert.equal(store.get().matches[CODE].demoId, DEMO_ID);
+  assert.deepEqual(valve.sessions, []);
+  assert.deepEqual(partFiles(), []);
+  assert.throws(() => valve.requestDownload(CODE_3), { status: 409 });
 });

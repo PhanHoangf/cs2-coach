@@ -1,7 +1,7 @@
 # Steam login and Valve match fetch
 
 Status: Ready
-Last updated: 2026-12-21
+Last updated: 2026-12-22
 
 ## Request
 "add feature to login with steam and auto fetch valve matches"
@@ -103,7 +103,8 @@ Out of scope:
    match moves to `added` when the demo is in the library and queued for parsing. Fetched demos show a
    "Valve" badge in the Library.
 8. **Sign out.** Clears the Steam identity, the stored Steam token and the fetch credentials, then
-   shows the sign-in wall. Demos, parses and coach reports are kept (A-4). If it fails, the user stays
+   shows the sign-in wall. Demos, parses, coach reports and the fetched Valve match list are kept
+   (A-4). Signing in again with the same account shows the same match list. If it fails, the user stays
    signed in and the page shows "Sign-out failed, try again" (FR-7).
 9. **Switching accounts without signing out.** If a different Steam account signs in, it starts with
    an empty Valve setup and match list, as if the previous account had signed out first. Signing in
@@ -142,10 +143,11 @@ API flips the frontend back to the wall. State lives in signals.
 FR-6 `PUT /api/settings` no longer lets the frontend change `steamId`/`name` to a different account.
 It ignores them or responds 400. "Me" changes only through sign-in and sign-out.
 
-FR-7 `POST /api/auth/steam/logout` deletes the identity, the GC refresh token, the auth code and the
-share-code state from `data/steam.json`. It clears `settings.json` `steamId`/`name`, logs off any
-open GC session, and keeps `index.json`, demos, parses and reports. It stops any running check and
-download, and deletes their temp files.
+FR-7 `POST /api/auth/steam/logout` deletes the identity, the GC refresh token, the auth code, the
+latest share code and the last error from `data/steam.json`. It clears `settings.json`
+`steamId`/`name`, logs off any open GC session, and keeps `index.json`, demos, parses and reports.
+It keeps the fetched match list and `lastCheckAt` (A-4, A-11). It stops any running check and
+download, and deletes their temp files. (List kept: revised 2026-12-22, from BUG-15.)
 If sign-out fails, for example because the saved state can't be written, the user stays signed in and
 the page shows "Sign-out failed, try again". The message goes away once a retry succeeds, and it does
 not come back at the next sign-in. (Added 2026-12-21, from BUG-4.)
@@ -252,8 +254,8 @@ first. The Library shows a "Valve" badge for `source === 'valve'`.
 **Added after M1 (user decisions, 2026-12-21)**
 
 FR-27 Account switch while signed in. When FR-2 accepts an assertion and an identity is already stored:
-- **Different SteamID:** everything FR-7 removes from `data/steam.json` is cleared before the new
-  identity is stored: the Steam token, auth code, latest share code, match list, `lastCheckAt` and
+- **Different SteamID:** everything FR-7 removes from `data/steam.json`, plus the match list and
+  `lastCheckAt` that FR-7 keeps, is cleared before the new identity is stored: the Steam token, auth code, latest share code, match list, `lastCheckAt` and
   last error. Any running check, download or pending QR login is stopped and its temp files are
   deleted. Late results from that work are never stored under the new account. `index.json`, demos,
   parses and reports are kept.
@@ -378,7 +380,10 @@ after a `MATCH_DATA_VERSION` change.
 - A long gap between checks: older matches may already be `expired` when listed (R-3).
 - Mode unknown from the GC: the match is listed as `available` with "mode unknown". No filtering
   after parse (A-6).
-- Logout during a check or download: both are aborted and cleaned up (FR-7).
+- Logout during a check or download: both are aborted and cleaned up (FR-7). Matches left `queued` or
+  `downloading` are kept in the list and handled as in FR-19 (A-11).
+- Sign-out, then a **different** account signs in: the kept match list is cleared, as in FR-27
+  (A-11). Sign-out, then the same account signs in: the list is shown as it was.
 - Two tabs press Check now: one check (FR-14).
 - A demo already uploaded by hand: deduped (FR-21).
 - A coach review or chat answer can't be saved, for example because its file stays locked: the user
@@ -428,9 +433,12 @@ isn't in, a non-persisted "view as" choice remains, using the existing `steamId`
 sign-in. Default chosen because it keeps friends' demos usable without letting the stored identity
 drift from the signed-in account.)
 
-A-4 Sign-out deletes the identity, the token and the fetch credentials, clears `settings.steamId`/`name`
-and shows the wall. Demos, parses and reports are kept. (Revised: it used to keep `settings.steamId`,
-but with a wall there is nothing to use it for, and a stale "me" could leak into the next account.)
+A-4 Sign-out deletes the identity, the GC refresh token, the fetch credentials (auth code and latest
+share code), `settings.steamId`/`name` and the GC session state (any open session is logged off and a
+pending QR login is cancelled), and shows the wall. Demos, parses, reports and the fetched Valve match
+list are kept. (Revised: it used to keep `settings.steamId`, but with a wall there is nothing to use
+it for, and a stale "me" could leak into the next account. Revised 2026-12-22, from BUG-15: the
+match list is kept, by user decision.)
 
 A-5 Signed-in state is global to the install (stored in `data/steam.json`). There are no per-browser
 cookies or sessions. (New. The default was chosen because the app is single-user and local, and
@@ -453,6 +461,18 @@ labels, and changing the prompts would affect reviews for "me" too.)
 
 A-10 The parse time limit is 5 minutes per demo. (Default chosen so that a hanging parse can't block the
 queue forever. The architect may change it after measuring a large real demo, but a limit must exist.)
+
+A-11 Details of the kept match list after sign-out (A-4, FR-7), not asked of the user:
+- `lastCheckAt` is kept with the list, so the "last checked" hint stays true. The last error is
+  deleted, because it usually refers to the deleted token or codes.
+- Matches left `queued` or `downloading` by the stopped download go back to `available`, as FR-19 does
+  at startup. Their stored demo URL is kept, so a kept `available` match can be downloaded after the
+  same account signs in again, without re-entering the codes (FR-17 needs no GC session).
+- The kept list belongs to the account that fetched it. If a different account is the next to sign in,
+  the list and `lastCheckAt` are cleared before its identity is stored, as in FR-27 "Different
+  SteamID". The previous owner's SteamID must therefore survive sign-out in some form (design choice).
+(Defaults chosen because they follow FR-19 and FR-27 and the user's wish to find the same list after
+signing in again. Added 2026-12-22, from BUG-15.)
 
 ## Open questions
 None.
@@ -486,6 +506,10 @@ None.
   (FR-7).
 - 2026-12-21, unsaved coach answers (BUG-5) → accepted: the user sees an error, and losing a chat
   answer is fine. No extra saving or recovery is built. Do not report it as a bug again.
+- 2026-12-22, sign-out and the fetched match list (BUG-15) → sign-out keeps the match list. Signing in
+  again with the same account shows it. Changed: behavior 8, FR-7, FR-27 (wording only), A-4, new
+  A-11, edge cases, acceptance criteria. Reason: the spec did not say, the code cleared the list, and
+  the user expected it to stay.
 
 ## Acceptance criteria
 - [ ] With no Steam identity stored, every page shows the sign-in wall, and every `/api` route except
@@ -513,8 +537,12 @@ None.
       pending login.
 - [ ] The backend is not reachable at the machine's LAN IP by default, and is reachable on
       `localhost:3100`.
-- [ ] Sign-out removes the token and credentials from `data/steam.json`, shows the wall, and keeps all
-      demos and reports.
+- [ ] Sign-out removes the identity, token, auth code, latest share code and last error from
+      `data/steam.json`, shows the wall, and keeps all demos, reports, the match list and `lastCheckAt`.
+- [ ] A-4/A-11: with matches stored for account A (one `available`, one `skipped`, one `downloading`),
+      sign out and sign in again as A: `GET /api/valve/status` lists the same matches with the same
+      statuses, except `downloading`, which is now `available`. The `available` match downloads without
+      re-entering the codes. Sign out and sign in as B instead: B's match list is empty.
 - [ ] FR-7: when `POST /api/auth/steam/logout` fails (e.g. a 500 because `data/steam.json` is locked),
       the topbar still shows "Playing as <name>" and the page shows "Sign-out failed, try again".
       Clicking "Sign out" again with a successful answer shows the wall without the message, and the

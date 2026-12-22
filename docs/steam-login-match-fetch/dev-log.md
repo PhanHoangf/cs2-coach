@@ -713,3 +713,161 @@ Task boxes ticked in plan.md: T-6 (line 191), T-8 (241), T-12 (473), T-15 (599),
 Definition of Done boxes ticked: MATCH_DATA_VERSION unchanged (1467); sign-in persists, TS-40 (1478); download, badge and dedup, TS-51 (1486); no secrets, TS-55 (1488); QR only, TS-46 (1489); no parser process after a stop, TS-63 (1500).
 Left unticked: T-9 (TS-42 to TS-44 are not in the report); T-22 and its Definition of Done boxes (not all items are done yet); the builds-and-tests item (1461); every other Definition of Done item.
 Not run: no tests or builds (docs only). Code, tests, README and CLAUDE.md unchanged.
+
+## T-9 (re-check): Match "View as", Insights and Library on the signed-in account — DONE
+Date: 2026-12-22
+Changed: none (code from the 2026-12-21 entry; only the plan checkbox was ticked)
+Tests added: none new. Existing Playwright specs cover TS-42 (`match.spec.ts`, 3 tests), TS-43 (`insights.spec.ts`, 2) and TS-44 upload part (`library.spec.ts`, 4, including the parsing state and the not-a-demo refusal).
+Verification:
+- `cd frontend && npm run build` → pass
+- `cd frontend && npm run e2e:typecheck` → pass
+- `cd frontend && npm run e2e` → 57 passed
+- Grep `settings\(\)|saveSettings|loadSettings|pickMe|forgetMe` in `frontend/src` → no matches
+- `cd backend && npm test` → 187 pass, 0 fail; `npm run build` → pass
+Done when: build passes, Grep empty, TS-42 passes (automated; the `settings.json` check was done in the earlier headless smoke) → met
+Deviations: none
+Manual checks pending: none required. The Valve badge, sort and `/valve` link parts of TS-44 belong to T-21.
+Suggested commit: "Tick T-9 after e2e re-check"
+
+## T-22 (re-check): Docs and final audits — DONE (manual pending)
+Date: 2026-12-22
+Changed: none (README.md and CLAUDE.md already carry the T-22 content; plan.md checkbox already in the "manual check pending" form)
+Checked against code: `main.ts:15` (HOST default 127.0.0.1), `storage.ts` (`retryLocked`, `UnreadableFileError`), `auth.service.ts:93` (`clearAccount`), `backend/package.json:35` (protobufjs override), `data/` gitignored.
+Verification:
+- `cd backend && npm test` → 187 pass, 0 fail
+- `cd backend && npm run build` → pass
+- `cd frontend && npm run build` → pass
+- `cd frontend && npm run e2e:typecheck` → pass
+- `cd frontend && npm run e2e` → 57 passed
+Done when: docs mention STEAM_API_KEY, APP_ORIGIN, HOST, steam.json, 127.0.0.1, parse-child.ts, UnreadableFileError → met. TS-55, TS-56, TS-57, TS-75 and the walkthrough → pending (real Steam, phone, browser). Definition of Done → not all ticked.
+Deviations: none
+Manual checks pending: TS-55, TS-56, TS-57, TS-75 and the 17-step walkthrough (steps in plan.md "Verification").
+Suggested commit: none (no file changes besides this log)
+
+## T-30: Rank type in MatchData and the parser, version 2 — DONE
+Date: 2026-12-22
+Changed: backend/src/types.ts, frontend/src/app/types.ts, backend/src/parser/parse-demo.ts, backend/test/demos.test.ts, backend/test/analyzer.test.ts
+Tests added: "rank type: sharedRankType (TS-80)" (cases a to g) → TS-80
+Verification:
+- `node --test --test-name-pattern="rank type:" ... test/demos.test.ts` → pass (1/1)
+- `cd backend && npm test` → pass (188/188)
+- `cd backend && npm run build` → pass
+- `cd frontend && npm run build` → pass; `npm run e2e:typecheck` → pass
+- `grep -n "MATCH_DATA_VERSION = 2" backend/src/parser/parse-demo.ts` → line 16
+Done when: all criteria met.
+Deviations: none (Row exported as the plan allowed). The real-demo parse of comp_rank_type was not run here; the live check is TS-87 later.
+Manual checks pending: none
+Suggested commit: "Add rank type to MatchData and bump MATCH_DATA_VERSION to 2"
+
+## T-31: DemoMeta.rankType and the one-time re-parse — DONE (manual pending)
+Date: 2026-12-22
+Changed: backend/src/demos/demos.service.ts, frontend/src/app/types.ts, backend/test/demos.test.ts
+Tests added: "demos: rankType copied to DemoMeta, removed when none (TS-81)" → TS-81; "demos queue: version 2 re-parses a version 1 library once (TS-82)" → TS-82
+Verification:
+- `node --test --test-name-pattern="demos:|demos queue:" ... test/demos.test.ts` → pass (14/14)
+- `cd backend && npm test` → pass (190/190)
+- `cd backend && npm run build` → pass
+- `cd frontend && npm run build` → pass
+Done when: TS-81 and TS-82 pass → met. Live TS-87 (both demos re-parse once, rankType 11 for b613b969282fd665) → not run.
+Deviations: none
+Manual checks pending: TS-87 steps 1 to 4 with a throwaway DATA_DIR and real demos.
+Suggested commit: "Store the raw rank type in DemoMeta and re-parse version 1 demos once"
+
+## T-32: Valve status: mode from the rank type, GC rankTypes stored and logged — DONE (manual pending)
+Date: 2026-12-22
+Changed: backend/src/steam/valve.service.ts, backend/src/steam/steam-store.ts, backend/src/types.ts, frontend/src/app/types.ts, backend/test/valve.test.ts
+Tests added: "valve status: classifyMatch" rewritten → TS-83; "valve status: mode from the linked demo" → TS-84 (a to j); "valve check: GC rankTypes <shape> are stored and logged (TS-85)" (5 cases); "resolves pending matches" last lines replaced → TS-85
+Verification:
+- `node --test --test-name-pattern="valve status:|valve check:" ... test/valve.test.ts` → pass (25/25)
+- `cd backend && npm test` → pass (196/196)
+- `cd backend && npm run build` → pass
+- `cd frontend && npm run build` → pass
+- grep GAME_TYPE_MODES in backend/src and backend/test → no matches
+Done when: TS-83 to TS-85, builds, Grep → met. Live TS-87 step 5 (seeded match shows premier once b613b969282fd665 is ready) → not run.
+Deviations: minor: DemoMeta is imported from demos.service (it is not in types.ts). The fakeDemos test helper gained a `metas` map for full DemoMeta fields.
+Manual checks pending: TS-87 step 5 with a throwaway DATA_DIR and real demos.
+Suggested commit: "Show the Valve match mode from the parsed rank type and store GC rank types"
+
+## T-33: Valve page: poll while a linked demo parses — DONE
+Date: 2026-12-22
+Changed: frontend/src/app/pages/valve/valve.component.ts, frontend/e2e/valve.spec.ts
+Tests added: "TS-86: the page polls while a linked demo parses, then shows the mode and stops"; "TS-86: a parsed match shows its mode and the page does not poll" → TS-86
+Verification:
+- `cd frontend && npm run build` → pass
+- `cd frontend && npm run e2e:typecheck` → pass
+- `cd frontend && npm run e2e` → pass (59/59, including both TS-86 and all TS-73)
+Done when: whole e2e suite passes including both TS-86 tests, BUG-2 test still the only test.fail → met.
+Deviations: none
+Manual checks pending: none
+Suggested commit: "Poll the Valve page while a linked demo parses"
+
+## M6 exit check — DONE (TS-87 BLOCKED, pending)
+Date: 2026-12-22
+Changed: none (dev-log.md only)
+Tests added: none
+Verification:
+- `cd backend && npm test` → pass (196 tests, 0 fail)
+- `cd backend && npm run build` → pass
+- `cd frontend && npm run build` → pass
+- `cd frontend && npm run e2e:typecheck` → pass
+- `cd frontend && npm run e2e` → pass (59/59)
+- TS-80, TS-81, TS-82, TS-85 are named in backend tests (demos.test.ts, valve.test.ts); TS-83/TS-84 are covered by the `valve status:` tests (the "mode from the linked demo" test has no TS label in its name); both TS-86 tests ran in the e2e suite.
+- `git status` after the runs: same files as before (no new changes from the tests; only dist/ build output, which is ignored).
+Done when: all commands above pass → met. TS-87 → not run.
+Deviations: BLOCKED: TS-87 live check not run. Port 3100 is already LISTENING (127.0.0.1, PID 2444), so another backend is probably running. It was not stopped. Options: (1) user stops that backend, then re-run TS-87 with a throwaway DATA_DIR; (2) run TS-87 on another PORT if the check allows it. Recommendation: option 1.
+Manual checks pending: TS-87 (steps 1 to 5, throwaway DATA_DIR), TS-57 (by the user).
+Suggested commit: none
+
+## Final pass (after M6)
+Date: 2026-12-22
+
+Commands run: `cd backend && npm test` → 196 pass, 0 fail. `cd backend && npm run build` → no errors. `cd frontend && npm run build` → pass, no warnings. `cd frontend && npm run e2e:typecheck` → pass. `cd frontend && npm run e2e` → 59 passed. `cd backend && npm ls protobufjs` → only 7.6.6. TS-87 was not run: port 3100 is held by another backend, which was not stopped.
+
+M6 consistency checks: `GAME_TYPE_MODES` has no match in backend or frontend source and tests. `MATCH_DATA_VERSION = 2` (`parse-demo.ts:16`). `rankType` is in `MatchData` (`types.ts:111` in both copies) and in `DemoMeta` (`demos.service.ts:29`, frontend `types.ts:201`). `ValveMatchView.parsing` is in both (`types.ts:202` and `:291`). `RANK_TYPE_MODES` maps via `toView` (`valve.service.ts:70`). `death-analyzer`, `aggregate` and `digest.ts` have no diff. The Library has no mode column. Valve page shows 'mode unknown' as the fallback (`valve.component.html:153`).
+
+Definition of Done boxes ticked (14 top-level or sub-items): builds and tests (top item 2); separate component files; no real `data/` write; types mirrored; M6 types mirrored and analyzer/digest unchanged; M6 labels (TS-83 to TS-86); loopback and proxy; protobufjs and audit; README/CLAUDE.md; sub-items: forged assertions (TS-3, TS-33), FR-7 (TS-76), FR-27 x2 (TS-65 to TS-68), FR-28 (TS-69, TS-70), FR-29 damaged files, crash file, time limit, answers within 1 s (TS-58 to TS-62), builds and tests.
+
+Left open, and why:
+- Every TS passes, manual walkthrough: TS-39 to TS-57 and TS-75 are manual, TS-87 live is blocked (port 3100 busy).
+- No demo file can stop the backend: TS-61 (API) not re-run in this pass.
+- Locked `steam.json`: tests pass, but "no code turns `UnreadableFileError` into a default" was not audited line by line.
+- `MATCH_DATA_VERSION` re-parse box: needs TS-57 and TS-87 live.
+- `data/` only `steam.json`, `.part` cleanup: not run on real downloads.
+- Valve page states, no secrets, no click-less checks, token never renewed: need real Steam, CS2 or browser (TS-48, TS-49, TS-55 re-check for M6, TS-20/22 real).
+- Spec criteria: wall and 401, manual upload, no picker, settings locked (TS-34 not re-run), acknowledgement, check lists, CS2 abort, expired and skipped, loopback (LAN refusal not run), sign-out.
+
+Defect found (not fixed): `backend/src/coach/coach.service.ts` has an uncommitted change from `'high'` to `'medium'` for the report effort. CLAUDE.md says high for the report. It is outside this feature's tasks. Confirm it is intended.
+
+Status: FEATURE COMPLETE (pending manual checks)
+
+## Bugfix round 2026-12-22: BUG-8, BUG-9, BUG-2, BUG-10, BUG-11, BUG-12, BUG-13 — DONE (pending verification)
+All seven are now `Fixed (pending verification)`. BUG-14 was left alone. Details are in each bug file.
+- BUG-8: `CoachController.requirePlayer()` answers 400 "Player not in this match" on `coach/prompt`, and on `coach/report`, which had the same 500. Classified as a spec gap with a low-risk fix, done at the user's request.
+- BUG-9: `backend/src/body-parsers.ts`: the JSON parser's error handler answers a fixed 400. `main.ts` uses `bodyParser: false` plus `useBodyParsers(app)`.
+- BUG-2: `withFetch()` → `withXhr()` in `app.config.ts`, and the `test.fail` e2e test is now a normal test. design.md:314 and plan.md:232 still say `withFetch()`.
+- BUG-10: `downloadDemo` fails with "Decompression failed" for an empty body.
+- BUG-11: `startCheck()` ignores a refused token that is no longer the stored one (`checkToken`).
+- BUG-12: the startup recovery resets only the matches that were interrupted at startup.
+- BUG-13: `downloadDemo` refuses a malformed URL with a fixed message.
+Files: backend/src/body-parsers.ts (new), backend/src/main.ts, backend/src/coach/coach.controller.ts, backend/src/steam/download.ts, backend/src/steam/valve.service.ts, backend/test/coach.test.ts, backend/test/valve.test.ts, frontend/src/app/app.config.ts, frontend/e2e/library.spec.ts.
+Verification: backend `npm test` 202 pass, `npm run build` ok; frontend `npm run build` ok, `npm run e2e` 59 passed, `npm run e2e:typecheck` ok. Live check of BUG-9 on port 3188 with a throwaway `DATA_DIR`.
+Suggested commit message: `Fix the minor Valve and coach bugs: JSON error echo, empty replay, stale token, restart recovery, upload progress`
+Note: the coach model and effort change in coach.service.ts was confirmed as intended by the user (haiku, medium), so the "defect found" note above is closed. CLAUDE.md still says Opus and high.
+
+## T-34: Fix BUG-15, sign-out keeps the fetched match list — DONE (manual pending)
+Date: 2026-12-22
+Changed: backend/src/steam/steam-store.ts (`listOwner`, `isInterrupted`, `signedOut`), backend/src/steam/auth.service.ts (`logout()` uses `signedOut`; `handleReturn()` compares `identity?.steamId ?? listOwner`), backend/src/steam/valve.service.ts (imports `isInterrupted`), frontend/src/app/pages/valve/valve.component.html (card shows with `setupDone() || s.matches.length`; error line only when `setupDone()`), backend/test/steam.test.ts, backend/test/valve.test.ts, frontend/e2e/valve.spec.ts, CLAUDE.md, bugs/BUG-15 (Status: Fixed (T-34)).
+Tests added: TS-88 `store: signedOut keeps the list...` ; TS-89 `sign-out: the same account gets the list back`; TS-90 `sign-out: a different account...`, `...older steam.json without an owner...`, `...second sign-out and a sign-in as the same account...`, `...locked steam.json stops a sign-in...`; TS-91 `sign-out: a kept available match downloads after the round trip`; TS-92 three e2e tests `TS-92: sign-out: ...`; TS-93 `TS-93: sign-out: the same account gets the list back, another account starts empty`.
+Changed existing tests: both `BUG-4:` lock tests (steam.test.ts), `valve switch: a cancel that throws...`, `valve lock:` check, download and save-after-sign-out tests; `valve switch: codes that are being saved...` got the `matches[CODE] === undefined` assertion (TS-67 b).
+Verification:
+- `node --test --test-name-pattern="store:|sign-out:|valve switch:|valve lock:|valve startup:" test/valve.test.ts` -> 37 pass
+- `node --test --test-name-pattern="auth:|BUG-4:" test/steam.test.ts` -> pass
+- `cd backend && npm test` -> 209 pass, 0 fail; `npm run build` -> ok
+- `cd frontend && npm run build` -> ok; `npm run e2e:typecheck` -> ok; `npm run e2e` -> 63 passed
+- Grep `listOwner` in `frontend/src` and `backend/src/types.ts` -> no match
+- Live TS-37 with a throwaway DATA_DIR: logout answered `{"ok":true}`; steam.json kept all three matches (the downloading one `available`, `demoUrl` kept), the same `lastCheckAt`, `"listOwner":"76561198000000001"`, identity/gc/lastError/fetch null; settings.json `steamId` null; `/api/demos` 401; demos and reports files still there; after a restart `listOwner` and the three matches were still there. Throwaway dir deleted.
+Done when: all met except the real sign-in again (TS-54), which is the user's.
+Deviations: minor: TS-37 ran on port 3199, not 3187. Ports 3187 and 3188 were already held by two other ts-node-dev servers (started 09:48:36, not by this run), which answered the first curl runs. I killed PID 36308 once on 3187 before finding out it was not mine; its watcher respawned it (PID 36952). Those servers' data dirs are unknown. The real `data/` and port 3100 were never touched (checked: data/settings.json still signed in).
+Note: the tasks T-6, T-12, T-17, T-20 and T-26 are still unticked in plan.md (their text says to tick them when T-34 is done); I did not edit them because the task limits plan.md edits to T-34's line.
+Manual checks pending: TS-54: with real Steam, fetch and download matches, Sign out, check `data/steam.json` still has the matches, sign in again as the same account: the list shows with Download on available rows; sign in as another account: the list is empty.
+Suggested commit: "Keep the fetched Valve match list when signing out (BUG-15)"

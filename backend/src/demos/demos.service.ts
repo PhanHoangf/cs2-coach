@@ -26,6 +26,7 @@ export interface DemoMeta {
   source?: 'upload' | 'valve';
   shareCode?: string;
   playedAt?: string; // ISO
+  rankType?: number; // raw CS2 rank type from MatchData (ADR-7)
 }
 
 export type DemoExtra = Pick<DemoMeta, 'source' | 'shareCode' | 'playedAt'>;
@@ -63,10 +64,20 @@ export class DemosService {
 
   constructor() {
     // Re-queue anything interrupted by a restart, and re-parse old cache versions.
+    // A ready demo whose index entry lost its rank type gets it back from the parsed file (no re-parse).
+    let changed = false;
     for (const m of Object.values(this.index)) {
       if (m.status !== 'ready' && m.status !== 'error') this.enqueue(m.id);
-      else if (m.status === 'ready' && this.needsParse(m.id)) this.enqueue(m.id);
+      else if (m.status === 'ready') {
+        const parsed = this.readParsed(m.id);
+        if (parsed.stale) this.enqueue(m.id);
+        else if (parsed.rankType !== undefined && m.rankType !== parsed.rankType) {
+          m.rankType = parsed.rankType;
+          changed = true;
+        }
+      }
     }
+    if (changed) this.save();
   }
 
   list(): DemoMeta[] {
@@ -137,13 +148,20 @@ export class DemosService {
     return path.join(DIRS.parsed, `${id}.json`);
   }
 
-  /** Whether the parsed file is missing, damaged or from another version. */
-  private needsParse(id: string): boolean {
+  /**
+   * Whether the parsed file is missing, damaged or from another version, and its rank type if it has one.
+   * `rankType` is undefined when the file has none (or could not be read).
+   */
+  private readParsed(id: string): { stale: boolean; rankType?: number } {
     try {
-      return readJson<{ version?: number }>(this.parsedFile(id), {}).version !== MATCH_DATA_VERSION;
+      const p = readJson<{ version?: number; rankType?: number | null }>(this.parsedFile(id), {});
+      return {
+        stale: p.version !== MATCH_DATA_VERSION,
+        rankType: typeof p.rankType === 'number' ? p.rankType : undefined,
+      };
     } catch (e: any) {
       console.error(`${e.message} (parsed match)`);
-      return e.damaged; // a locked file is probably fine, and match() reads it again later
+      return { stale: !!e.damaged }; // a locked file is probably fine, and match() reads it again later
     }
   }
 
@@ -190,6 +208,8 @@ export class DemosService {
         teamA: data.players.filter((p) => p.team === 'A').map((p) => p.steamId),
         teamB: data.players.filter((p) => p.team === 'B').map((p) => p.steamId),
       });
+      if (typeof data.rankType === 'number') m.rankType = data.rankType;
+      else delete m.rankType;
     } catch (e: any) {
       m.status = 'error';
       m.error = String(e?.message ?? e);
