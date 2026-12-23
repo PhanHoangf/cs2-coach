@@ -3,7 +3,7 @@
 Review your CS2 demos without starting the game:
 
 - **My deaths**: every death tagged with why it likely happened (untraded, isolated, crossfired, flashed by enemy or by your own team, opening, early/late, moving, unused utility, lost to a cheaper buy), shown with a top-down freeze frame of everyone's position.
-- **Aim stats**: approximate crosshair placement, time to first hit, time to kill, accuracy and counter-strafing, per weapon class and compared with the other players, on the match page (Aim tab) and pooled across demos in Insights.
+- **Aim stats**: crosshair placement, time to damage, accuracy (enemy in sight), spray accuracy, headshot accuracy and counter-strafing, per weapon class and compared with the other players, on the match page (Aim tab) and pooled across demos in Insights.
 - **AI coach**: Claude reads the match from your point of view and writes a game-sense review that cites round numbers. You can ask follow-up questions.
 - **Insights**: your death patterns across every demo you've added.
 
@@ -44,6 +44,23 @@ The tables are created when the backend starts. Without `DATABASE_URL` or `STEAM
 **Failed parse.** Re-upload a demo whose parse failed to retry it.
 
 Two backends on one database are not supported. Stop `npm run dev` before starting another backend on the same `DATABASE_URL`.
+
+## Map data setup
+The aim stats that depend on line of sight (all but headshot accuracy) need map geometry. Without it a map shows "–" for those five stats and the page says why.
+
+```powershell
+cd backend
+npm run maps:setup
+```
+This downloads the geometry once (about 1 minute, 47 MB, needs the network) from awpy-data, checks its sha256 and stores it in `data/maps/`. Then restart the backend: demos parsed without geometry, or with older geometry, are re-parsed on start.
+
+- Radar images: the same command also downloads `images.zip` (3 MB) into `data/maps/radars/`. The Deaths tab then draws each death on the real radar image, like Leetify's 2D replay. Without the images it draws a plain outline of the map instead.
+- Offline: `npm run maps:setup -- --zip <geometry.zip> --manifest <manifest.json> [--images <images.zip>]` installs from files you downloaded yourself. `--manifest <manifest.json> --images <images.zip>` installs only the radar images. All files are on the awpy-data release page.
+- Optional: set `CS2_DIR` in `backend/.env` to your CS2 install folder (read only). Setup then records the game version, and `npm run maps:status` can tell when a CS2 update makes the data stale.
+- `npm run maps:status` prints the installed data and warns when it may be stale. `npm run maps:status -- --online` also checks for a newer awpy-data release. It only warns and never changes anything.
+- Fallback if the download is not available: run awpy-data's `pipeline.py` with Source2Viewer-CLI 21.2, installed outside this repo, then `npm run maps:setup -- --dir <output folder>`.
+
+Terms: the awpy-data scripts are MIT licensed. The meshes are derived from Valve's maps, so use them locally only. They are never committed (`data/` is gitignored).
 
 ## Run
 

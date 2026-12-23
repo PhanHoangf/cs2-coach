@@ -291,3 +291,37 @@ test('Round references in the coach text link to deaths in those rounds only', a
   await page.locator('a.rref').click();
   await expect(page.locator('.stagebar .title')).toContainText('R1');
 });
+
+// A 1x1 red PNG: stretched over the canvas it makes the radar easy to detect.
+const RED_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64');
+const RADAR = { x: -3230, y: 1713, scale: 5, hasLower: false };
+
+/** The red channel of a canvas pixel, 5 px in from the top left. */
+const cornerRed = (page: Page) =>
+  page.locator('app-snapshot canvas').evaluate((cv: HTMLCanvasElement) => {
+    const d = cv.getContext('2d')!.getImageData(5, 5, 1, 1).data;
+    return { r: d[0], g: d[1], a: d[3] };
+  });
+
+test('Deaths tab draws the radar image as the map when it is installed', async ({ page, api }) => {
+  api.auth(signedIn());
+  api.on(MATCH, { json: { ...match(), radar: RADAR } });
+  api.on(DEATHS, { json: deaths(ME, { tags: WORDED_TAGS }) });
+  await page.route('**/api/maps/de_mirage/radar', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: RED_PNG }));
+  await page.goto(`/match/${DEMO_ID}`);
+  await page.getByRole('button', { name: 'My deaths' }).click();
+  await expect(page.getByText('Killed by Al')).toBeVisible();
+  await expect.poll(() => cornerRed(page)).toMatchObject({ a: 255 });
+  expect((await cornerRed(page)).r).toBeGreaterThan(200);
+});
+
+test('Deaths tab keeps the outline map when the radar image is not installed', async ({ page, api }) => {
+  api.auth(signedIn());
+  api.on(MATCH, { json: match() });
+  api.on(DEATHS, { json: deaths(ME, { tags: WORDED_TAGS }) });
+  await page.goto(`/match/${DEMO_ID}`);
+  await page.getByRole('button', { name: 'My deaths' }).click();
+  await expect(page.getByText('Killed by Al')).toBeVisible();
+  expect(api.calls.filter((c) => c.includes('/radar'))).toEqual([]);
+  expect((await cornerRed(page)).a).toBe(0); // nothing painted in the corner
+});

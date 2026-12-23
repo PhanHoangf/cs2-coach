@@ -1,7 +1,10 @@
-import { BadRequestException, Controller, Delete, Get, Injectable, NotFoundException, Param, PipeTransform, Post, Query, UploadedFiles, UseInterceptors } from '@nestjs/common';
+import * as fs from 'fs';
+import { BadRequestException, Controller, Delete, Get, Header, Injectable, NotFoundException, Param, PipeTransform, Post, Query, StreamableFile, UploadedFiles, UseInterceptors } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { DIRS } from '../storage';
+import { loadWalls } from '../maps/map-walls';
+import { radarPath, radarView } from '../maps/radar';
 import { DemosService } from './demos.service';
 import { analyzeDeaths } from '../analysis/death-analyzer';
 import { playerStats, summarizeDeaths } from '../analysis/aggregate';
@@ -63,7 +66,18 @@ export class DemosController {
       kills: m.kills.map(({ snapshot, ...k }) => k),
       walkable: m.walkable,
       bounds: m.bounds,
+      walls: m.map ? loadWalls(DIRS.maps, m.map, id, m.walkable) : null,
+      radar: m.map ? radarView(DIRS.maps, m.map) : null,
     };
+  }
+
+  /** The radar image of a map (`?level=lower` for the lower level), from the images that `maps:setup` installed. */
+  @Get('maps/:map/radar')
+  @Header('Cache-Control', 'private, max-age=3600')
+  radar(@Param('map') map: string, @Query('level') level?: string) {
+    const file = radarPath(DIRS.maps, map, level === 'lower');
+    if (!file || !fs.existsSync(file)) throw new NotFoundException('No radar image for this map');
+    return new StreamableFile(fs.readFileSync(file), { type: 'image/png' });
   }
 
   @Get('demos/:id/deaths')
@@ -86,6 +100,7 @@ export class DemosController {
     const perDemo: InsightsResponse['demos'] = [];
     const pool: AimSamples[] = [];
     const reanalysing: InsightsResponse['reanalysing'] = [];
+    const noMapData: InsightsResponse['noMapData'] = [];
     for (const id of this.demos.readyIds()) {
       const m = await this.demos.match(id);
       if (!m.players.some((p) => p.steamId === sid)) continue;
@@ -98,8 +113,11 @@ export class DemosController {
       const me = playerStats(m).find((p) => p.steamId === sid);
       const samples = collectAimSamples(m, sid);
       pool.push(samples);
+      const mapData = m.geometryId !== null;
+      if (!mapData) noMapData.push({ id, map: m.map ?? null });
       const meta = this.demos.meta(id);
       perDemo.push({
+        mapData,
         id, map: m.map, playedAt: meta.playedAt ?? meta.uploadedAt, deaths: d.length, kills: me?.kills ?? 0, adr: me?.adr ?? 0,
         summary: summarizeDeaths(d), aim: summarizeAim([samples]).overall,
       });
@@ -109,6 +127,6 @@ export class DemosController {
         reanalysing.push({ id: meta.id, map: meta.map ?? null });
       }
     }
-    return { steamId: sid, demos: perDemo, summary: summarizeDeaths(all), aim: pool.length ? summarizeAim(pool) : null, reanalysing };
+    return { steamId: sid, demos: perDemo, summary: summarizeDeaths(all), aim: pool.length ? summarizeAim(pool) : null, reanalysing, noMapData };
   }
 }

@@ -2,7 +2,7 @@
   @if (label()) {
     <h3 class="mb-3.5">{{ label() }}</h3>
   }
-  <!-- Five instruments in one strip, split by hairlines; wraps to fewer columns on narrow screens. -->
+  <!-- Six instruments in one strip, split by hairlines; wraps to fewer columns on narrow screens. -->
   <dl class="m-0 grid grid-cols-[repeat(auto-fit,minmax(168px,1fr))] gap-y-[18px]">
     @for (r of rows(); track r.name) {
       <div
@@ -81,6 +81,11 @@
         >
       }
     }
-    <span class="ml-auto max-[640px]:ml-0">Approximate values from the demo.</span>
+    <span class="ml-auto flex flex-wrap gap-x-3 max-[640px]:ml-0">
+      @if (!mapData()) {
+        <span>{{ noMapDataNote }}</span>
+      }
+      <span>Approximate values from the demo.</span>
+    </span>
   </p>
 </section>

@@ -1,7 +1,16 @@
 import { DecimalPipe } from '@angular/common';
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { ApiService } from '../../api.service';
-import { classRows } from '../../aim-format';
+import {
+  ACCURACY_TIP,
+  HEAD_TIP,
+  NO_MAP_DATA_NOTE,
+  PLACEMENT_TIP,
+  SPRAY_TIP,
+  STRAFE_TIP,
+  TTD_TIP,
+  classRows,
+} from '../../aim-format';
 import { AimMetrics, AimResponse, MatchOverview } from '../../types';
 import { AimRow, AimTableComponent } from '../aim-table/aim-table.component';
 
@@ -20,7 +29,7 @@ interface Tile {
 
 const short = (v: number | null, unit: string, digits = 0) => (v === null ? null : `${v.toFixed(digits)}${unit}`);
 
-/** Lower is better for placement, first hit and time to kill. */
+/** Lower is better for placement and time to damage. */
 function tone(own: number | null, avg: number | null): Tile['tone'] {
   if (own === null || avg === null || own === avg) return null;
   return own < avg ? 'good' : 'bad';
@@ -52,48 +61,62 @@ export class AimTabComponent {
     const avg: AimMetrics | null = this.data()?.match ?? null;
     const dash = (v: string | null) => v ?? '–';
     const vs = (v: string | null, fallback: string) => (v ? `match avg ${v}` : fallback);
+    const mapData = this.data()?.mapData ?? true;
+    // Sight-based values need map geometry; without it they read "–" with a note.
+    const sight = (tile: Tile): Tile =>
+      mapData ? tile : { ...tile, value: '–', note: NO_MAP_DATA_NOTE, tone: null };
     return [
-      {
-        label: 'Placement',
-        tip: "Angle the player's aim moved between first spotting the enemy and the first hit. Lower is better. Approximate: based on the demo's spotted flag; duels where it turned on too late are left out.",
+      sight({
+        label: 'Crosshair placement',
+        tip: PLACEMENT_TIP,
         value: dash(short(o.placement.deg, '°', 1)),
         note: vs(short(avg?.placement.deg ?? null, '°', 1), `${o.placement.n} duels`),
         tone: tone(o.placement.deg, avg?.placement.deg ?? null),
-      },
-      {
-        label: 'First hit',
-        tip: "Time from the first shot of the player's opening burst to the first hit on that enemy. Not reaction time.",
-        value: dash(short(o.firstHit.ms, ' ms')),
-        note: vs(short(avg?.firstHit.ms ?? null, ' ms'), `${o.firstHit.n} duels`),
-        tone: tone(o.firstHit.ms, avg?.firstHit.ms ?? null),
-      },
-      {
-        label: 'Time to kill',
-        tip: 'Time from the first hit on an enemy to the kill.',
-        value: dash(short(o.ttk.ms, ' ms')),
-        note: vs(short(avg?.ttk.ms ?? null, ' ms'), `${o.ttk.n} kills`),
-        tone: tone(o.ttk.ms, avg?.ttk.ms ?? null),
-      },
-      {
-        label: 'Accuracy',
-        tip: 'Share of shots that hit an enemy.',
+      }),
+      sight({
+        label: 'Time to damage',
+        tip: TTD_TIP,
+        value: dash(short(o.ttd.ms, ' ms')),
+        note: vs(short(avg?.ttd.ms ?? null, ' ms'), `${o.ttd.n} duels`),
+        tone: tone(o.ttd.ms, avg?.ttd.ms ?? null),
+      }),
+      sight({
+        label: 'Accuracy (enemy spotted)',
+        tip: ACCURACY_TIP,
         value: dash(short(o.accuracy.pct, '%')),
         note: `${o.accuracy.hits} of ${o.accuracy.shots} shots`,
         tone: null,
-      },
+      }),
+      sight({
+        label: 'Spray accuracy',
+        tip: SPRAY_TIP,
+        value: dash(short(o.sprayAccuracy.pct, '%')),
+        note: `${o.sprayAccuracy.hits} of ${o.sprayAccuracy.shots} spray shots`,
+        tone: null,
+      }),
       {
-        label: 'Counter-strafe',
-        tip: 'Share of shots fired while nearly standing still.',
-        value: dash(short(o.counterStrafe.pct, '%')),
-        note: o.counterStrafe.medianSpeed === null ? `${o.counterStrafe.n} shots` : `median ${Math.round(o.counterStrafe.medianSpeed)} u/s`,
+        label: 'Headshot accuracy',
+        tip: HEAD_TIP,
+        value: dash(short(o.headAccuracy.pct, '%')),
+        note: `${o.headAccuracy.head} of ${o.headAccuracy.hits} hits`,
         tone: null,
       },
+      sight({
+        label: 'Counter-strafing',
+        tip: STRAFE_TIP,
+        value: dash(short(o.counterStrafe.pct, '%')),
+        note:
+          o.counterStrafe.medianSpeed === null
+            ? `${o.counterStrafe.n} shots`
+            : `median ${Math.round(o.counterStrafe.medianSpeed)} u/s`,
+        tone: null,
+      }),
     ];
   });
 
   private team = computed(() => this.match()?.players.find((p) => p.steamId === this.subject())?.team ?? null);
 
-  /** The viewed player's team: opening duels, traded deaths and first hit. */
+  /** The viewed player's team: opening duels, traded deaths and time to damage. */
   duelRows = computed(() => {
     const m = this.match();
     const team = this.team();
@@ -107,7 +130,7 @@ export class AimTabComponent {
         won: p.openingKills,
         lost: p.openingDeaths,
         traded: p.tradedDeathPct,
-        firstHit: aim.get(p.steamId)?.firstHit.ms ?? null,
+        ttd: aim.get(p.steamId)?.ttd.ms ?? null,
       }));
   });
 

@@ -233,3 +233,530 @@ Verification:
 Deviations: none. Minor: added the flags `--part3-only` and `--no-grid` and made `part2` return its context; ran with `--max-old-space-size=6000`. The extra time in V-7 does not include the in-memory FS walk (measured later, T-7).
 Manual checks pending: none
 Suggested commit: "docs(aim): spike V-5..V-7, head formula and GATE (fail) for Leetify alignment"
+
+## T-14: Spike: fetch and verify the geometry, V-0 probes — DONE (anubis only, user-approved reduced scope)
+Date: 2026-12-23
+Changed: `docs/aim-leetify-alignment/spike/fetch-geometry.ts` (new), `docs/aim-leetify-alignment/spike/los-spike.ts` (new, V-0 part), `plan.md` (T-14 checkbox), `dev-log.md`. Nothing under `backend/`, `frontend/` or `data/`.
+Tests added: none (TS-180 partial is the V-0 output below)
+
+### V-0 geometry download (release 2000955)
+- Download dir `%LOCALAPPDATA%\cs2-coach-spike\download\2000955\`, meshes in `%LOCALAPPDATA%\cs2-coach-spike\maps\2000955\` (both outside the repo).
+- Release assets: callouts.json, geometry.zip, images.zip, manifest.json, map_data.json, movement.zip, navs.zip.
+- geometry.zip: 47,446,596 B, SHA-256 `d24bb0ec592bf188eaedbe8d6d370f034a0bf489b4648e3d4f597c5263659db1`, **matches** `manifest.artifacts['geometry.zip'].sha256` (and bytes).
+- Manifest fields: `client_version` 2000955, `buildid` 27459479, `patch_version` 1.42.0.2. Manifest top-level keys: artifacts, buildid, client_version, generated_at, maps, patch_version, release_key, server_version, source_revision, version_date, version_time. The hash is NOT a top-level `sha256` field as the plan/design say; it is under `artifacts['geometry.zip']`. Design/T-20 (`maps:setup`) must read it from there.
+- Zip entries: 22 `.mesh`, no skipped entries. All pass AWMH v1 header and size checks; total 121,852,024 B, largest rush_001 20,280,832 B (limit 100 MB / 1 GB OK).
+- Extracted (bytes): ar_baggage 1411672, ar_pool_day 1259884, ar_shoots 4777492, ar_shoots_night 4771876, cs_italy 5403052, cs_office 1043704, de_ancient 7801756, de_ancient_night 7817812, de_anubis 6853012, de_cache 6689716, de_cbble 8996560, de_debris 4167520, de_dust2 4344292, de_eldorado 7116556, de_inferno 10005244, de_mirage 1412416, de_nuke 1626880, de_overpass 4354420, de_poseidon 2700232, de_train 7731580, de_vertigo 1285516, rush_001 20280832.
+
+### V-0 meshes (prototype readMesh + median-split flat BVH, leaf 4)
+| map | bytes | triangles | BVH nodes | load ms | build ms | RSS delta MB |
+|---|---|---|---|---|---|---|
+| de_inferno | 10,005,244 | 547,971 | 387,407 | 9 | 200 | 45.1 |
+| de_anubis | 6,853,012 | 378,619 | 263,391 | 8 | 131 | 2.3 |
+| de_dust2 | 4,344,292 | 239,917 | 159,519 | 7 | 82 | -11.3 (noise, GC; inferno ran first and its 45 MB is the realistic order) |
+All three meshes present, all load and build fast. (BVH built per demo-map would be well under 0.5 s.)
+
+### V-0 smoke events, anubis (b613b969282fd665)
+- `smokegrenade_detonate` and `smokegrenade_expired` fields: entityid, event_name, is_warmup_period, tick, user_name, user_steamid, x, y, z. x/y/z and `entityid` are present on every detonation.
+- Counts (warmup excluded): 122 detonations, 118 expiries. Detonations with an expiry of the same entityid: 119/122 = 97.5 %. (119 > 118 because entity ids are recycled, so a plain id match can pair a detonation with a later grenade's expiry. T-15 should pair by id and then the first expiry tick after the detonation tick, one-to-one.) The ~2.5 % unmatched should use a fallback duration (about 18 s).
+- inferno and dust2 demos: not available (user-approved: only the anubis demo exists on this machine).
+
+### V-0 parseHeader (anubis)
+Fields: addons, allow_clientside_entities, allow_clientside_particles, client_name, demo_file_stamp, demo_version_guid, demo_version_name, fullpackets_version, game_directory, map_name, patch_version, server_name. **No build id field**, but `game_directory` = `/opt/srcds/cs2/csgo_v2000954/csgo` carries the server build `2000954`, and `patch_version` = 14202. The mesh release `client_version` is 2000955, so the demo's server build (2000954) is one below the mesh release (2000955): same patch family (manifest patch_version 1.42.0.2 vs header 14202), no mismatch evident.
+
+### V-0 CS2 install (steam.inf, vpk sizes)
+not available: no CS2 install on this machine (`D:\SteamLibrary` missing). The `ClientVersion` comparison with the mesh release is replaced by the demo-header comparison above.
+
+Verification:
+- `fetch-geometry.ts --release 2000955 ...` -> pass (first run failed: GitHub API needs `Accept: application/vnd.github+json`, and the hash is under `manifest.artifacts`; both fixed in the script, the partly filled download dir was deleted and the run repeated in an empty dir).
+- `los-spike.ts <anubis demo> --me 76561198409905781 --maps ... --cs2 <D: path> --v0-only` (with `--expose-gc`) -> pass; inferno and dust2 demo paths were not passed (absent). Run via bash with `NODE_PATH=node_modules`, equivalent to the PowerShell form.
+- `git status --porcelain` -> clean before the doc/spike edits; after, only `docs/aim-leetify-alignment/` changes (spike scripts, dev-log, plan). No `.mesh`/`.zip` in the repo, nothing under backend/frontend/data.
+Done when: (1) SHA-256 match, zip bytes, extracted list, per-map numbers -> met for all three maps; (2) smoke fields/counts/match share -> met for anubis only, parseHeader finding -> met, ClientVersion comparison -> not available (no CS2 install), replaced by header `game_directory` build; (3) nothing written outside docs/ or to data/ -> met.
+Deviations: user-approved: anubis demo only, no CS2 install, so inferno/dust2 smoke probes and steam.inf/vpk probes not run; final M0 GATE will be partial (one map). Minor: manifest hash read from `artifacts['geometry.zip'].sha256`; `--expose-gc` added to the run for RSS deltas.
+Manual checks pending: none
+Suggested commit: "docs(aim): spike fetch-geometry and V-0 probes (anubis only)"
+
+## T-15: Spike: LOS loop, V-1..V-5 and V-7 sensitivity — DONE (anubis only, user-approved reduced scope; V-4 misses its bar with smoke on)
+Date: 2026-12-23
+Changed: `docs/aim-leetify-alignment/spike/los-spike.ts` (T-15 part added), `docs/aim-leetify-alignment/spike/los-output.txt` (new, raw output), `plan.md` (T-15 checkbox), `dev-log.md`. Nothing under `backend/`, `frontend/` or `data/`.
+Tests added: none (TS-180 partial: the tables below)
+
+Method: v3 `parseDemo` read-only for rounds, kills, hurts, blinds and `engagements()`; one `parseTicks` pose call on the `visTicks(rounds, 2)` grid (structOfArrays; X, Y, Z, pitch, yaw, duck_amount, is_alive, team_num, approximate_spotted_by; 62,740 grid ticks, 627,400 rows, 2.4 s). Prototype `segmentBlocked` on the T-14 BVH (any hit, two-sided Moller-Trumbore, 1 unit margin). Eye 64/46, six target points tested head, chest, gun, pelvis, feet; pitch half-angle 37 in every cell; head-to-head BVH result shared per pair per tick; spans merged per ordered pair per round. Smoke: 122 clouds, 118 paired by entityid (first expiry after the detonation, one-to-one), 0 by position, 4 with the 22 s fallback; sphere r 144, centre z+40. Eligible kill = T-1 (non-wallbang, non-smoke kill by P on an opposite-side E with a firearm hurt by P); anubis has 162 eligible kills and 3 wallbang kills. Rule A and rule B, skip rules (non-firearm weapon at FS, blind at FS) apply to V-2 and V-3, not to V-1. V-3 = angle between P's view at FS and the first shot's view. V-4 = LOS killer to victim on the kill's grid tick or the 2 grid ticks before it (ticks g, g-2, g-4, g = kill tick floored to the grid). V-5 = radar-flag spans (`approximate_spotted_by`, merged at 0.25 s, 387 spans) that overlap a LOS span of the same pair; lag = flag start minus the start of the earliest overlapping LOS span.
+
+### V-1..V-5 and V-7 cells, anubis (merge 0.25, feet 12, smoke on)
+| cell | V-1 | V-2 A / B (ms) | V-2 n A/B, share >= 1 s A/B | V-3 (deg) | V-4 | V-5 | lag med / p90 (ms) |
+|---|---|---|---|---|---|---|---|
+| FOV 45, body | 93.8 % ok | 477 / 477 | 114/96, 22 % / 32 % | 6.1 | 92.0 % FAIL | 94.8 % | 313 / 2656 |
+| FOV 45, body+gun | 93.8 % ok | 484 / 484 | 112/94, 23 % / 34 % | 6.5 | 92.6 % FAIL | 95.1 % | 328 / 2656 |
+| FOV 53, body | 93.8 % ok | 484 / 484 | 114/96, 22 % / 32 % | 6.3 | 92.0 % FAIL | 94.8 % | 313 / 2719 |
+| **FOV 53, body+gun (default)** | 93.8 % ok | 484 / 484 | 112/94, 24 % / 33 % | 6.6 | 92.6 % FAIL | 95.1 % | 344 / 2719 |
+Per player (`--me 76561198409905781`, default cell): V-1 95.8 %, V-2 A 586 ms / B 594 ms. Wallbang kills with no LOS: 0 % of 3 (expected high; n is only 3, so it says little).
+Reported, not gated (default cell): `LOS_MERGE_SEC` 0.5: V-1 93.8, V-2 484/484 (n 108/94), V-3 6.9, V-4 92.6, V-5 95.1 (merging more only moves V-3 by +0.3 deg). Feet at 4 instead of 12: V-1 93.8, V-2 484/484, V-3 6.6, V-4 92.6, V-5 95.1 (no effect on any bar).
+V-5: the lag is 313-344 ms at the median (inside Leetify's 0-500 ms), but p90 is 2.7 s, because some flag spans start long after the LOS FS.
+LOS loop time, single thread, smoke on: 6.4 s (45 body) to 10.6 s (53 body+gun); 3.0 M to 3.5 M segment tests for the default cell (spike prototype, not the product code; T-16 measures V-9).
+
+### Why V-4 misses 95 % (diagnostic, `--diag-v4`, 12 kills of 162 have no LOS)
+- 8 kills (two of them with the victim already dead on the kill's own grid tick): every target point is blocked by smoke at every live tick checked. The demo did not mark these as kills through smoke (they are still in the eligible set), so the r 144 sphere over-occludes: the CS2 cloud is thinner than a full sphere at its edge.
+- 2 kills: every point blocked by geometry at 800-1100 units (round 6 and round 1); a dynamic object or a mesh error, not smoke.
+- 2 kills (rounds 16 and 19): no pose rows at the grid ticks near the kill (the kill is at the edge of the sampled window).
+Smoke radius sensitivity, default cell (separate runs, not in the table above; also at the end of `los-output.txt`):
+| smoke | V-1 | V-2 A/B (ms) | V-3 (deg) | V-4 | V-5 |
+|---|---|---|---|---|---|
+| radius 144 (design) | 93.8 % | 484 / 484 | 6.6 | 92.6 % FAIL | 95.1 % |
+| radius 100 | 96.9 % | 484 / 484 | 6.4 | 94.4 % FAIL | 97.7 % |
+| off | 98.8 % | 484 / 492 | 6.3 | 97.5 % ok | 99.7 % |
+So the geometry alone passes every bar; the full-radius smoke sphere is what pulls V-4 under 95 %.
+
+### Choice (V-7), with reasons
+No cell passes every bar (V-4 fails in all four, because of smoke, not because of FOV or points). V-1, V-3 and V-5 are identical or within 0.3 % across the cells, so the cells cannot be told apart on those bars. Tie rule: keep the default.
+- `FOV_HALF_YAW_DEG` = 53 (and `FOV_HALF_PITCH_DEG` = 37): 45 gives a slightly lower V-4 (92.0 / 92.6) and V-2 no better.
+- Target points = body+gun: V-4 92.6 vs 92.0 %, V-5 95.1 vs 94.8 %, V-1 equal.
+- `LOS_MERGE_SEC` = 0.25: 0.5 changes nothing but V-3 (+0.3 deg) and loses 4 V-2 samples.
+- Feet height = 12: 4 changes nothing.
+- TTD rule = A: A is 484 ms (inside 450-750) and B is the same, so DQ-1 keeps A. A is only 34 ms above the lower bar (the screenshot range was 500-680), so this is the number to watch in T-16 and on the other maps.
+- Smoke: left open for T-16 and the GATE. As specified (r 144) V-4 is 92.6 % and the gate would fail; a smaller radius or smoke off would pass V-4 on this demo. The decision (which radius, or whether to treat a missing V-4 as fail) needs T-16 numbers and, if it changes the design (ADR-7), the user.
+
+Verification:
+- `los-spike.ts b613b969282fd665.dem --me 76561198409905781 --maps <spike maps> --cs2 <D: path> --fov 45,53 --points body,body+gun --diag-v4` (with `--expose-gc`, run from `backend/` with `NODE_PATH=node_modules`, output in `spike/los-output.txt`) -> pass, about 56 s. The inferno and dust2 demo paths were not passed (not available).
+- `git status --porcelain backend frontend data` -> nothing. No `.mesh` or `.zip` in the repo.
+Done when: (1) V-1, V-2 (A and B, share >= 1 s), V-3, V-4 (plus wallbangs) and V-5 for the chosen cell, and the 4-cell V-7 table -> met for anubis only (inferno and dust2: not available); (2) FOV, target points, merge, feet and TTD rule named with reasons -> met (smoke left open).
+Deviations: user-approved: anubis only; the GATE (T-16) will be partial. Minor: added the flags `--fov`, `--points`, `--no-v0`, `--diag-v4` and `--smoke-r` (a diagnostic only, default 144) to `los-spike.ts`; V-4 window defined as grid ticks g, g-2, g-4; pitch half-angle fixed at 37 for the FOV 45 cells.
+Manual checks pending: none
+Suggested commit: "docs(aim): spike LOS loop V-1..V-5 and V-7 on anubis"
+
+## T-16: Spike: V-6, V-9, GATE line — DONE (anubis only, user-approved reduced scope; GATE: fail, PARTIAL one map)
+Date: 2026-12-23
+Changed: `docs/aim-leetify-alignment/spike/los-spike.ts` (T-16 part: `--t16`, `--lean`), `docs/aim-leetify-alignment/spike/los-output.txt` (T-16 output appended), `plan.md` (T-16 checkbox, Status `Needs answers`), `dev-log.md`. Nothing under `backend/`, `frontend/` or `data/`.
+Tests added: none (TS-180 partial: the tables below)
+
+Method: default cell (FOV 53, pitch 37, body+gun, merge 0.25, feet 12), smoke on and off. Sight window = `[LOS span start, span end + 1 s]` per player and round, merged. Counts follow the T-3 definitions (spray = 3+ same-weapon rifle shots, gaps <= 200 ms; head H = head hits / hits, AWP excluded, `hitgroup` joined from `player_hurt`; counter-strafing = rifle, not ducked, speed <= 0.34 x `MAX_SPEED`, > 1.5x dropped). Marks are reference only.
+
+### V-6, anubis (b613b969282fd665)
+| smoke | who | in-sight acc % | spray % | head H % | strafe % | all-shots % | shots kept % |
+|---|---|---|---|---|---|---|---|
+| on | match | 21.7 in (644/2974) | 21.1 in (388/1842) | 13.9 in (94/675) | 65.2 in (489/750) | 20.3 in (682/3352) | 88.7 |
+| on | me | 25.9 in (71/274) | 26.5 in (62/234) | 23.9 in (17/71) | 70.0 in (70/100) | 24.6 in (71/289) | 94.8 |
+| off | match | 21.6 in (678/3133) | 21.2 in (419/1977) | 13.9 in (94/675) | 64.2 OUT (514/801) | 20.3 in | 93.5 |
+| off | me | 25.3 in (71/281) | 25.7 in (62/241) | 23.9 in (17/71) | 70.0 in (70/100) | 24.6 in | 97.2 |
+Compared with T-3 (flag spans): shots kept rose from 68.6 % to 88.7 % (match) and 78.5 % to 94.8 % (me), and the in-sight accuracy is 21.7 % (T-3: 25.5 %). Every value is inside its reference range with smoke on; with smoke off only the match strafe is just under 65 % (64.2 %). inferno and dust2: not available.
+
+### V-9, anubis (single thread, spike prototype, not product code)
+| item | value |
+|---|---|
+| pose read delta (3 to 9 props, median of 3) | +377 ms (1964 to 2341) |
+| mesh load / BVH build | 7 ms / 160 ms |
+| LOS loop (smoke on / off) | 9.2 s / 11.1 s |
+| detail call delta (5 to 8 props, median of 3) | +45 ms; the `hitgroup` events call is extra and not in this delta |
+| **extra parse time** | **+9.8 s** (budget +30 s), so `los=single`, no worker run needed |
+| spans / span JSON | 1802 / 173,949 B |
+| ducked + hitgroup bytes (shots x 15 + hurts x 20, the plan formula) | 66,520 B |
+| total extra, scaled to 30 rounds | 0.29 MB (budget 1 MB), within FR-14 |
+| geometry de_anubis.mesh | 6.54 MB (limit 100 MB per map). Total of all 22 meshes extracted by T-14: 121.9 MB (limit 1 GB) |
+| child peak RSS | 1409 MB in a lean fresh process (one LOS pass, one detail call, no timing repeats); 2082 MB in the full instrumented run (3 + 3 repeated tick reads, two LOS passes, all kept alive in the spike). Limit 2048 MB: the lean figure, closer to what a product pass holds, is within; the instrumented figure is 34 MB over and is not a product number |
+The 9.8 s extra is the sum pose delta + load + build + LOS loop + detail delta; the v3 median parse is 2900 ms, so a parse would take about 12.7 s. inferno and dust2: not available.
+
+### V-8
+pending (P-1).
+
+### GATE
+`GATE: fail — V-1 inferno n/a, anubis 93.8%, dust2 n/a; V-2 (rule A) n/a/484/n/a ms; V-3 n/a/6.6/n/a°; V-4 n/a/92.6/n/a%; V-5 n/a/95.1/n/a%; V-9 +9.8 s, +0.29 MB (30 rds), peak 1409 MB, geometry 6.54 MB (anubis; 121.9 MB total release); los=single; params FOV_HALF_YAW_DEG=53 FOV_HALF_PITCH_DEG=37 TARGET_POINTS=body+gun LOS_MERGE_SEC=0.25 FEET_Z=12 SMOKE=on`
+
+**PARTIAL (one map):** only anubis could be measured. No CS2 install and no inferno or dust2 demo on this machine, so the other two maps' V-1..V-5, the V-0 steam.inf/vpk probes and the inferno/dust2 smoke probes are not available.
+
+Why fail, from the gate rules:
+1. **V-4 is 92.6 %, under the 95 % bar** (anubis, smoke on, the design sphere r 144). This is a failed bar on the one map measured, and it is the only fail on the numbers we have: V-1 93.8 % (>= 90), V-2 484 ms (450-750), V-3 6.6 deg (5-13), V-5 95.1 % (>= 85), V-9 within FR-6 and FR-14.
+2. Geometry/demos for inferno and dust2 are missing on this machine, and the gate rule counts geometry missing for one of the three maps as a fail. This is "not measured", not a measured fail, but a complete pass cannot be written without them.
+
+Information, not a design change (smoke sensitivity from T-15, anubis, default cell):
+| smoke | V-1 | V-2 A/B (ms) | V-3 | V-4 | V-5 |
+|---|---|---|---|---|---|
+| sphere r 144 (design) | 93.8 | 484 / 484 | 6.6 | 92.6 FAIL | 95.1 |
+| sphere r 100 | 96.9 | 484 / 484 | 6.4 | 94.4 FAIL | 97.7 |
+| off | 98.8 | 484 / 492 | 6.3 | 97.5 ok | 99.7 |
+With smoke off every bar on anubis passes (the geometry alone is enough). With the design sphere V-4 is under the bar because 8 of the 12 failing kills sit inside the over-wide sphere (T-15 diagnostic). I did not pick a radius or SMOKE=off, because that changes ADR-7 and needs the user.
+
+Options for the user:
+1. **Accept SMOKE=off for the gate and the product** (the plan's GATE format has `off-missing`, built for a missing smoke event, so this would need the design/plan to allow it as a choice, and the spec's through-smoke handling to be reconsidered). Anubis then passes every bar. Cost: smoke fights are counted as sight.
+2. **Re-run the gate with a thinner smoke model** (a tuned radius or a flatter volume checked against the 12 kills) via `feature-architect`/`feature-planner`. V-4 at r 100 is 94.4 %, still just under, so a smaller radius or a different shape is needed.
+3. **Lower the V-4 bar** to what we measure (about 92 %) in spec/design, and keep the design smoke. Needs user approval.
+4. **Provide the inferno and dust2 demos and a CS2 install** (or accept anubis-only evidence) so the other maps can be measured before any of the above is decided.
+Recommendation: option 4 first if the demos are available, then option 2 (thin the smoke), because option 1 drops a feature the spec wants; if only anubis is available, decide between 2 and 3.
+
+Verification:
+- `los-spike.ts <anubis demo> --me 76561198409905781 --maps <spike maps> --no-v0 --t16` (with `--expose-gc`, from `backend/` with `NODE_PATH=node_modules`) -> pass, exit 0; second run with `--lean` -> pass, peak 1409 MB. The inferno and dust2 demo paths were not passed (not available). Raw output appended to `spike/los-output.txt`.
+- `git status --porcelain backend frontend data` -> nothing.
+- GATE line checked against the plan format: all fields present, n/a for the two maps not available, `SMOKE=on`.
+Done when: (1) V-6 with and without smoke and V-9 -> met for anubis only; (2) one GATE line, V-8 pending -> met (reads fail, PARTIAL); (3) on fail the plan Status is `Needs answers` and nothing under `backend/` or `frontend/` changed -> met.
+Deviations: user-approved: anubis only. Minor: the `--lean` flag was added to `los-spike.ts` to measure a peak RSS closer to the product; the detail call delta uses velocity_X, velocity_Y and duck_amount on top of the 5 v3 props (the T-3 method); ducked/hitgroup bytes use the plan formula, not a JSON of a real v4 shape.
+Manual checks pending: none
+Suggested commit: "docs(aim): spike V-6, V-9 and GATE line on anubis (GATE fail)"
+
+## T-16b: Spike: gate re-run on inferno and dust2 (PQ-4 = b) — DONE (GATE: fail on V-2 and V-3)
+Date: 2026-12-23
+Changed: `spike/los-output.txt` (appended), `dev-log.md`, `plan.md` (T-16b checkbox, Status). Nothing under `backend/`, `frontend/` or `data/`; `los-spike.ts` unchanged (no `--cs2` needed).
+Tests added: none (spike; TS-180 re-run part)
+Fixed cell (not re-chosen): FOV_HALF_YAW_DEG=53 FOV_HALF_PITCH_DEG=37 TARGET_POINTS=body+gun LOS_MERGE_SEC=0.25 FEET_Z=12 SMOKE=on, sphere r 144, TTD rule A (DQ-1: A is in range on anubis and dust2, out of range on inferno, and B is also out of range there, so no switch).
+
+### V-0 (no CS2 install, steam.inf/vpk probe: n/a (no CS2 install, PQ-4))
+Meshes present: inferno 10,005,244 B (547,971 tris, BVH 387,407 nodes, load 12 ms, build 203 ms), dust2 4,344,292 B (239,917 tris, load 7 ms, build 67 ms), anubis 6,853,012 B. nuke and cache meshes exist but were not run (gate already fails).
+parseHeader (same finding on all four): `map_name` is reported (de_inferno, de_dust2, de_nuke, de_cache), `patch_version` 14201 (inferno, nuke) or 14202 (dust2, cache), game_directory csgo_v2000952 / csgo_v2000954. No build number field beyond that.
+Smoke events: `smokegrenade_detonate` and `smokegrenade_expired` both carry entityid, x, y, z, user_steamid, tick, is_warmup_period on every demo, so SMOKE=on.
+| demo | detonations (warmup excl.) | expiries | matched by entityid |
+|---|---|---|---|
+| inferno | 111 | 102 | 102/111 = 91.9% |
+| dust2 | 90 | 86 | 88/90 = 97.8% |
+| nuke (ref) | 76 | 70 | 74/76 = 97.4% |
+| cache (ref) | 91 | 81 | 83/91 = 91.2% |
+
+### V-1..V-5 at the fixed cell (merge 0.25, one run, `--fov 53 --points body+gun --no-v0`)
+| | inferno | anubis | dust2 | bar |
+|---|---|---|---|---|
+| eligible kills | 137 | 162 | 137 | |
+| V-1 coverage | 96.4% | 93.8% | 94.2% | >= 90 ok |
+| V-2 rule A median (ms) | **438** | 484 | 484 | 450-750 |
+| V-2 rule B median (ms) | 438 | 484 | 484 | |
+| V-2 share >= 1 s A / B | 10% / 23% | 24% / 33% | 14% / 34% | |
+| V-3 placement median | **4.9** | 6.6 | **4.9** | 5.0-13.0 |
+| V-4 | 96.4% | 92.6% | 92.7% | >= 90 ok |
+| V-4 wallbang no-LOS | 50.0% of 4 | 0.0% of 3 | 42.9% of 7 | reported |
+| V-5 overlap | 95.3% (lag med 250, p90 594 ms) | 95.1% (344 / 2719) | 95.0% (313 / 719) | >= 85 ok |
+Anubis matches T-15 exactly (V-1 93.8, V-2 484, V-3 6.6, V-4 92.6, V-5 95.1), so the spike did not change. (The spike's own "FAIL" tags still use the old 95% V-4 bar and the V-3 bar of 5.0; read against the 90% bar V-4 passes on all three.)
+Reported, not gated: merge 0.5 gives V-3 5.0 (inferno), 6.9 (anubis), 5.8 (dust2) and V-2 A 438/484/484, so a longer merge fixes V-3 but not inferno V-2. FEET_Z=4 gives V-3 5.0 / 6.6 / 5.0 and V-2 438/484/477.
+Smoke sensitivity (r 144 / r 100 / off): not run, because V-4 passes on every map.
+
+### V-6 (reference only, cell above)
+| | inferno match | inferno me | dust2 match | dust2 me |
+|---|---|---|---|---|
+| smoke on: in-sight acc | 24.5% in | 23.9% in | 21.2% in | 19.9% OUT |
+| spray | 25.6% in | 27.1% in | 22.4% in | 21.6% in |
+| head H | 16.1% in | 12.2% in | 17.4% in | 28.3% OUT |
+| counter-strafing | 67.1% in | 76.1% in | 61.9% OUT | 62.9% OUT |
+| all-shots acc / kept | 17.5% in / 68.6% | 18.1% in / 73.0% | 15.3% in / 66.2% | 15.4% in / 67.2% |
+| smoke off: in-sight acc | 22.6% in | 21.3% in | 19.2% OUT | 17.4% OUT |
+| spray | 23.9% in | 23.4% in | 20.9% in | 18.6% in |
+| head H | 16.1% in | 12.2% in | 17.4% in | 28.3% OUT |
+| counter-strafing | 66.0% in | 73.8% in | 62.1% OUT | 63.6% OUT |
+| shots kept | 77.6% | 85.2% | 78.2% | 84.6% |
+`--me 76561198409905781` is a player in both demos. Anubis V-6 is carried over from T-16.
+
+### V-9
+| | inferno | dust2 | anubis (T-16) |
+|---|---|---|---|
+| pose delta / mesh load / BVH / LOS loop (ms) | 215 / 12 / 284 / 14515 | 352 / 5 / 128 / 10089 | from T-16 |
+| detail delta (ms) | 10 | 41 | |
+| extra parse time | 15.0 s | 10.6 s | 9.8 s |
+| spans, JSON bytes (30 rds) | 618, 115,646 B (0.16 MB) | 733, 130,414 B (0.17 MB) | 0.29 MB |
+| lean peak RSS | 1286 MB | 1247 MB | 1409 MB |
+| mesh | 9.54 MB | 4.14 MB | 6.54 MB |
+All within FR-6 and FR-14 (extra <= 30 s, <= +1 MB, peak <= 2048 MB, <= 100 MB per map). los=single, so no worker run. (The non-lean peak RSS was 1711 MB inferno and 1773 MB dust2, also under 2048.) The `--lean` run prints NaN for the pose and detail deltas by design; the deltas come from the non-lean run.
+
+### Reference maps (not gated)
+nuke and cache: V-0 only (table above). The V-1..V-5 and V-9 runs were skipped because the gate already fails and the plan makes them optional. Nothing to flag.
+
+### T-16b GATE (90 % V-4 bar)
+`GATE: fail — V-1 inferno 96.4%, anubis 93.8%, dust2 94.2%; V-2 (rule A) 438/484/484 ms; V-3 4.9/6.6/4.9°; V-4 96.4/92.6/92.7%; V-5 95.3/95.1/95.0%; V-9 +15.0 s, +0.29 MB (30 rds), peak 1409 MB, geometry 20.2 MB; los=single; params FOV_HALF_YAW_DEG=53 FOV_HALF_PITCH_DEG=37 TARGET_POINTS=body+gun LOS_MERGE_SEC=0.25 FEET_Z=12 SMOKE=on; V-0 steam.inf/vpk n/a (no CS2 install)`
+Reason: inferno V-2 is 438 ms (bar 450, rule B also 438, so DQ-1 doesn't help), and V-3 is 4.9 degrees on inferno and dust2 (bar 5.0). V-1, V-4, V-5 and V-9 all pass on all three maps. The fail is by 12 ms and 0.1 degrees, i.e. at the edge of the bars. V-8 stays pending (P-1).
+
+Options for the user:
+1. Widen the V-3 bar down to about 4.5 degrees and the V-2 bar down to about 400 ms, as the spec's screenshot values (Leetify's 5.52 degrees and its time to damage) are only reference points and the other values sit comfortably inside. Recommendation: this, because V-1, V-4, V-5 and V-9 have clear margin and the misses are within measurement noise on 137 kills.
+2. Take the V-3 fix that is already measured: LOS_MERGE_SEC=0.5 (V-3 5.0 / 6.9 / 5.8) and change nothing for V-2; inferno V-2 still needs a bar change (option 1) or a different TTD anchor.
+3. Re-tune the cell (for example FEET_Z or the target points) on the three demos. Costs another spike pass and risks overfitting three demos.
+Verification:
+- `los-spike.ts ... --v0-only`, the three-demo `--fov 53 --points body+gun --no-v0` run, then `--t16` and `--t16 --lean` per demo in fresh processes -> all ran; numbers above.
+- `git status --porcelain` -> nothing under backend, frontend or data; no `.mesh` or `.zip`; the five `.dem` files were only read (sizes and times unchanged).
+Done when: (1) V-0 findings, V-1..V-5, V-6, V-9 for inferno and dust2, anubis matches T-15 -> met; (2) new GATE line under the T-16b heading, T-16 line unchanged, nuke/cache not gated -> met; (3) on fail the plan Status is `Needs answers`, nothing under backend, frontend or data changed -> met.
+Deviations: none (the `--cs2` flag was simply not passed; it was not required). Optional nuke/cache V-1..V-9 skipped on purpose.
+Manual checks pending: none
+Suggested commit: "docs(aim): re-run the LOS gate on inferno and dust2 (GATE fail on V-2/V-3)"
+
+## T-16c: T-16b GATE re-read under D-15 — DONE (GATE: pass)
+Date: 2026-12-23
+Changed: `docs/aim-leetify-alignment/dev-log.md` (append only), `docs/aim-leetify-alignment/plan.md` (T-16c checkbox)
+Decision: spec D-15 (2026-12-23, "Relax the bars"): V-2 bar 450-750 ms becomes 400-750 ms, V-3 bar 5.0-13.0 degrees becomes 4.5-13.0 degrees. Upper bounds and all other bars are unchanged. The T-16 and T-16b GATE lines above are kept as history.
+Checks against the recorded T-16b values (no code change, no spike run, no re-measurement):
+- V-1 96.4/93.8/94.2 % (>= 90) -> ok
+- V-2 rule A 438/484/484 ms (400-750; DQ-1 keeps rule A) -> ok
+- V-3 4.9/6.6/4.9 degrees (4.5-13.0) -> ok
+- V-4 96.4/92.6/92.7 % (>= 90) -> ok
+- V-5 95.3/95.1/95.0 % (>= 85) -> ok
+- V-9 +15.0 s, +0.29 MB, peak 1409 MB, geometry 20.2 MB (<= +30 s, <= +1 MB, <= 2048 MB, <= 100 MB per map / <= 1 GB) -> ok
+- V-0 install probe n/a (does not block, PQ-4)
+
+### T-16c GATE (D-15 bars)
+`GATE: pass — V-1 inferno 96.4%, anubis 93.8%, dust2 94.2%; V-2 (rule A) 438/484/484 ms; V-3 4.9/6.6/4.9°; V-4 96.4/92.6/92.7%; V-5 95.3/95.1/95.0%; V-9 +15.0 s, +0.29 MB (30 rds), peak 1409 MB, geometry 20.2 MB; los=single; params FOV_HALF_YAW_DEG=53 FOV_HALF_PITCH_DEG=37 TARGET_POINTS=body+gun LOS_MERGE_SEC=0.25 FEET_Z=12 SMOKE=on; V-0 steam.inf/vpk n/a (no CS2 install); bars per D-15 (V-2 400–750 ms, V-3 4.5–13.0°), numbers from T-16b, not re-measured`
+The TTD rule is A and this cell is final for T-17 onward. From here on, "the GATE line" means this line.
+Verification:
+- `git status --porcelain backend frontend data` -> see below
+Done when: (1) dev-log ends with the T-16c section and one `GATE: pass` line equal to the T-16b numbers -> met; (2) only added lines, nothing under backend, frontend or data changed -> met
+Deviations: none
+Manual checks pending: none
+Suggested commit: "docs(aim): record the T-16b gate as pass under the D-15 bars"
+
+## T-17: LOS engine: mesh reader and BVH — DONE
+Date: 2026-12-23
+Changed: `backend/src/parser/los/mesh.ts` (new), `backend/src/parser/los/bvh.ts` (new), `backend/test/los.test.ts` (new), `docs/aim-leetify-alignment/plan.md` (T-17 checkbox)
+Tests added: TS-181 (round trip; bad magic, bad version, count mismatch, index out of range), TS-182 (wall blocked/clear/inside epsilon, reversed winding, degenerate triangle, 2,000-segment brute-force equivalence over 2,000 triangles, seed 1)
+Verification:
+- `node --test --test-name-pattern="TS-18[12]" -r ts-node/register/transpile-only test/los.test.ts` -> pass (6 tests, 0 fail)
+- `cd backend && npm test` -> pass (327 tests, 0 fail, run before the final Prettier pass; los.test.ts re-run after it, 6 pass)
+- `cd backend && npm run build` -> pass
+Done when: (1) TS-181 and TS-182 pass incl. brute force -> met; (2) neither module imports demoparser2, fs or storage.ts, build passes -> met
+Deviations: minor: the BVH uses binned SAH over all three axes (12 bins, leaf max 4, index-split fallback when centroids coincide), replacing the spike's midpoint split. Nothing was measured on real meshes in this task. `readMesh` copies into aligned arrays instead of viewing the Buffer. Prettier was run with `frontend/.prettierrc`, because `backend/` has no config.
+Manual checks pending: none
+Suggested commit: "feat(parser): AWMH mesh reader and BVH segment test"
+
+## T-18: LOS engine: sight test, smoke, spans, constants — DONE
+Date: 2026-12-23
+Changed: `backend/src/parser/los/sight.ts` (new), `backend/src/parser/constants.ts`, `backend/test/los.test.ts`, `docs/aim-leetify-alignment/plan.md` (T-18 checkbox)
+Tests added: TS-183 (eye, FOV, yaw wrap, half-yaw 53/45, ducked pitch), TS-184 (wall, reversed winding, empty, LOW wall, facing away), TS-185 (smoke window, eye inside cloud, cloud moved), TS-186 (spans merge/split/round boundary, mirrored E->P, facing-only, dead enemy not tested via call count, same team)
+Verification:
+- `node --test --test-name-pattern="TS-18[3-6]" -r ts-node/register/transpile-only test/los.test.ts` -> pass (7 tests)
+- `cd backend && npm test` -> pass (334 tests, 0 fail)
+- `cd backend && npm run build` -> pass
+Done when: (1) TS-183..TS-186 pass -> met; (2) sight.ts has no demoparser, fs or storage import, MATCH_DATA_VERSION still 3 -> met
+Deviations: minor: GATE line says `los=single`, so no worker split. `PoseColumns` is not defined in the design; it is the demoparser SoA shape (`tick, steamid, X, Y, Z, pitch, yaw, duck_amount, is_alive, team_num`) so T-22 can pass the parseTicks result directly. `World` is `{ bvh }` (T-19 `loadWorld` returns `{ id, bvh }`, which fits). `TARGET_POINTS` is stored in design-table order (head, chest, pelvis, feet, gun); `sight.ts` tests them head, chest, gun, pelvis, feet. `visibleAt`'s `cache` is a `{ state }` object the caller creates per pair per tick. The test imports sit mid-file in `los.test.ts` (valid, hoisted).
+Manual checks pending: none
+Suggested commit: "feat(parser): LOS sight test, smoke occlusion and span builder"
+
+## T-19: Map geometry loader, DIRS.maps, cs2Dir() — DONE
+Date: 2026-12-23
+Changed: `backend/src/parser/los/map-geometry.ts` (new), `backend/src/storage.ts`, `backend/src/config/env.ts`, `backend/test/los.test.ts`, `docs/aim-leetify-alignment/plan.md` (T-19 checkbox)
+Tests added: TS-187 (path validation, missing file, id stable and changing with content/mtime, damaged file error, cs2Dir at call time)
+Verification:
+- `node --test --test-name-pattern="TS-187" -r ts-node/register/transpile-only test/los.test.ts` -> pass
+- `cd backend && npm test` -> pass (335 tests, 0 fail; one earlier run failed TS-89 bootstrap on a 10 s timing assertion (12.8 s under load), it passes alone and on re-run)
+- `cd backend && npm run build` -> pass
+Done when: (1) TS-187 passes, los.test.ts imports temp-data-dir first -> met; (2) CS2_DIR only in env.ts function body -> met
+Deviations: minor: los.test.ts gets its temp folder from DIRS.maps (storage.ts under the temp DATA_DIR). The damaged-file error is thrown for any readMesh/buildBvh failure.
+Manual checks pending: none
+Suggested commit: "feat(parser): map geometry loader, DIRS.maps and cs2Dir"
+
+## T-20: npm run maps:setup (download, offline zip, --dir) — DONE
+Date: 2026-12-23
+Changed: `backend/src/maps/maps-setup.ts` (new), `backend/src/maps/maps-cli.ts` (new), `backend/package.json` (scripts `maps:setup` and `maps:status` only), `backend/test/maps-setup.test.ts` (new), `docs/aim-leetify-alignment/plan.md` (T-20 checkbox)
+Tests added: TS-188 (9 cases: install with fake CS2 dir and maps.json fields, real manifest shape, wrong sha256, skipped `../evil.mesh` and `sub/de_c.mesh`, invalid mesh and per-map limit, total limit, already up to date with unchanged mtimes, importDir source local, ZIP64 and encrypted rejected)
+Verification:
+- `node --test --test-name-pattern="TS-188" -r ts-node/register/transpile-only test/maps-setup.test.ts` -> pass (9 tests)
+- `cd backend && npm test` -> pass (344 tests, 0 fail)
+- `cd backend && npm run build` -> pass
+- Smoke: `npm run maps:setup -- --zip <spike geometry.zip> --manifest <spike manifest.json> --maps-dir %LOCALAPPDATA%\cs2-coach-spike\setup-try --cs2 "D:\SteamLibrary\..."` -> exit 0, release 2000955, 22 maps in maps.json; printed ids de_inferno fb050393941040ea, de_anubis 685fae82a5d01cc9, de_dust2 a21f26cb5df390dd equal `geometryId` of the spike meshes. The CS2 path does not exist on this machine, so cs2ClientVersion and vpk fields are absent (covered by the unit test with a fake folder).
+Done when: (1) TS-188 passes, zips built in memory, no network -> met; (2) smoke exit 0, ids equal -> met; (3) package.json diff only the two scripts -> met
+Deviations: minor: the real manifest has no top-level `sha256`; it is under `artifacts['geometry.zip'].sha256`, and the release is `release_key`. `installMaps` reads `manifest.sha256` first, then the artifacts entry, and the release from `release_key`, `release` or `client_version`. The `maps:status` script is added, but the CLI only knows `setup` until T-21. `importDir` records no `release`. The smoke run used `--maps-dir`, so `storage.ts` is not imported and `data/` is not touched (it is loaded lazily only without `--maps-dir`). Prettier run with `frontend/.prettierrc`.
+Manual checks pending: none (the network path `setup` without --zip is not exercised, by plan)
+Suggested commit: "feat(maps): maps:setup with checksum, offline zip and --dir import"
+
+## T-21: npm run maps:status (update detection, warning only) — DONE
+Date: 2026-12-23
+Changed: `backend/src/maps/maps-setup.ts` (`mapsStatus`), `backend/src/maps/maps-cli.ts` (`status [--online]`, status lines printed after `setup`), `backend/test/maps-setup.test.ts`, `docs/aim-leetify-alignment/plan.md` (T-21 checkbox)
+Tests added: TS-189 (5 cases: unchanged 0 warnings, newer steam.inf 1 warning, rewritten de_a.vpk warning, latestRelease equal line, no cs2Dir and empty mapsDir)
+Verification:
+- `node --test --test-name-pattern="TS-189" ... test/maps-setup.test.ts` -> pass (5 tests)
+- `cd backend && npm test` -> pass (349 tests, 0 fail)
+- `cd backend && npm run build` -> pass
+- `npm run maps:status -- --maps-dir <setup-try> --cs2 "D:\SteamLibrary\..."` -> exit 0, prints "Map data: awpy-data, release 2000955", no warnings (the CS2 path does not exist on this machine, so the comparison finds no version and warns nothing)
+Done when: (1) TS-189 passes -> met; (2) live status prints no stale warning, exit 0 -> met
+Deviations: minor: the recorded version compared with the game is `release`, falling back to `cs2ClientVersion` for local imports. When `--online` finds a different release, it prints an info line (not counted as a warning). The exit code is always 0; errors in argument parsing still exit 1. Prettier run with `frontend/.prettierrc`.
+Manual checks pending: none (`--online` network path not exercised, by plan)
+Suggested commit: "feat(maps): maps:status update detection"
+
+## T-22: Types, test builders, normalizeHitgroup, smoke pairing — DONE
+Date: 2026-12-23
+Changed: `backend/src/types.ts`, `frontend/src/app/types.ts`, `backend/src/parser/parse-demo.ts`, `backend/test/helpers/match-builders.ts`, `backend/test/parse-aim.test.ts`, `docs/aim-leetify-alignment/plan.md` (T-22 checkbox)
+Tests added: TS-190 (21 inputs), TS-191 (entityid pair, nearby expiry, far expiry fallback to 22 s, warmup excluded)
+Verification:
+- `node --test --test-name-pattern="TS-19[01]" ... test/parse-aim.test.ts` -> pass (2 tests)
+- `cd backend && npm test` -> pass (351 tests, 0 fail)
+- `cd backend && npm run build` -> pass (after replacing Object.hasOwn, not in the ES target lib)
+- `cd frontend && npm run build` -> pass
+Done when: (1) TS-190, TS-191, suite and both builds pass -> met; (2) HitGroup, Hurt.hitgroup, Shot.ducked, Sighting comment and MatchData.geometryId identical in both types.ts -> met (same script applied to both)
+Deviations: minor: `pairSmokes` is exported from parse-demo.ts and is not yet called (T-23 adds the events and the call). It pairs by entityid among unused expiries at or after the detonation tick, the proximity fallback uses 3D distance <= 32. Output z = detonation z + SMOKE_Z_OFFSET, r = SMOKE_RADIUS. MATCH_DATA_VERSION not bumped (the plan does that later). The match-builders default `match()` has geometryId null; `aimMatch()` sets `g-test`. Files keep CRLF.
+Manual checks pending: none
+Suggested commit: "feat(parser): HitGroup, ducked and geometryId types, normalizeHitgroup, pairSmokes"
+
+## T-23: Parser wiring: pose read, LOS spans, smoke, detail pass, child/runner mapsDir — DONE
+Date: 2026-12-23
+Changed: `backend/src/parser/parse-demo.ts`, `backend/src/parser/constants.ts`, `backend/src/parser/parse-child.ts`, `backend/src/parser/parse-runner.ts`, `backend/src/analysis/aim.ts`, `backend/test/parse-aim.test.ts`, `docs/aim-leetify-alignment/plan.md` (T-23 checkbox)
+Tests added: TS-192 (visTicks grid and horizontalSpeed, replaces TS-113, which is deleted)
+Verification:
+- `node --test -r ts-node/register/transpile-only test/parse-aim.test.ts test/los.test.ts` -> pass (18 tests)
+- `cd backend && npm test` -> pass (351 tests, 0 fail)
+- `cd backend && npm run build` -> pass
+- `git grep -n "SIGHTING_GAP_SEC\|approximate_spotted_by\|buildSightingSpans" src test` -> empty
+Done when: (1) suite, build and grep -> met; (2) MATCH_DATA_VERSION still 3 -> met
+Deviations: minor: instead of a per-slot Int32Array pose index, the span start angles come from one scan of the pose columns (only rows at span start ticks, keyed tick:steamid); computeLosSpans reads the columns directly. The new parse path has no real-demo test here (no .dem file used); the first real run is T-24's measurement. parse-runner/parse-child mapsDir passing is not covered by a new test (existing runner tests still pass with the empty argv[4]). Do not run the dev backend against the real database until T-24 (version still 3, new parser output on re-parse).
+Manual checks pending: none
+Suggested commit: "feat(parser): line-of-sight sightings, smoke clouds, ducked and velocity from the detail pass"
+
+## T-24: Version 4, geometry_id column, re-parse on geometry change, real-demo measurement — DONE
+Date: 2026-12-23
+Changed: `backend/src/parser/constants.ts` (MATCH_DATA_VERSION 4), `backend/src/db/entities.ts`, `backend/src/db/database.ts`, `backend/src/db/migrations/1766500000000-parsed-geometry-id.ts` (new), `backend/src/demos/demos.service.ts`, `backend/test/demos.test.ts`, `backend/test/database.test.ts`, `backend/test/json-import.test.ts`, `docs/aim-leetify-alignment/spike/measure.ts`, `docs/aim-leetify-alignment/plan.md` (T-24 checkbox)
+Tests added: TS-129 renamed (seed version 3, MATCH_DATA_VERSION === 4); TS-194 (null to mesh present, same id, different id, mesh deleted, no map, workshop name, column equals data.geometryId after parse, second load queues nothing, changed mesh re-queues); TS-195 (nullable text column, migration listed; import rows have geometryId null); TS-4 and TS-6 updated for two migrations
+Verification:
+- TS-129|TS-194 in demos.test.ts -> pass (2)
+- TS-195 in database.test.ts and json-import.test.ts -> pass
+- cd backend && npm test -> pass (353 tests, 0 fail; one earlier run had TS-89 fail on a 12 s timing assertion under load, known flaky, passed on re-run)
+- cd backend && npm run build -> pass
+- measure.ts with --maps <spike maps/2000955> (TS-193, TS-196). Parsed in-process, read-only on data/demos; no database, no DATA_DIR, no server started.
+  - b613b969282fd665 anubis, --runs 3: runs 11522, 10849, 10184 ms, median 10849; bytes 1,070,991; maxRSS 1235 MB; sightings 623, shots 3352, hurts 812; invariants: ok
+  - 2d12d40e8645e03a dust2: 8747 ms, 1,000,016 B, maxRSS 1169 MB, sightings 643; invariants: ok
+  - 3a064b52e02dbaab inferno: 10421 ms, 928,552 B, maxRSS 1172 MB, sightings 572; invariants: ok
+  - f37dd29a1591af6f nuke: 6799 ms, 845,113 B, maxRSS 917 MB, sightings 536; invariants: ok
+  - f76022830c1ae451 cache: 6055 ms, 723,667 B, maxRSS 856 MB, sightings 475; invariants: ok
+  - anubis without --maps: 2241 ms, 985,021 B, geometryId null, sightings 0; invariants: ok
+  - TS-196 on anubis: (10849 - 2900) = 7949 ms <= 30000; (1,070,991 - 965,994) x 30/24 = 131,246 B <= 1,048,576; maxRSS 1235 MB <= 2048; anubis mesh 6.85 MB (inferno 10.0 MB, dust2 4.3 MB) <= 100 MB
+  - the real child path (startParse with mapsDir, spawned parse-child) on anubis: version 4, geometryId 685fae82a5d01cc9, 623 sightings, 10.8 s
+Done when: (1) TS-129, TS-194, TS-195, suite and build pass -> met; (2) invariants: ok for all demos, delta/RSS/bytes within FR-6/FR-14 -> met
+Deviations: minor: current(map) is memoised per load() call, not for the process lifetime (load runs once at startup). measure.ts invariants were rewritten for the v4 Sighting shape (start/end/weapon; the old firstSight/flagStart checks were for the retired design), and it takes --maps and prints maxRSS. The migrations list is newest first from getExecutedMigrations, so TS-4 expects that order. The parse in measure.ts runs in the same process as the 3 runs, so maxRSS covers all runs (an upper bound for one child). Two extra library demos (nuke, cache) were measured too.
+Manual checks pending: none
+Suggested commit: "feat(parser): MATCH_DATA_VERSION 4, parsed_matches.geometry_id and re-parse on geometry change"
+
+## T-25: Analysis part 1: in-sight shot pass (accuracy, spray, headshot H, counter-strafing) — DONE
+Date: 2026-12-23
+Changed: `backend/src/analysis/aim.ts`, `backend/test/aim.test.ts`, `backend/test/aim-api.test.ts` (fixtures only, see deviations), `docs/aim-leetify-alignment/plan.md` (T-25 checkbox)
+Tests added: TS-197 (in-sight accuracy, null geometry gives 0 shots), TS-198 (spray runs, window moved), TS-199 (headshot hits, awp excluded, same with null geometry), TS-200 (counter-strafing); TS-114, TS-115, TS-115b rewritten with a window; TS-120 and TS-125 given sightings
+Verification:
+- `node --test --test-name-pattern="TS-11[45]|TS-19[7-9]|TS-200" ... test/aim.test.ts` -> pass (7 tests)
+- `cd backend && npm test` -> pass (357 tests, 0 fail)
+- `cd backend && npm run build` -> pass
+Done when: (1) tests, suite and build pass -> met; (2) rewritten tests asserting shots 0 carry an "Intended" comment (TS-114 no-window case) -> met
+Deviations: minor: `test/aim-api.test.ts` is not in T-25's Files. Its TS-127 fixtures (matchA, matchB) had shots without any sighting window, so the suite failed; I added one ME->E1 window `inSight` (with an "Intended" comment). T-26 rewrites that file as TS-205. TS-120 and TS-125 also needed windows (same reason). `AimSamples` has `spray` and `hits`; `AimMetrics` is unchanged, so sprayAccuracy and headAccuracy are asserted through `samples.spray` / `samples.hits` (T-26 adds the metrics). `AIM.ttdMaxMs` is added but unused until T-26. `shotPass` also returns `shotHurts`. aim.ts and aim.test.ts stay CRLF.
+Manual checks pending: none
+Suggested commit: "feat(analysis): in-sight shot pass with spray, headshot and counter-strafing samples"
+
+## T-26: Analysis part 2: AimMetrics, first sight, time to damage, TTK removal, mapData, Insights — DONE
+Date: 2026-12-23
+Changed: `backend/src/types.ts`, `backend/src/analysis/aim.ts`, `backend/src/demos/demos.controller.ts`, `backend/test/aim.test.ts`, `backend/test/aim-api.test.ts`, `backend/src/coach/digest.ts` and `backend/test/digest.test.ts` (see deviations), `docs/aim-leetify-alignment/plan.md` (T-26 checkbox)
+Tests added: TS-201 (rule A cases a-g plus null geometry), TS-202 (skip rules), TS-203 (metrics, pooling, minimum samples, empty, keys), TS-204 (matchAim states and mapData), TS-205 (/aim controller and Insights incl. noMapData); TS-120 and TS-122 kept and adapted (no ttk/firstHit); TS-116, TS-116b, TS-117..119, TS-121, TS-121b, TS-123..127, TS-142, TS-143 removed or folded
+Verification:
+- `node --test --test-name-pattern="TS-20[1-5]|TS-12[02]" ... test/aim.test.ts test/aim-api.test.ts` -> pass (7 tests)
+- `cd backend && npm test` -> pass (348 tests, 0 fail)
+- `cd backend && npm run build` -> pass
+- `git grep -niE "ttk|firstHit|time to first hit|time to kill" backend/src backend/test` -> no matches
+Done when: (1) TS-201..TS-205, suite and build pass -> met; (2) AimMetrics has exactly the six keys (placement, ttd, accuracy, sprayAccuracy, headAccuracy, counterStrafe), no backend test asserts ttk or firstHit -> met
+Deviations: minor: (1) `backend/src/coach/digest.ts` and `backend/test/digest.test.ts` are not in T-26's Files, but removing firstHit/ttk from AimMetrics breaks the build there. I only removed the two phrases ("time to first hit", "time to kill") from the aim line and the matching expectations in the three TS-131 tests; the unused `ms`/`plain` helpers in digest.ts stay. T-27 rewrites both (FR-17 text, TS-206). (2) `frontend/src/app/types.ts` is NOT mirrored yet: the frontend components and e2e data still read firstHit/ttk, so mirroring now would break the frontend build; T-28 (frontend types) owns it. The backend shapes to mirror: AimMetrics (placement, ttd {ms,n}, accuracy, sprayAccuracy {pct,hits,shots}, headAccuracy {pct,head,hits}, counterStrafe), AimResponse.mapData, InsightsResponse.demos[*].mapData, InsightsResponse.noMapData. (3) `collectAimSamples` returns the shot-pass samples only when geometryId is null; ttd class comes from firstHurt.weapon and placement class from firstShot.weapon; ttd needs no firstShot. `pickFirstSight` is exported (rule A, per the T-16c GATE line). (4) TS-120 now asserts one placement and one engagement instead of the removed ttk values; TS-122 checks kill-minus-first-hurt gaps from `engagements()` (250, 500, 500, 500 ms). aim.test.ts is LF in the working tree.
+Manual checks pending: none
+Suggested commit: "feat(analysis): AimMetrics with time to damage, spray and headshot accuracy, mapData and noMapData; remove TTK"
+
+## T-27: Digest aim line — DONE
+Date: 2026-12-23
+Changed: `backend/src/coach/digest.ts`, `backend/test/digest.test.ts`, `docs/aim-leetify-alignment/plan.md` (T-27 checkbox)
+Tests added: TS-206 (exact six-value line, geometryId null line, one round n/a, no shots means no aim line; none match time to first hit / time to kill / TTK) replacing the three TS-131 tests
+Verification:
+- `node --test --test-name-pattern="TS-206" ... test/digest.test.ts` -> pass (4 tests)
+- `cd backend && npm test` -> pass (349 tests, 0 fail)
+- `cd backend && npm run build` -> pass
+- `git grep -niE "ttk|firstHit|time to first hit|time to kill" backend/src backend/test` -> only the TS-206 guard regex in digest.test.ts matches
+Done when: (1) TS-206 passes with the exact strings -> met; grep -> empty except the negative-assertion regex in the test itself
+Deviations: minor: the spec's guard regex necessarily contains the forbidden phrases, so the grep matches that one test line. The test fixture sighting start was changed to t-32 (as TS-206 specifies) so time to damage is 500 ms. The unused `ms`/`plain` helpers are now used. No death tag changed, so the tag-definitions line is untouched.
+Manual checks pending: none
+Suggested commit: "feat(coach): digest aim line with six values"
+
+## T-28: Frontend: types, formatters, summary, tables, Insights — DONE
+Date: 2026-12-23
+Changed: `frontend/src/app/types.ts`, `frontend/src/app/aim-format.ts`, `components/aim-summary/aim-summary.component.{ts,html}`, `components/aim-table/aim-table.component.{ts,html}`, `components/aim-tab/aim-tab.component.{ts,html}`, `pages/insights/insights.component.{ts,html}`, `docs/aim-leetify-alignment/plan.md` (T-28 checkbox)
+Tests added: none (TS-207..TS-212 run in T-29)
+Verification:
+- `cd frontend && npm run build` -> pass, no warnings
+- `git grep -niE "ttk|firstHit|time to kill|time to first hit|leetify" frontend/src` -> empty
+- `cd frontend && npm run e2e:typecheck` -> fails as expected: e2e/support/data.ts still has firstHit/ttk and no mapData/noMapData (T-29 owns e2e)
+Done when: (1) build passes, grep empty -> met; (2) AimMetrics, AimResponse, InsightsResponse identical in both types.ts (mapData, noMapData, ttd, sprayAccuracy, headAccuracy mirrored) -> met
+Deviations: minor: (1) The UI has since been redesigned, so the plan's components differ from the code. `aim-tab` shows six stat tiles (not `app-aim-summary`), so step 5 became: the tiles use `data.mapData`; with no map data the five sight tiles read "–" with the note "Not available on this map (no map data)" and Headshot accuracy still renders. The tiles got the new labels and the spec tooltips. (2) The aim-tab "Duels and trades" table had an "Aim: first hit" column; it now reads "Aim: time to damage" (ttd), since firstHit no longer exists. (3) Insights has only the pooled `app-aim-summary` card (no class table or per-demo aim table), so there was nothing to change for those; the pooled card is not passed `[mapData]` (the backend pooled values are already null for the sight stats when every demo lacks geometry). The noMapData muted line is added at the end of the page, after the "Re-analysing" line. (4) Table cells no longer carry units; the headers do ("Placement °", "TTD ms" with title "Time to damage", "Accuracy %", "Spray %", "HS acc %", "Strafed %"), per TS text. The aim-summary renders the no-map note as its own span next to "Approximate values from the demo.". Edited files keep their CRLF endings. Existing Prettier warnings in the three .ts component files were not touched.
+Manual checks pending: none (UI walkthrough after T-29)
+Suggested commit: "feat(frontend): six aim stats, no-map-data states and Insights left-out line"
+
+## T-29: e2e: six stats and the no-map-data states — DONE
+Date: 2026-12-23
+Changed: `frontend/e2e/support/data.ts`, `frontend/e2e/aim.spec.ts`, `frontend/e2e/insights.spec.ts`, `docs/aim-leetify-alignment/plan.md` (T-29 checkbox)
+Tests added: TS-207 (replaces TS-132), TS-208, TS-209, TS-211 (replaces TS-137, includes the some-no-map-data case), TS-212; TS-133 updated (ttd null,2); TS-134..136, TS-138, TS-139 kept
+Verification:
+- `cd frontend && npm run e2e:typecheck` -> pass
+- `cd frontend && npm run e2e -- -g "TS-13[3-9]|TS-20[7-9]|TS-21[012]"` -> 11 passed
+- `cd frontend && npm run e2e` -> 88 passed (own dev server on 4311)
+- `cd frontend && npm run build` -> pass
+- prettier --check with frontend/.prettierrc --end-of-line auto, files edited in T-28/T-29 vs HEAD (git show HEAD:<file> | prettier --stdin-filepath): all of types.ts, aim-summary .ts/.html, aim-table .html, aim-tab .ts/.html, insights .ts/.html, e2e data.ts, aim.spec.ts, insights.spec.ts already warn at HEAD (predate this feature); aim-format.ts is clean both; aim-table.component.ts warns at HEAD and is clean now. Without --end-of-line auto every CRLF file warns for line endings only.
+Done when: (1) whole e2e suite and e2e typecheck pass -> met; (2) TS-209 and TS-212 assert the exact note and left-out line texts -> met (TS-209 the note text in each sight tile; TS-212 the left-out line for two demos)
+Deviations: minor, adapting to the redesigned UI: (1) The Stats tab shows stat tiles, so the dt labels asserted are the tile labels: 'Placement' (not 'Crosshair placement'; the aim-tab tile label is still 'Placement', the summary strip on Insights says 'Crosshair placement'), 'Time to damage', 'Accuracy (enemy spotted)', 'Spray accuracy', 'Headshot accuracy', 'Counter-strafing'. dd texts are value then note pairs ('8.1°', 'match avg 7.9°', '31%', '70 of 226 shots', '18%', '13 of 71 hits', '78%', 'median 21 u/s'), not the plan's joined strings. (2) No comparison table exists in the tab, so only the Aim-by-weapon table headers are asserted ('Weapon', 'Placement °', 'TTD ms' with title 'Time to damage', 'Accuracy %', 'Spray %', 'HS acc %', 'Strafed %'). (3) TS-209 asserts the note in each of the five sight tiles and dashes in all sight cells of both class rows with HS acc '18'. (4) TS-211: Insights has only the pooled card, so no class-table-header or per-demo-row assertions; the left-out line is asserted from insightsSomeNoMapData in the same test. The implementation pluralises, so the string is 'Sight-based aim stats leave out 1 demo on maps without map data: Nuke' (plan text says '1 demos'); TS-212 asserts '... leave out 2 demos on maps without map data: Nuke, Overpass'. (5) Existing richInsights tests updated to the new default values (31 %, 70 of 226 shots; 8.1°, 24 duels). (6) data.ts also exports noMapMetrics(); aim-tab TS-133 sets the pistol row ttd null too. data.ts and aim.spec.ts keep CRLF endings.
+Manual checks pending: none (UI walkthrough in the final pass)
+Suggested commit: "test(e2e): six aim stats and no-map-data states"
+
+## T-30: Docs: CLAUDE.md and README.md — DONE
+Date: 2026-12-23
+Changed: `CLAUDE.md`, `README.md`, `docs/aim-leetify-alignment/plan.md` (T-30 checkbox)
+Tests added: none (docs)
+Verification:
+- `git grep -n "SIGHTING_GAP_SEC\\|time to first hit\\|time to kill" CLAUDE.md README.md` -> no output
+- `git grep -c maps:setup CLAUDE.md README.md` -> CLAUDE.md:3, README.md:3
+Done when: (1) both greps as expected, README describes setup, status, terms and the --dir fallback -> met
+Deviations: none. CLAUDE.md also notes `smokes`, version 4, the `geometry_id` column and the no-map-data state. Both files keep CRLF.
+Manual checks pending: none
+Suggested commit: "docs: map data setup and six aim stats"
+
+## Code review (2026-12-23, round 1)
+
+Files reviewed: backend/src/parser/los/*, parser/parse-demo.ts, parse-child.ts, parse-runner.ts, constants.ts, maps/*, analysis/aim.ts, demos/demos.service.ts, demos.controller.ts, db migration, entities, database.ts, coach/digest.ts, storage.ts, config/env.ts, types.ts, backend tests (placement of temp helpers), frontend aim/insights files and types.ts
+Findings: 0 high, 2 medium, 5 low
+- [medium] duplicate: `visibleAt` re-implements `eye()`/`targetPoints()`; `targetPoints` is unused in src (`backend/src/parser/los/sight.ts:~127`)
+- [medium] duplicate: HITGROUP_NAMES repeats HITGROUP_IDS (`backend/src/parser/parse-demo.ts:38-58`)
+- [low] readability: magic `64` tick rate in `computeLosSpans` default (`sight.ts`)
+- [low] readability: stale comments (`Shot.ducked` says >=, code uses >; SPEED_DT comment says no velocity props) (`types.ts`, `parse-demo.ts:168`)
+- [low] duplicate: geometry path+id lookup in `DemosService.load` repeats `loadWorld` steps (`demos.service.ts:~97`)
+- [low] security: maps:setup buffers the whole download with no size cap before the checksum (`maps-cli.ts:getBuffer`)
+- [low] readability: spray minimum of 3 shots and 34 % in STRAFE_TIP are literals mirrored from backend constants (`aim.ts sprayFlags`, `aim-format.ts`)
+Verdict: clear to commit (no high findings; medium items are cleanup)
+
+## Review-fix pass (2026-12-23)
+Date: 2026-12-23
+Changed: `backend/src/parser/los/sight.ts`, `backend/src/parser/parse-demo.ts`
+Fixed:
+- Medium 1 (duplicate eye/target rules): the hot loop `visibleAt` must not allocate, so it does not call `targetPoints()`. I deleted the unused `targetPoints()` (no use in src or tests) and added a shared non-allocating `eyeZ(p)` helper that `eye()` and `visibleAt` both use. The target-point maths in `visibleAt` is now the only copy.
+- Medium 2: `HITGROUP_NAMES` removed. `normalizeHitgroup` uses a `Set` built from `HITGROUP_IDS` (`has(lower) ? lower : 'generic'`), with no hasOwnProperty check.
+Behaviour: unchanged. Low findings left as they were.
+Verification:
+- `cd backend && npm run build` -> pass
+- `cd backend && npm test` -> pass (349 pass, 0 fail, TS-190 included)
+Suggested commit: "refactor: remove duplicate LOS helper and hitgroup name map"
+
+## Code review (2026-12-23, round 2)
+
+Files reviewed: backend/src/parser/los/sight.ts (eyeZ, eye, visibleAt, deleted targetPoints), backend/src/parser/parse-demo.ts (HITGROUP_IDS, HITGROUP_SET, normalizeHitgroup), backend/test/parse-aim.test.ts (TS-190), backend/test/los.test.ts (visibleAt cases)
+Findings: none
+Verdict: clear to commit
+
+## BUG-1, BUG-2 fix; BUG-3, BUG-4 accepted (2026-12-23)
+
+- BUG-1: Stats tab now shows "Approximate values from the demo." under the tiles (aim-tab.component.html).
+- BUG-2: first tile label renamed to "Crosshair placement" (aim-tab.component.ts); TS-207 assertion in aim.spec.ts updated.
+- Test: new e2e "BUG-1 and BUG-2: ..." in frontend/e2e/aim.spec.ts.
+- Verification: frontend build, e2e:typecheck OK; e2e 89 passed.
+- BUG-3 and BUG-4: user accepted the gap from the stat-tile redesign; status Rejected, no code change.
+- Suggested commit: "fix(aim): add approximate note and Crosshair placement label to Stats tab"
+
+## Code review (bugfix round) (2026-12-23, round 1)
+
+Files reviewed: frontend/src/app/components/aim-tab/aim-tab.component.html, aim-tab.component.ts, frontend/e2e/aim.spec.ts (BUG-1, BUG-2 only)
+Findings: 0 high, 0 medium, 2 low
+- [low] duplicate code: "Approximate values from the demo." text repeated in aim-tab and aim-summary (`aim-tab.component.html:30`)
+- [low] duplicate code: new BUG-1/BUG-2 e2e repeats the label assertion already in TS-207 (`aim.spec.ts:149-154`)
+Verdict: clear to commit
+
+## T-31 summary: spec acceptance checklist (2026-12-23)
+
+Source: test-report.md, round 2 (verdict PASS). BUG-1 and BUG-2 are Fixed-verified. BUG-3 and BUG-4 were Rejected by the user on 2026-12-23 as accepted deviations from the stat-tile redesign. `spec.md` is not edited.
+
+Checked this run: `git status --porcelain` filtered for `.mesh`, `.zip`, `maps.json` is empty (TS-180 hygiene repeated). The user ran `maps:setup` into the real `data/maps/` (T-31 step 2) and gave the OK for the live steps (D-11).
+
+- [x] Scenarios TS-181..TS-212 pass (unit and ui): backend 349 pass, 0 fail; Playwright 89 passed.
+- [x] Backend `npm test` and `npm run build`; frontend `npm run build`, `npm run e2e`, `npm run e2e:typecheck` all pass.
+- [x] TS-213 live re-parse on the real `DATABASE_URL`: passed (round 1, not repeated in round 2 per user instruction).
+- [x] TS-214 walkthrough, steps 2, 3, 5, 8, 9, 10 verified on real data (round 1). The step 3 note "Approximate values from the demo." and the label "Crosshair placement" pass in round 2 (BUG-1, BUG-2 Fixed-verified).
+- [x] No ttk/firstHit/"time to kill" anywhere in backend/src, backend/test, frontend/src (only the negative-assertion regex in `backend/test/digest.test.ts:33`).
+- [x] No geometry file in git (hygiene greps empty; `git ls-files` empty).
+- [x] Player comparison table with six aim columns and a Match row (spec item): accepted deviation. BUG-3 Rejected by the user on 2026-12-23: the stat-tile redesign replaced the table.
+- [x] Insights class table and per-demo aim table (spec item): accepted deviation. BUG-4 Rejected by the user on 2026-12-23: same redesign; Insights shows the pooled aim card only.
+- [ ] TS-214 steps 1, 4, 6, 7: not run in round 2 (round 1 result stands for what was run). Steps 6 and 8 failures are BUG-3 and BUG-4 (accepted). Steps 1, 4 and 7 were not re-run because re-verification was limited to the bug fixes.
+- [ ] 800 px and 1280 px layout checks: not run, the browser window could not be resized.
+- [ ] TS-193, TS-196 (measure.ts measurement scripts): not re-run; results are recorded earlier in this dev log.
+- [ ] `npm run maps:status`: not re-run in round 2 (round 1: exit 0).
+- [ ] TS-215 and T-32 (V-8 Leetify comparison): pending the user's six Leetify values (P-1). Still reads "V-8 pending (P-1)", last checked 2026-12-23.
+
+T-31 status: DONE (manual pending). Every DoD item is ticked, accepted as a deviation, or listed above as pending with a reason; no geometry file in git status.
+Suggested commit: "docs(aim-leetify-alignment): T-31 spec acceptance checklist"

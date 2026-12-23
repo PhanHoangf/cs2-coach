@@ -8,7 +8,7 @@ const at = (round: number) => START + (round - 1) * 100000 + 10 * 64;
 function events(round: number) {
   const t = at(round);
   return {
-    sighting: sighting({ round, player: ME, enemy: E1, start: t - 64, end: t - 2, yaw: 0, weapon: 'ak47' }),
+    sighting: sighting({ round, player: ME, enemy: E1, start: t - 32, end: t - 2, yaw: 0, weapon: 'ak47' }),
     shot: shot({ round, tick: t, shooter: ME, yaw: 6, speed: 0 }),
     hurt: hurt({ round, tick: t, attacker: ME, victim: E1 }),
     kill: kill({ round, tick: t, attacker: ME, victim: E1 }),
@@ -30,30 +30,45 @@ const build = (rounds: number[], withShots = true) => {
   return m;
 };
 
-test('TS-131: digest has exactly one aim line in the FR-10 format', () => {
+const FORBIDDEN = /time to first hit|time to kill|\bTTK\b/i;
+const aimLines = (out: string) => out.split('\n').filter((l) => l.startsWith('Aim ('));
+
+test('TS-206: digest has exactly one aim line with the six values', () => {
   const out = buildDigest(build([1, 2, 3]), ME);
   const lines = out.split('\n');
-  const aim = lines.filter((l) => /^Aim \(approximate; match value in brackets\): /.test(l));
+  const aim = aimLines(out);
   assert.equal(aim.length, 1);
   assert.equal(
     aim[0],
-    'Aim (approximate; match value in brackets): crosshair placement 6.0° (6.0°), time to first hit 0 ms (0), time to kill 0 ms (0), accuracy 100% (100%), counter-strafed shots 100% (100%).',
+    'Aim (approximate; match value in brackets): crosshair placement 6.0° (6.0°), time to damage 500 ms (500), accuracy while an enemy was in sight 100% (100%), spray accuracy n/a (n/a), headshot accuracy 0% (0%), counter-strafed shots 100% (100%).',
   );
   assert.ok(lines.indexOf(aim[0]) < lines.findIndex((l) => l.startsWith('## Death patterns')));
-  assert.doesNotMatch(out, /time to damage|\bTTD\b/i);
+  assert.doesNotMatch(out, FORBIDDEN);
 });
 
-test('TS-131: null values are written as n/a', () => {
+test('TS-206: without geometry the sight-based values are n/a', () => {
+  const m = build([1, 2, 3]);
+  m.geometryId = null;
+  const out = buildDigest(m, ME);
+  const aim = aimLines(out);
+  assert.equal(aim.length, 1);
+  assert.equal(
+    aim[0],
+    'Aim (approximate; match value in brackets): crosshair placement n/a (n/a), time to damage n/a (n/a), accuracy while an enemy was in sight n/a (n/a), spray accuracy n/a (n/a), headshot accuracy 0% (0%), counter-strafed shots n/a (n/a).',
+  );
+  assert.doesNotMatch(out, FORBIDDEN);
+});
+
+test('TS-206: one round gives n/a for placement and time to damage', () => {
   const out = buildDigest(build([1]), ME);
-  const line = out.split('\n').find((l) => l.startsWith('Aim ('))!;
-  assert.match(line, /crosshair placement n\/a \(n\/a\)/);
-  assert.match(line, /time to first hit n\/a \(n\/a\)/);
-  assert.match(line, /time to kill n\/a \(n\/a\)/);
-  assert.doesNotMatch(out, /time to damage|\bTTD\b/i);
+  const aim = aimLines(out);
+  assert.equal(aim.length, 1);
+  assert.match(aim[0], /crosshair placement n\/a \(n\/a\), time to damage n\/a \(n\/a\)/);
+  assert.doesNotMatch(out, FORBIDDEN);
 });
 
-test('TS-131: no shots means no aim line and no throw', () => {
+test('TS-206: no shots means no aim line and no throw', () => {
   const out = buildDigest(build([1, 2, 3], false), ME);
-  assert.doesNotMatch(out, /^Aim \(/m);
-  assert.doesNotMatch(out, /time to damage|\bTTD\b/i);
+  assert.equal(aimLines(out).length, 0);
+  assert.doesNotMatch(out, FORBIDDEN);
 });

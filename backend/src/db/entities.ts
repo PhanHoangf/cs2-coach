@@ -62,6 +62,9 @@ export class ParsedMatchRow {
   @Column({ name: 'rank_type', type: 'integer', nullable: true })
   rankType: number | null;
 
+  @Column({ name: 'geometry_id', type: 'text', nullable: true })
+  geometryId: string | null;
+
   @Column({ name: 'data', type: 'jsonb', transformer: sanitizeJsonb })
   data: MatchData;
 

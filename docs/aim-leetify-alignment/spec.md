@@ -1,7 +1,7 @@
 # Aim stats aligned with Leetify (line of sight from map geometry, Leetify filters, spray and headshot accuracy)
 
 Status: Ready
-Last updated: 2026-12-22 (update pass 3: Q-5..Q-7 answered, see D-12..D-14. Before that, update pass 2: spike GATE
+Last updated: 2026-12-23 (update pass 4: T-16b gate, V-2/V-3 lower bounds relaxed, see D-15. Update pass 3: Q-5..Q-7 answered, see D-12..D-14. Before that, update pass 2: spike GATE
 failed, user chose "Add map line of sight now", see D-5; spike facts folded in as D-6..D-10)
 
 ## Request
@@ -207,11 +207,18 @@ widened because it is a different match (A-16).
   many smokes per demo (D-14, R-6). Not gated; if they are missing, the spike reports it and V-6 runs without smoke.
 - V-1 Coverage: a LOS first sight strictly before the first damage for >= 90 % of eligible kills, per demo (flag-only
   was 77.9 / 84.6 / 67.9 %).
-- V-2 Time to damage: match-pooled median (rule A, fights under 1 s) between 450 and 750 ms per demo (screenshot
-  500-680). Share of fights >= 1 s reported.
-- V-3 Crosshair placement: match-pooled median between 5.0° and 13.0° per demo (screenshot 5.52-12.17).
+- V-2 Time to damage: match-pooled median (rule A, fights under 1 s) between 400 and 750 ms per demo (screenshot
+  500-680). Share of fights >= 1 s reported. (Lower bound lowered from 450 ms by user decision after T-16b: inferno
+  gave 438 ms (rule B also 438), anubis and dust2 484 ms; the miss was 12 ms on the only failing demo while V-1, V-4,
+  V-5 and V-9 passed with margin on all three maps; upper bound unchanged, see D-15.)
+- V-3 Crosshair placement: match-pooled median between 4.5° and 13.0° per demo (screenshot 5.52-12.17). (Lower bound
+  lowered from 5.0° by user decision after T-16b: inferno and dust2 gave 4.9°, anubis 6.6°; the miss was 0.1°, within
+  measurement noise on 137 kills; upper bound unchanged, see D-15.)
 - V-4 Geometry sanity: for eligible kills, the killer has LOS to the victim at the kill tick or within the 2 grid ticks
-  before it in >= 95 % of cases, per demo. Wallbang kills: share with no LOS reported (expected high).
+  before it in >= 90 % of cases, per demo. Wallbang kills: share with no LOS reported (expected high). (Bar lowered
+  from 95 % by user decision after M0: anubis gave 92.6 % with the r 144 smoke sphere vs 97.5 % geometry only, smoke
+  over-blocking being the only cause, aim stats barely moved (in-sight accuracy 21.7 vs 21.6 %, strafe 65.2 vs 64.2 %);
+  the smoke model stays as designed and the on-screen sample counts remain visible.)
 - V-5 Flag cross-check: share of radar-flag spans that overlap a LOS span (>= 85 % per demo), and the median and p90 of
   (flag start − LOS FS) for overlapping spans (expected 0-500 ms, Leetify's stated flag lag).
 - V-6 Filters, reported against the screenshot ranges (not gated): accuracy in sight (21-46 %), spray (17-53 %),
@@ -351,8 +358,9 @@ A-14 Size limits in FR-6: 100 MB per map, 1 GB total, +700 MB child memory, 2 GB
 1.36 GB peak in the same process with the widened read, and a desktop machine running the app has a few GB free).
 A-15 Parse-time budget +30 s per 24-round demo (default because v3 takes about 3 s, a library re-parse of 50 demos then
 takes under 30 min, and it stays far under the 5 min timeout).
-A-16 Gate ranges widened from the screenshot (TTD 450-750 ms, placement 5.0-13.0°) because the screenshot is a
-different match on one map; V-4 >= 95 % and V-5 >= 85 % catch broken or misaligned geometry.
+A-16 Gate ranges widened from the screenshot (TTD 400-750 ms, placement 4.5-13.0°; lower bounds lowered from 450 ms
+and 5.0°, see V-2, V-3 and D-15) because the screenshot is a different match on one map; V-4 >= 90 % (lowered from
+95 %, see V-4) and V-5 >= 85 % catch broken or misaligned geometry.
 A-17 The parser stops storing radar-flag spans (follows from D-12; default because nothing else reads `sightings`:
 only `backend/src/analysis/aim.ts` does). The V-5 cross-check reads the flag inside the spike only.
 A-18 If the design picks a manual conversion with an external tool (D-13 c), the tool is installed by the user outside
@@ -410,6 +418,13 @@ committed to git (FR-2..FR-4).
 
 D-14 (Q-7 = a) Smoke clouds block line of sight, with an approximate cloud from pop (detonation) to fade (expiry)
 (A-9, FR-8).
+
+D-15 (T-16b gate decision, 2026-12-23) The T-16b gate read fail only at the edge of two bars: V-2 (rule A) 438 / 484 /
+484 ms and V-3 4.9 / 6.6 / 4.9° (inferno / anubis / dust2), while V-1 (96.4 / 93.8 / 94.2 %), V-4 (96.4 / 92.6 /
+92.7 %), V-5 (95.3 / 95.1 / 95.0 %) and V-9 passed on all three maps. The user chose **"Relax the bars"**: V-2 lower
+bound 450 -> 400 ms, V-3 lower bound 5.0 -> 4.5°, upper bounds unchanged. With these bars the T-16b numbers meet the
+gate. Rejected: LOS_MERGE_SEC=0.5 for V-3 (still needs a V-2 change), re-tuning the cell on three demos (another spike
+pass, overfitting risk).
 
 ## Acceptance criteria
 - [ ] The dev log has the new spike's V-0..V-7 and V-9 per demo, the chosen FOV and target-point set with the reason,

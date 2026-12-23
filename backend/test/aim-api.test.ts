@@ -3,52 +3,53 @@ import assert from 'node:assert/strict';
 import { NotFoundException } from '@nestjs/common';
 import { DemosController } from '../src/demos/demos.controller';
 import { DemosService } from '../src/demos/demos.service';
-import { matchAim } from '../src/analysis/aim';
+import { collectAimSamples, matchAim, summarizeAim } from '../src/analysis/aim';
 import { MatchData } from '../src/types';
-import { aimMatch, hurt, kill, shot, sec, ME, E1 } from './helpers/match-builders';
+import { aimMatch, hurt, shot, sighting, sec, ME, E1 } from './helpers/match-builders';
 
-const killOf = (tick: number, victim: string) =>
-  kill({ tick, victim, attacker: ME, attackerSide: 'T', victimSide: 'CT' });
-
-/** ME with 3 one-tap kills (TTK 0) and 7 missed shots: shots 3/10. */
+/** Inferno with geometry: ME hits 3 fresh sights (ttd 500 ms) and misses 7 shots inside one window: shots 3/10. */
 function matchA(): MatchData {
   const ticks = [sec(10), sec(20), sec(30)];
+  const miss = Array.from({ length: 7 }, (_, i) => sec(40) + i * 30);
   return aimMatch({
-    shots: [
-      ...ticks.map((t) => shot({ tick: t, shooter: ME })),
-      ...Array.from({ length: 7 }, (_, i) => shot({ tick: sec(40) + i * 30, shooter: ME })),
+    geometryId: 'gA',
+    map: 'de_inferno',
+    sightings: [
+      ...ticks.map((t) => sighting({ player: ME, enemy: E1, start: t - 32, end: t })),
+      sighting({ player: ME, enemy: E1, start: sec(40), end: miss[miss.length - 1] }),
     ],
+    shots: [...ticks, ...miss].map((t) => shot({ tick: t, shooter: ME })),
     hurts: ticks.map((t) => hurt({ tick: t, attacker: ME, victim: E1 })),
-    kills: ticks.map((t) => killOf(t, E1)),
   });
 }
 
-/** ME with 5 multi-hit kills of 500 ms each and 70 missed shots: shots 30/100. */
+/** Nuke without geometry: ME lands 30 of 100 shots, but none count as in sight. */
 function matchB(): MatchData {
-  const offsets = [0, 6, 12, 18, 26, 32];
   const starts = [10, 20, 30, 40, 50].map(sec);
-  const hits = starts.flatMap((t) => offsets.map((o) => t + o));
+  const hits = starts.flatMap((t) => [0, 6, 12, 18, 26, 32].map((o) => t + o));
   return aimMatch({
+    geometryId: null,
+    map: 'de_nuke',
     shots: [
       ...hits.map((t) => shot({ tick: t, shooter: ME })),
       ...Array.from({ length: 70 }, (_, i) => shot({ tick: sec(60) + i * 30, shooter: ME })),
     ],
     hurts: hits.map((t) => hurt({ tick: t, attacker: ME, victim: E1 })),
-    kills: starts.map((t) => killOf(t + 32, E1)),
   });
 }
 
 const asService = (o: object) => o as unknown as DemosService;
 
-test('TS-126: /aim controller', async () => {
-  const m = aimMatch({
-    shots: [10, 20, 30].map((t) => shot({ tick: sec(t), shooter: ME })),
-    hurts: [10, 20, 30].map((t) => hurt({ tick: sec(t), attacker: ME, victim: E1 })),
-  });
-  const ctl = new DemosController(asService({ match: async () => m }));
-  assert.deepEqual(await ctl.aim('d', ME), matchAim(m, ME));
-  const outside = await ctl.aim('d', 'bob');
-  assert.equal(outside.viewed, null);
+test('TS-205: /aim controller and insights', async () => {
+  const a = matchA();
+  const b = matchB();
+  const byId: Record<string, MatchData> = { a, b };
+  const aimCtl = new DemosController(asService({ match: async (id: string) => byId[id] }));
+  const ra = await aimCtl.aim('a', ME);
+  assert.deepEqual(ra, matchAim(a, ME));
+  assert.equal(ra.mapData, true);
+  assert.equal((await aimCtl.aim('b', ME)).mapData, false);
+  assert.equal((await aimCtl.aim('a', 'bob')).viewed, null);
   const parsing = new DemosController(
     asService({
       match: async () => {
@@ -57,12 +58,9 @@ test('TS-126: /aim controller', async () => {
     }),
   );
   await assert.rejects(parsing.aim('d', ME), (e: NotFoundException) => e.getStatus() === 404 && e.message === 'Demo is parsing');
-});
 
-test('TS-127: insights aim block', async () => {
   const matches: Record<string, MatchData> = {
-    a: matchA(),
-    b: matchB(),
+    ...byId,
     c: aimMatch({ players: [{ steamId: 'x', name: 'x', team: 'A' }] }),
   };
   const metas: Record<string, object> = {
@@ -79,11 +77,15 @@ test('TS-127: insights aim block', async () => {
   });
   const r = await new DemosController(svc).insights(ME);
   assert.equal(r.demos.length, 2);
-  assert.deepEqual(r.demos.map((d) => d.aim.ttk.ms), [0, 500]);
+  assert.deepEqual(r.demos.map((d) => d.mapData), [true, false]);
+  assert.deepEqual(r.noMapData, [{ id: 'b', map: 'de_nuke' }]);
   assert.ok(r.demos[0].playedAt.startsWith('2026-12-01'));
   assert.ok(r.demos[1].playedAt.startsWith('2026-12-02'));
-  assert.equal(r.aim?.overall.ttk.ms, 500);
-  assert.deepEqual(r.aim?.overall.accuracy, { hits: 33, shots: 110, pct: 30 });
+  const own = summarizeAim([collectAimSamples(a, ME)]).overall;
+  assert.deepEqual(r.aim?.overall.ttd, own.ttd);
+  assert.deepEqual(r.aim?.overall.accuracy, own.accuracy);
+  assert.deepEqual(r.aim?.overall.accuracy, { hits: 3, shots: 10, pct: 30 });
+  assert.equal(r.aim?.overall.headAccuracy.hits, 33);
   assert.deepEqual(r.reanalysing, [{ id: 'q', map: 'de_inferno' }]);
   assert.ok(r.summary);
 
@@ -92,4 +94,5 @@ test('TS-127: insights aim block', async () => {
   ).insights(ME);
   assert.equal(none.aim, null);
   assert.deepEqual(none.demos, []);
+  assert.deepEqual(none.noMapData, []);
 });

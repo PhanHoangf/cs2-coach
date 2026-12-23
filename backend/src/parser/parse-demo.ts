@@ -1,6 +1,7 @@
 import { parseEvents, parseHeader, parseTicks } from '@laihoe/demoparser2';
 import {
   Blind,
+  HitGroup,
   Hurt,
   Kill,
   MatchData,
@@ -16,13 +17,79 @@ import {
 } from '../types';
 
 import { weaponClass } from '../analysis/aim';
-import { MATCH_DATA_VERSION, SIGHTING_GAP_SEC, VIS_STEP } from './constants';
+import {
+  DUCK_THRESHOLD,
+  MATCH_DATA_VERSION,
+  SMOKE_MAX_SEC,
+  SMOKE_RADIUS,
+  SMOKE_Z_OFFSET,
+  VIS_STEP,
+} from './constants';
+import { computeLosSpans, type LosSpan, type PoseColumns, type SmokeCloud, type World } from './los/sight';
+
+export type LosWorld = World & { id: string };
 export { MATCH_DATA_VERSION } from './constants';
 const TICK_RATE = 64;
 /** A demo starts with a 16-byte header. The native parser aborts the whole process on anything shorter. */
 const MIN_DEMO_BYTES = 16;
 
 export type Row = Record<string, any>;
+
+const HITGROUP_IDS: HitGroup[] = [
+  'generic',
+  'head',
+  'chest',
+  'stomach',
+  'left_arm',
+  'right_arm',
+  'left_leg',
+  'right_leg',
+  'neck',
+];
+const HITGROUP_SET: ReadonlySet<string> = new Set(HITGROUP_IDS);
+
+/** Maps a hitgroup name (any case) or Source id to a `HitGroup`. Anything unknown is `generic`. */
+export function normalizeHitgroup(v: unknown): HitGroup {
+  if (typeof v === 'number') return HITGROUP_IDS[v] ?? 'generic';
+  if (typeof v === 'string') {
+    const lower = v.toLowerCase();
+    return HITGROUP_SET.has(lower) ? (lower as HitGroup) : 'generic';
+  }
+  return 'generic';
+}
+
+const SMOKE_PAIR_DIST = 32;
+
+/**
+ * Turns smokegrenade_detonate and smokegrenade_expired events into smoke spheres. They are paired by `entityid`;
+ * without one, a detonation takes the first unused expiry within 32 units. With no expiry it ends after SMOKE_MAX_SEC.
+ * Detonations outside every round (warmup) are dropped.
+ */
+export function pairSmokes(
+  detonates: Row[],
+  expires: Row[],
+  rounds: { startTick: number; endTick: number }[],
+  tickRate: number,
+): SmokeCloud[] {
+  const used = new Set<Row>();
+  const clouds: SmokeCloud[] = [];
+  const sorted = [...detonates].sort((a, b) => a.tick - b.tick);
+  for (const d of sorted) {
+    if (!rounds.some((r) => d.tick >= r.startTick && d.tick <= r.endTick)) continue;
+    const x = num(d.x), y = num(d.y), z = num(d.z);
+    let end: Row | undefined;
+    if (d.entityid !== undefined && d.entityid !== null) {
+      end = expires.find((e) => !used.has(e) && e.entityid === d.entityid && e.tick >= d.tick);
+    } else {
+      end = expires
+        .filter((e) => !used.has(e) && e.tick >= d.tick && Math.hypot(num(e.x) - x, num(e.y) - y, num(e.z) - z) <= SMOKE_PAIR_DIST)
+        .sort((a, b) => a.tick - b.tick)[0];
+    }
+    if (end) used.add(end);
+    clouds.push({ x, y, z: z + SMOKE_Z_OFFSET, r: SMOKE_RADIUS, from: d.tick, to: end ? end.tick : d.tick + SMOKE_MAX_SEC * tickRate });
+  }
+  return clouds;
+}
 
 /** Normalizes a steamid from the parser (string / number / bigint / "0") to a string or null. */
 export function sid(v: unknown): string | null {
@@ -94,7 +161,9 @@ const GRENADE_INVENTORY = /smoke|flash|explosive|hegrenade|molotov|incendiary|in
 /** Ticks between the two samples used to estimate speed (the parser doesn't expose velocity props). */
 const SPEED_DT = 8;
 /** Props read in the aim detail pass (one parseTicks call over shot ticks). */
-const DETAIL_PROPS = ['X', 'Y', 'pitch', 'yaw', 'active_weapon_name'];
+const DETAIL_PROPS = ['pitch', 'yaw', 'active_weapon_name', 'duck_amount', 'velocity_X', 'velocity_Y'];
+/** Props read on the visibility grid for the line-of-sight test. */
+const POSE_PROPS = ['X', 'Y', 'Z', 'pitch', 'yaw', 'duck_amount', 'is_alive', 'team_num'];
 
 function num(v: unknown, d = 0): number {
   const n = typeof v === 'number' ? v : Number(v);
@@ -117,78 +186,16 @@ export function visTicks(rounds: { startTick: number; endTick: number }[], step:
   return out;
 }
 
-export interface VisCols {
-  tick: number[];
-  steamid: unknown[];
-  team_num: number[];
-  is_alive: boolean[];
-  approximate_spotted_by: unknown[][];
-}
-
-/** "P sees E" holds when P is in the spotted-by list of E's row. Only alive opposite-side pairs count. */
-export function visibleSamples(cols: VisCols): { tick: number; viewer: string; target: string }[] {
-  const byTick = new Map<number, number[]>();
-  for (let i = 0; i < cols.tick.length; i++) {
-    const list = byTick.get(cols.tick[i]);
-    if (list) list.push(i);
-    else byTick.set(cols.tick[i], [i]);
-  }
-  const out: { tick: number; viewer: string; target: string }[] = [];
-  for (const [tick, idx] of byTick) {
-    const alive = new Map<string, number>();
-    for (const i of idx) {
-      const id = sid(cols.steamid[i]);
-      if (id && cols.is_alive[i]) alive.set(id, cols.team_num[i]);
-    }
-    for (const i of idx) {
-      const target = sid(cols.steamid[i]);
-      if (!target || !cols.is_alive[i]) continue;
-      for (const v of cols.approximate_spotted_by[i] ?? []) {
-        const viewer = sid(v);
-        if (!viewer || !alive.has(viewer) || alive.get(viewer) === cols.team_num[i]) continue;
-        out.push({ tick, viewer, target });
-      }
-    }
-  }
-  return out;
-}
-
-/** Merges visible samples of each (viewer, target) pair into spans; samples closer than gapTicks continue a span. */
-export function buildSightingSpans(
-  samples: { tick: number; viewer: string; target: string }[],
-  round: number,
-  gapTicks: number,
-): { round: number; player: string; enemy: string; start: number; end: number }[] {
-  const pairs = new Map<string, number[]>();
-  for (const s of samples) {
-    const key = `${s.viewer}|${s.target}`;
-    const list = pairs.get(key);
-    if (list) list.push(s.tick);
-    else pairs.set(key, [s.tick]);
-  }
-  const spans: { round: number; player: string; enemy: string; start: number; end: number }[] = [];
-  for (const [key, ticks] of pairs) {
-    const [player, enemy] = key.split('|');
-    ticks.sort((a, b) => a - b);
-    let start = ticks[0];
-    let end = ticks[0];
-    for (const t of ticks.slice(1)) {
-      if (t - end < gapTicks) end = t;
-      else {
-        spans.push({ round, player, enemy, start, end });
-        start = end = t;
-      }
-    }
-    spans.push({ round, player, enemy, start, end });
-  }
-  return spans.sort((a, b) => a.start - b.start);
-}
-
 function cleanWeapon(w: unknown): string {
   return String(w ?? '').replace(/^weapon_/, '') || 'unknown';
 }
 
-export function parseDemo(buf: Buffer, demoId: string): MatchData {
+export interface ParseOptions {
+  /** Map geometry for a map name, or null when none is installed. */
+  world?: (map: string) => LosWorld | null;
+}
+
+export function parseDemo(buf: Buffer, demoId: string, opts: ParseOptions = {}): MatchData {
   if (buf.length < MIN_DEMO_BYTES) throw new Error('File is too small to be a CS2 demo');
   const header = parseHeader(buf) ?? {};
   const map: string = header.map_name ?? 'unknown';
@@ -205,6 +212,8 @@ export function parseDemo(buf: Buffer, demoId: string): MatchData {
     'bomb_defused',
     'bomb_exploded',
     'weapon_fire',
+    'smokegrenade_detonate',
+    'smokegrenade_expired',
   ];
   const rawEvents: Row[] = parseEvents(buf, eventNames, ['last_place_name', 'team_num', 'X', 'Y'], ['is_warmup_period', 'total_rounds_played']) ?? [];
   const ev: Record<string, Row[]> = {};
@@ -389,7 +398,7 @@ export function parseDemo(buf: Buffer, demoId: string): MatchData {
     const round = roundOf(h.tick);
     const victim = sid(h.user_steamid);
     if (!round || !victim || h.is_warmup_period) continue;
-    hurts.push({ tick: h.tick, round, attacker: sid(h.attacker_steamid), victim, damage: num(h.dmg_health), weapon: cleanWeapon(h.weapon) });
+    hurts.push({ tick: h.tick, round, attacker: sid(h.attacker_steamid), victim, damage: num(h.dmg_health), weapon: cleanWeapon(h.weapon), hitgroup: normalizeHitgroup(h.hitgroup) });
   }
   const blinds: Blind[] = [];
   for (const b of get('player_blind')) {
@@ -416,35 +425,36 @@ export function parseDemo(buf: Buffer, demoId: string): MatchData {
     if (weaponClass(weapon) === null || !shooter || !round || w.is_warmup_period) continue;
     rawShots.push({ tick: w.tick, round, shooter, weapon });
   }
-  // ---------- Sightings (visibility pass) ----------
+  // ---------- Smoke clouds ----------
+  const smokes = pairSmokes(get('smokegrenade_detonate'), get('smokegrenade_expired'), roundSkeleton, TICK_RATE);
+
+  // ---------- Sightings (line of sight on the visibility grid) ----------
+  const world = opts.world?.(map) ?? null;
   const visRound = new Map<number, number>();
   roundSkeleton.forEach((r, i) => {
     for (const t of visTicks([r], VIS_STEP)) visRound.set(t, i + 1);
   });
-  const visSampleTicks = [...visRound.keys()];
-  const visCols: VisCols | null = visSampleTicks.length
-    ? parseTicks(buf, ['approximate_spotted_by', 'team_num', 'is_alive'], visSampleTicks, undefined, true)
-    : null;
-  const samplesByRound = new Map<number, { tick: number; viewer: string; target: string }[]>();
-  if (visCols?.tick) {
-    for (const s of visibleSamples(visCols)) {
-      const round = visRound.get(s.tick);
-      if (round === undefined) continue;
-      const list = samplesByRound.get(round);
-      if (list) list.push(s);
-      else samplesByRound.set(round, [s]);
+  const grid = [...visRound].sort((a, b) => a[0] - b[0]).map(([tick, round]) => ({ tick, round }));
+  let spans: LosSpan[] = [];
+  const spanPose = new Map<string, { pitch: number; yaw: number }>();
+  if (world && grid.length) {
+    const pose = parseTicks(buf, POSE_PROPS, grid.map((g) => g.tick), undefined, true) as PoseColumns | null;
+    if (pose?.tick) {
+      spans = computeLosSpans(pose, grid, world, smokes);
+      // Look angles of each span's player at its start tick.
+      const startTicks = new Set(spans.map((s) => s.start));
+      const wanted = new Set(spans.map((s) => `${s.start}:${s.player}`));
+      for (let i = 0; i < pose.tick.length; i++) {
+        if (!startTicks.has(pose.tick[i])) continue;
+        const key = `${pose.tick[i]}:${String(pose.steamid[i])}`;
+        if (wanted.has(key)) spanPose.set(key, { pitch: pose.pitch[i], yaw: pose.yaw[i] });
+      }
     }
   }
-  const spans = [...samplesByRound].flatMap(([round, samples]) =>
-    buildSightingSpans(samples, round, SIGHTING_GAP_SEC * TICK_RATE),
-  );
 
-  const detailTicks = Array.from(
-    new Set([
-      ...rawShots.flatMap((s) => [s.tick, Math.max(1, s.tick - SPEED_DT)]),
-      ...spans.map((sp) => sp.start),
-    ]),
-  ).sort((a, b) => a - b);
+  const detailTicks = Array.from(new Set([...rawShots.map((s) => s.tick), ...spans.map((sp) => sp.start)])).sort(
+    (a, b) => a - b,
+  );
   const detailRows: Row[] = detailTicks.length ? parseTicks(buf, DETAIL_PROPS, detailTicks) ?? [] : [];
   const detailAt = new Map<string, Row>();
   for (const r of detailRows) {
@@ -454,23 +464,29 @@ export function parseDemo(buf: Buffer, demoId: string): MatchData {
   const round1 = (v: unknown) => Math.round(num(v) * 10) / 10;
   const shots: Shot[] = rawShots.map((s) => {
     const cur = detailAt.get(`${s.tick}:${s.shooter}`);
-    const prev = detailAt.get(`${Math.max(1, s.tick - SPEED_DT)}:${s.shooter}`);
     return {
       tick: s.tick,
       round: s.round,
       shooter: s.shooter,
       weapon: s.weapon,
-      speed: Math.round(horizontalSpeed(cur, prev, TICK_RATE)),
+      speed: Math.round(Math.hypot(num(cur?.velocity_X), num(cur?.velocity_Y))),
       pitch: round1(cur?.pitch),
       yaw: round1(cur?.yaw),
+      ducked: num(cur?.duck_amount) > DUCK_THRESHOLD,
     };
   });
 
   const sightings: Sighting[] = [];
   for (const sp of spans) {
     const row = detailAt.get(`${sp.start}:${sp.player}`);
-    if (!row) continue;
-    sightings.push({ ...sp, pitch: round1(row.pitch), yaw: round1(row.yaw), weapon: cleanWeapon(row.active_weapon_name) });
+    const angles = spanPose.get(`${sp.start}:${sp.player}`);
+    if (!row || !angles) continue;
+    sightings.push({
+      ...sp,
+      pitch: round1(angles.pitch),
+      yaw: round1(angles.yaw),
+      weapon: cleanWeapon(row.active_weapon_name),
+    });
   }
   sightings.sort((a, b) => a.start - b.start);
 
@@ -485,6 +501,7 @@ export function parseDemo(buf: Buffer, demoId: string): MatchData {
     map,
     rankType: sharedRankType(tickRows),
     tickRate: TICK_RATE,
+    geometryId: world ? world.id : null,
     players,
     rounds,
     kills,
