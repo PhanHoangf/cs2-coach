@@ -1,8 +1,16 @@
-<div class="flex flex-col gap-8">
+@let row = 'bar-row grid items-center gap-3 py-1.5';
+@let rail = 'h-2.5 overflow-hidden rounded-full bg-sunk';
+@let val = 'text-right text-[12.5px] text-muted tabular-nums';
+@let eyebrow = 'm-0 text-xs font-semibold uppercase tracking-widest text-muted';
+@let tile = 'min-w-0 rounded-2xl border border-line-soft bg-card p-5';
+@let big = 'mt-1.5 font-display text-4xl leading-[1.1] font-bold';
+
+<div class="flex flex-col gap-6">
   <header>
-    <p class="m-0 text-xs font-semibold uppercase tracking-widest text-muted">
+    <p [class]="eyebrow">
       @if (data(); as d) {
-        {{ d.demos.length }} matches, {{ d.summary.totalDeaths }} deaths
+        {{ d.demos.length }} {{ d.demos.length === 1 ? 'match' : 'matches' }}, {{ d.summary.totalDeaths }}
+        {{ d.summary.totalDeaths === 1 ? 'death' : 'deaths' }}
       }
     </p>
     <h1 class="m-0 mt-1 text-3xl font-bold tracking-tight">Where your rounds leak</h1>
@@ -17,32 +25,97 @@
         <a class="btn primary" routerLink="/matches">Add a match</a>
       </section>
     } @else {
-      <div class="grid gap-6 min-[1100px]:grid-cols-2">
-        <section class="rounded-2xl border border-line-soft bg-card p-5">
-          <h2 class="mb-3 text-lg font-bold tracking-tight">Where you die</h2>
-          @for (p of places(); track p.place) {
-            <div class="bar-row grid grid-cols-[130px_1fr_36px] items-center gap-3 py-1.5">
-              <span class="truncate">{{ p.place }}</span>
-              <span class="h-2.5 overflow-hidden rounded-full bg-sunk"
-                ><span class="block h-full rounded-full bg-accent" [style.width.%]="p.width"></span
-              ></span>
-              <span class="text-right text-muted tabular-nums">{{ p.deaths }}</span>
-            </div>
-          }
+      @if (worst(); as w) {
+        <section class="rounded-3xl bg-accent p-6 text-accent-ink">
+          <p class="m-0 font-display text-[28px] leading-[1.15] font-bold max-[640px]:text-2xl">
+            {{ w.place }} on {{ w.mapName }} is your biggest leak
+          </p>
+          <p class="m-0 mt-2 text-[15px]">
+            {{ w.deaths }} of your {{ w.mapDeaths }} deaths on {{ w.mapName }} happened there.
+          </p>
         </section>
-        <section class="rounded-2xl border border-line-soft bg-card p-5">
-          <h2 class="mb-3 text-lg font-bold tracking-tight">When you die</h2>
-          @for (t of times(); track t.bucket) {
-            <div class="bar-row grid grid-cols-[130px_1fr_44px] items-center gap-3 py-1.5">
-              <span>{{ t.bucket }}</span>
-              <span class="h-2.5 overflow-hidden rounded-full bg-sunk"
-                ><span class="block h-full rounded-full bg-accent" [style.width.%]="t.pct"></span
-              ></span>
-              <span class="text-right text-muted tabular-nums">{{ t.pct }}%</span>
-            </div>
-          }
-        </section>
+      }
+
+      <div class="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3">
+        <div [class]="tile + ' leak-tile'">
+          <p [class]="eyebrow">Worst spot</p>
+          <div [class]="big">{{ worst()?.place ?? '–' }}</div>
+          <div class="mt-1.5 text-[13px] text-muted">
+            @if (worst(); as w) {
+              {{ w.deaths }} {{ w.deaths === 1 ? 'death' : 'deaths' }}, {{ w.mapName }}
+            } @else {
+              No named places yet
+            }
+          </div>
+        </div>
+        @if (side(); as s) {
+          <div [class]="tile + ' leak-tile'">
+            <p [class]="eyebrow">Weaker side</p>
+            <div [class]="big">{{ s.value }}</div>
+            <div class="mt-1.5 text-[13px] text-muted">{{ s.sub }}</div>
+          </div>
+        }
+        @if (riskiest(); as r) {
+          <div [class]="tile + ' leak-tile'">
+            <p [class]="eyebrow">Riskiest time</p>
+            <div [class]="big">{{ r.bucket }}</div>
+            <div class="mt-1.5 text-[13px] text-muted">{{ r.pct }}% of deaths</div>
+          </div>
+        }
       </div>
+
+      <section>
+        <h2 class="mb-3 text-lg font-bold tracking-tight">Where you die, by map</h2>
+        @if (maps().length) {
+          <div class="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-4">
+            @for (m of maps(); track m.map) {
+              <div class="min-w-0 rounded-2xl border border-line-soft bg-card p-5">
+                <div class="mb-3 flex items-baseline justify-between gap-3">
+                  <h3 class="m-0 text-lg font-bold tracking-tight">{{ m.name }}</h3>
+                  <span class="text-xs text-muted"
+                    >{{ m.matches }} {{ m.matches === 1 ? 'match' : 'matches' }} · {{ m.deaths }}
+                    {{ m.deaths === 1 ? 'death' : 'deaths' }}</span
+                  >
+                </div>
+                @for (p of m.places; track p.place) {
+                  <div [class]="row + ' grid-cols-[96px_1fr_62px]'">
+                    <span class="truncate" [title]="p.place">{{ p.place }}</span>
+                    <span [class]="rail"
+                      ><span
+                        class="block h-full rounded-full"
+                        [class]="p.top ? 'bg-accent' : 'bg-muted'"
+                        [style.width.%]="p.width"
+                      ></span
+                    ></span>
+                    <span [class]="val">{{ p.deaths }} · {{ p.pct }}%</span>
+                  </div>
+                } @empty {
+                  <p class="muted m-0">No named places.</p>
+                }
+              </div>
+            }
+          </div>
+        } @else {
+          <p class="muted m-0">No deaths with a named place yet.</p>
+        }
+      </section>
+
+      <section class="min-w-0 rounded-2xl border border-line-soft bg-card p-5">
+        <h2 class="mb-3 text-lg font-bold tracking-tight">When you die</h2>
+        @for (t of times(); track t.bucket) {
+          <div [class]="row + ' grid-cols-[96px_1fr_44px]'">
+            <span>{{ t.bucket }}</span>
+            <span [class]="rail"
+              ><span
+                class="block h-full rounded-full"
+                [class]="t.top ? 'bg-accent' : 'bg-muted'"
+                [style.width.%]="t.pct"
+              ></span
+            ></span>
+            <span [class]="val">{{ t.pct }}%</span>
+          </div>
+        }
+      </section>
     }
   } @else {
     <p class="muted">Loading…</p>

@@ -16,6 +16,11 @@ export class AppComponent implements OnInit {
     { path: '/matches', label: 'Matches', exact: false, icon: 'M4 6h16M4 12h16M4 18h16' },
     { path: '/settings', label: 'Settings', exact: false, icon: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4' },
   ];
+  protected readonly features = [
+    { title: 'See why you died', text: 'Each death is tagged: untraded, isolated, flashed and more.' },
+    { title: 'Find your leaks', text: 'Where and when you die most across your matches.' },
+    { title: 'Ask the AI coach', text: 'A written review that cites round numbers, then your follow-up questions.' },
+  ];
   protected signinFailed = signal(false);
   protected signOutFailed = signal(false);
 

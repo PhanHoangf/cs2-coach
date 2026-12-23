@@ -1,4 +1,4 @@
-import { insights, insightsWithAim, signedIn } from './support/data';
+import { insights, insightsWithAim, richInsights, signedIn } from './support/data';
 import { expect, test } from './support/fixtures';
 
 test('TS-43: Insights with no demo of mine', async ({ page, api }) => {
@@ -8,34 +8,121 @@ test('TS-43: Insights with no demo of mine', async ({ page, api }) => {
   await expect(page.getByText('No parsed demos with you in them yet')).toBeVisible();
 });
 
-test('TS-43: Insights charts for my account', async ({ page, api }) => {
+test('TS-43: Insights for two matches on one map', async ({ page, api }) => {
   api.auth(signedIn());
   api.on('GET /api/insights', { json: insights(2) });
   await page.goto('/overview');
-  await expect(page.getByText('26 deaths over 2 matches.')).toBeVisible();
-  await expect(page.locator('.bar-row', { hasText: 'Untraded' })).toContainText('100%');
-  await expect(page.locator('.bar-row', { hasText: 'Palace' })).toContainText('26');
-  await expect(page.locator('.card', { has: page.getByRole('heading', { name: 'Per match', exact: true }) }).first().locator('tbody tr')).toHaveCount(2);
+  await expect(page.getByText('2 matches, 26 deaths')).toBeVisible();
+  const first = page.locator('.prio').first();
+  await expect(first).toContainText('Untraded');
+  await expect(first).toContainText('100%');
+  await expect(first).toContainText('26 deaths');
+  await expect(page.getByRole('heading', { name: 'By map' })).toBeVisible();
+  // Two matches on one map: one row.
+  await expect(page.locator('section', { has: page.getByRole('heading', { name: 'By map' }) }).locator('tbody tr')).toHaveCount(1);
+  // Old blocks are gone.
+  for (const name of ['Why you die', 'Where you die', 'When you die', 'Per match', 'Death patterns']) {
+    await expect(page.getByRole('heading', { name, exact: true })).toHaveCount(0);
+  }
+  // No aim data: no Aim section, accuracy tile says so.
+  await expect(page.getByRole('heading', { name: 'Aim', exact: true })).toHaveCount(0);
+  await expect(page.getByText('not enough data')).toBeVisible();
   expect(api.calls).toContain(`GET /api/insights?steamId=${signedIn().steamId}`);
+});
+
+test('Insights: sections in order, priorities, trend and map table', async ({ page, api }) => {
+  api.auth(signedIn());
+  api.on('GET /api/insights', { json: richInsights() });
+  await page.goto('/overview');
+  await expect(page.getByText('Last 12 matches, compared with the 2 before · 14 matches, 140 deaths')).toBeVisible();
+
+  const headings = page.locator('main h2');
+  await expect(headings).toHaveText(['What to work on', 'How you are playing', 'Aim', 'Are you improving?', 'By map']);
+
+  const prio = (n: number) => page.locator('.prio').nth(n - 1);
+  await expect(prio(1)).toContainText('Untraded');
+  await expect(prio(1)).toContainText('40%');
+  await expect(prio(1)).toContainText('56 deaths');
+  await expect(prio(1)).toContainText('No teammate killed your killer within 5 seconds');
+  await expect(prio(2)).toContainText('Isolated');
+  await expect(prio(2)).toContainText('20%');
+  await expect(prio(3)).toContainText('Unused utility');
+  await expect(prio(3)).toContainText('10%');
+  await expect(page.locator('.ring-accent')).toHaveCount(1);
+  await expect(page.locator('.ring-accent')).toContainText('Priority 1');
+
+  const tile = (name: string) => page.locator('.stat', { has: page.getByText(name, { exact: true }) });
+  await expect(tile('K / D')).toContainText(/\d\.\d\d/);
+  await expect(tile('K / D')).toContainText(/(up|down) from \d\.\d\d/);
+  await expect(tile('ADR')).toContainText(/(up|down) from \d+/);
+  await expect(tile('Accuracy')).toContainText('21%');
+  await expect(tile('Accuracy')).toContainText('87 of 412 shots');
+
+  await expect(page.locator('app-aim-summary')).toContainText('6.4°, 11 duels');
+
+  await expect(page.getByText('K / D, last 12 matches')).toBeVisible();
+  await expect(page.getByText('Untraded deaths, % per match')).toBeVisible();
+  await expect(page.locator('[role=img][aria-label^="K / D per match"] > div')).toHaveCount(12);
+  await expect(page.locator('[role=img][aria-label^="Untraded deaths per match"] > div')).toHaveCount(12);
+
+  const rows = page.locator('section', { has: page.getByRole('heading', { name: 'By map' }) }).locator('tbody tr');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.first()).toContainText('Mirage');
+  await expect(rows.first().locator('td').nth(1)).toHaveText('8');
+  await expect(rows.nth(1)).toContainText('Inferno');
+  await expect(rows.nth(2)).toContainText('Nuke');
+  await expect(rows.first().locator('td').nth(4)).toHaveText(/\d+%/);
+  for (const name of ['Why you die', 'Where you die', 'When you die', 'Per match']) {
+    await expect(page.getByRole('heading', { name, exact: true })).toHaveCount(0);
+  }
+});
+
+test('Insights: the trend title follows the priority-1 tag', async ({ page, api }) => {
+  const data = richInsights();
+  for (const d of data.demos) {
+    d.summary.tagCounts.untraded = 0;
+    d.summary.tagCounts.isolated = 6;
+  }
+  data.summary.tagCounts.untraded = 0;
+  data.summary.tagCounts.isolated = 84;
+  api.auth(signedIn());
+  api.on('GET /api/insights', { json: data });
+  await page.goto('/overview');
+  await expect(page.getByText('Isolated deaths, % per match')).toBeVisible();
+  await expect(page.getByText('Untraded deaths, % per match')).toHaveCount(0);
+});
+
+test('Insights: fewer than 12 matches, no earlier ones to compare', async ({ page, api }) => {
+  const data = richInsights();
+  data.demos = data.demos.slice(0, 3);
+  api.auth(signedIn());
+  api.on('GET /api/insights', { json: data });
+  await page.goto('/overview');
+  await expect(page.getByText('K / D, last 3 matches')).toBeVisible();
+  await expect(page.locator('[role=img][aria-label^="K / D per match"] > div')).toHaveCount(3);
+  await expect(page.getByText(/(up|down) from/)).toHaveCount(0);
+  await expect(page.getByText(/kills, \d+ deaths/)).toBeVisible();
+});
+
+test('Insights: one match shows no trend', async ({ page, api }) => {
+  api.auth(signedIn());
+  api.on('GET /api/insights', { json: insights(1) });
+  await page.goto('/overview');
+  await expect(page.getByText('Play at least two matches to see a trend.')).toBeVisible();
 });
 
 test('TS-137: Insights Aim section', async ({ page, api }) => {
   api.auth(signedIn());
   api.on('GET /api/insights', { json: insightsWithAim() });
   await page.goto('/overview');
-  const card = page.locator('.card', { has: page.getByRole('heading', { name: 'Aim', exact: true }) });
+  const aim = page.locator('app-aim-summary');
   await expect(page.getByRole('heading', { name: 'Aim', exact: true })).toBeVisible();
-  await expect(card).toContainText('6.4°, 11 duels');
-  await expect(card).toContainText('94 ms, 14 duels');
-  await expect(card.locator('table').first().locator('th', { hasText: 'First hit' })).toBeVisible();
-  await expect(card.locator('table').first().locator('tbody tr')).toHaveCount(2);
-  const perMatch = card.locator('table').nth(1).locator('tbody tr');
-  await expect(perMatch).toHaveCount(2);
-  await expect(perMatch.first()).toContainText('Mirage');
-  await expect(perMatch.first()).toContainText('2026-12-01');
-  await expect(perMatch.first().getByRole('link', { name: 'Open' })).toHaveAttribute('href', '/match/demo0');
+  await expect(aim).toContainText('6.4°, 11 duels');
+  await expect(aim).toContainText('94 ms, 14 duels');
+  // Only the summary: no weapon-class or per-match tables.
+  await expect(page.getByText('By weapon class')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Open' })).toHaveCount(0);
   await expect(page.getByText('Re-analysing: Nuke')).toBeVisible();
-  await expect(page.getByText('26 deaths over 2 matches.')).toBeVisible();
   expect(await page.locator('body').innerText()).not.toMatch(/time to damage|\bTTD\b/i);
 });
 

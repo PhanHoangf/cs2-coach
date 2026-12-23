@@ -42,18 +42,48 @@
       </main>
     </div>
   } @else {
-    <div class="grid min-h-screen place-content-center justify-items-center gap-2 p-6">
-      <div class="card max-w-[420px] px-9 py-10 text-center">
-        <div class="mb-4 font-display text-xl font-bold tracking-tight">cs2<span class="text-accent">/</span>coach</div>
-        <h1 class="mb-1.5 text-[30px]">Review every death</h1>
-        <p class="muted mt-0 mb-5">Get coached on the patterns that cost you rounds.</p>
+    <div
+      class="mx-auto grid min-h-screen max-w-[1120px] grid-cols-1 content-center items-center gap-12 px-6 py-12 min-[900px]:grid-cols-[minmax(0,1fr)_380px]"
+    >
+      <div class="flex min-w-0 flex-col gap-7">
+        <div class="font-display text-[22px] font-bold">cs2<span class="text-accent">/</span>coach</div>
+        <div>
+          <h1 class="m-0 text-5xl leading-[1.05] font-bold tracking-tight max-[640px]:text-4xl">Review every death</h1>
+          <p class="muted m-0 mt-3 text-lg">Get coached on the patterns that cost you rounds.</p>
+        </div>
+        <div class="max-w-[520px] rounded-3xl bg-accent px-6 py-5 text-accent-ink">
+          <p class="m-0 text-[11px] font-bold uppercase tracking-widest">Example finding</p>
+          <p class="m-0 mt-1.5 font-display text-2xl leading-tight font-bold">6 of 15 deaths went untraded</p>
+          <p class="m-0 mt-1 text-sm">Most often at Palace (4), mostly on T side (10 of 15).</p>
+        </div>
+        <ol class="m-0 flex list-none flex-col gap-[18px] p-0">
+          @for (f of features; track f.title; let i = $index) {
+            <li class="flex items-start gap-3.5">
+              <span
+                class="flex size-8 flex-none items-center justify-center rounded-[10px] bg-accent-wash font-display text-sm font-bold text-accent"
+                >{{ i + 1 }}</span
+              >
+              <div>
+                <div class="font-display text-base font-bold">{{ f.title }}</div>
+                <p class="muted m-0 text-sm">{{ f.text }}</p>
+              </div>
+            </li>
+          }
+        </ol>
+      </div>
+      <div class="card p-8">
+        <h2 class="mb-2 text-[22px] font-bold tracking-tight">Sign in to start</h2>
+        <p class="muted m-0 mb-5">Your Steam account tells the app which player in a demo is you.</p>
         @if (signinFailed()) {
-          <p class="loss">Steam sign-in failed, try again</p>
+          <p class="loss" role="alert">Steam sign-in failed, try again</p>
         }
-        <a class="btn primary my-2 inline-block px-5 py-2.5" href="/api/auth/steam/login"
-          >Sign in through Steam</a
-        >
-        <p class="muted mt-4 mb-0 text-[13px]">This app runs locally on your PC and only reads your SteamID.</p>
+        <a class="btn primary min-h-12 w-full" href="/api/auth/steam/login">Sign in through Steam</a>
+        <div class="mt-6 border-t border-line-soft pt-4">
+          <p class="muted m-0 text-[13px]">This app runs locally on your PC and only reads your SteamID.</p>
+          <p class="muted m-0 mt-2 text-[13px]">
+            For AI reviews, a text summary of the match is sent to Claude, never the demo file.
+          </p>
+        </div>
       </div>
     </div>
   }

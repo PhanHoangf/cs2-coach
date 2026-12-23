@@ -16,6 +16,34 @@ for (const path of ['/', '/matches', `/match/${DEMO_ID}`, '/overview', '/setting
   });
 }
 
+test('Sign-in page: title, example finding, features and privacy notes', async ({ page, api }) => {
+  api.auth(signedOut);
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Review every death' })).toBeVisible();
+  await expect(page.getByText('Example finding', { exact: true })).toBeVisible();
+  await expect(page.getByRole('listitem')).toHaveText([/See why you died/, /Find your leaks/, /Ask the AI coach/]);
+  await expect(page.getByRole('heading', { name: 'Sign in to start' })).toBeVisible();
+  await expect(page.getByText('only reads your SteamID')).toBeVisible();
+  await expect(page.getByText('never the demo file')).toBeVisible();
+  await expect(page.getByText('Steam sign-in failed')).toHaveCount(0);
+});
+
+test('Sign-in page: columns side by side on wide screens, stacked on narrow ones', async ({ page, api }) => {
+  api.auth(signedOut);
+  const box = async () => ({
+    title: (await page.getByRole('heading', { name: 'Review every death' }).boundingBox())!,
+    card: (await page.getByRole('heading', { name: 'Sign in to start' }).boundingBox())!,
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  let b = await box();
+  expect(b.card.x).toBeGreaterThan(b.title.x + b.title.width);
+  await page.setViewportSize({ width: 600, height: 900 });
+  b = await box();
+  expect(b.card.y).toBeGreaterThan(b.title.y);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
 test('TS-39: a failed sign-in shows the message and cleans the address', async ({ page, api }) => {
   api.auth(signedOut);
   await page.goto('/?signin=failed');

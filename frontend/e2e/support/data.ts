@@ -144,3 +144,56 @@ export function insightsWithAim(): InsightsResponse {
     reanalysing: [{ id: 'q', map: 'de_nuke' }],
   };
 }
+
+/**
+ * 14 matches on three maps, 10 deaths each, one a day (oldest first in the list).
+ * Mirage 8 matches (Palace 6 deaths each), Inferno 4 (Banana 6), Nuke 2 (Outside 5).
+ * Untraded is the top tag: 5 per match in the first 7 matches, 3 in the rest.
+ */
+export function richInsights(): InsightsResponse {
+  const maps = ['de_mirage', 'de_inferno', 'de_mirage', 'de_nuke', 'de_mirage', 'de_inferno', 'de_mirage'];
+  const places: Record<string, { place: string; deaths: number }[]> = {
+    de_mirage: [{ place: 'Palace', deaths: 6 }, { place: 'Connector', deaths: 3 }, { place: 'A Ramp', deaths: 1 }],
+    de_inferno: [{ place: 'Banana', deaths: 6 }, { place: 'Mid', deaths: 4 }],
+    de_nuke: [{ place: 'Outside', deaths: 5 }, { place: 'Ramp', deaths: 3 }, { place: 'Lobby', deaths: 2 }],
+  };
+  const demos = Array.from({ length: 14 }, (_, i) => {
+    const map = maps[i % maps.length];
+    const s = summary(10);
+    s.tagCounts.untraded = i < 7 ? 5 : 3;
+    s.tagCounts.isolated = 2;
+    s.tagCounts.unused_util = 1;
+    s.byPlace = places[map];
+    s.bySide = { T: 6, CT: 4 };
+    s.byTime = [
+      { bucket: '0-20s', deaths: 2 }, { bucket: '20-45s', deaths: 5 }, { bucket: '45-75s', deaths: 2 }, { bucket: '75s+', deaths: 1 },
+    ];
+    return {
+      id: `demo${i}`, map, playedAt: `2026-12-${String(i + 1).padStart(2, '0')}T10:00:00.000Z`,
+      deaths: 10, kills: 8 + (i % 5), adr: 70 + i, summary: s, aim: aimMetrics(),
+    };
+  });
+  const total = emptySummary();
+  for (const d of demos) {
+    total.totalDeaths += d.summary.totalDeaths;
+    for (const t of Object.keys(total.tagCounts) as DeathTag[]) total.tagCounts[t] += d.summary.tagCounts[t];
+    total.bySide.T += d.summary.bySide.T;
+    total.bySide.CT += d.summary.bySide.CT;
+    d.summary.byTime.forEach((b, i) => (total.byTime[i].deaths += b.deaths));
+    for (const p of d.summary.byPlace) {
+      const hit = total.byPlace.find((x) => x.place === p.place);
+      if (hit) hit.deaths += p.deaths;
+      else total.byPlace.push({ ...p });
+    }
+  }
+  total.byPlace.sort((a, b) => b.deaths - a.deaths);
+  return {
+    steamId: ME, demos, summary: total, aim: { overall: aimMetrics(), byClass: { rifle: aimMetrics() } }, reanalysing: [],
+  };
+}
+
+function emptySummary(): DeathSummary {
+  const s = summary(0);
+  s.byTime = ['0-20s', '20-45s', '45-75s', '75s+'].map((bucket) => ({ bucket, deaths: 0 }));
+  return s;
+}

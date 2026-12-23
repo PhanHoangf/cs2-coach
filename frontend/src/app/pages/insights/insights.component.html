@@ -1,14 +1,11 @@
-@let row = 'bar-row grid grid-cols-[110px_1fr_44px] items-center gap-3 rounded-md px-2 py-1.5 transition-colors hover:bg-sunk min-[821px]:grid-cols-[160px_1fr_48px]';
-@let rail = 'h-2.5 overflow-hidden rounded-full bg-sunk';
-@let val = 'text-right text-[12.5px] text-muted tabular-nums';
-@let panel = 'p-5';
-@let panelTitle = 'mb-3 flex items-baseline justify-between text-lg font-bold tracking-tight';
+@let eyebrow = 'm-0 text-xs font-semibold uppercase tracking-widest text-muted';
+@let tile = 'min-w-0 rounded-2xl border border-line-soft bg-card p-5';
+@let bigNum = 'font-display font-bold';
+@let h2 = 'mb-3 text-lg font-bold tracking-tight';
 
-<header class="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-  <div>
-    <h1 class="m-0 text-3xl font-bold tracking-tight">Player overview</h1>
-    <p class="muted mt-1 mb-0">{{ period() || 'Your death patterns across all matches' }}</p>
-  </div>
+<header class="mb-7">
+  <h1 class="m-0 text-3xl font-bold tracking-tight">Player overview</h1>
+  <p class="muted mt-1 mb-0">{{ subtitle() }}</p>
 </header>
 
 @if (data(); as d) {
@@ -20,133 +17,160 @@
       }
     </div>
   } @else {
-    @if (verdict(); as v) {
-      <section
-        class="verdict"
-      >
-        <p class="lead">{{ v.headline }}</p>
-        @if (v.second) {
-          <p class="sub">{{ v.second }}.</p>
-        }
-        @if (v.where) {
-          <p class="sub">{{ v.where }}</p>
+    <div class="flex flex-col gap-7">
+      <section>
+        <h2 [class]="h2">What to work on</h2>
+        @if (priorities().length) {
+          <div class="grid grid-cols-1 gap-4 min-[900px]:grid-cols-3">
+            @for (p of priorities(); track p.tag) {
+              <div class="grid rounded-2xl" [class]="p.rank === 1 ? 'ring-2 ring-accent' : ''">
+                <div [class]="tile + ' prio'">
+                  <div class="flex items-baseline justify-between gap-3">
+                    <div>
+                      <p [class]="eyebrow">Priority {{ p.rank }}</p>
+                      <div class="mt-1 font-display text-[22px] font-bold">{{ p.label }}</div>
+                    </div>
+                    <div [class]="bigNum + ' text-4xl'">{{ p.pct }}%</div>
+                  </div>
+                  <p class="m-0 mt-1.5 text-[13px] text-muted">
+                    {{ p.count }} {{ p.count === 1 ? 'death' : 'deaths' }}
+                  </p>
+                  <p class="m-0 mt-2.5 text-[14.5px]">{{ p.help }}.</p>
+                </div>
+              </div>
+            }
+          </div>
+        } @else {
+          <p class="muted m-0">No clear pattern to work on yet.</p>
         }
       </section>
-    }
 
-    <p class="sr-only">{{ d.summary.totalDeaths }} deaths over {{ d.demos.length }} matches.</p>
-    <dl class="mb-6 grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-3">
-      @for (s of stats(); track s.label) {
-        <div class="rounded-2xl border border-line-soft bg-card p-4">
-          <dt class="text-xs font-semibold uppercase tracking-widest text-muted">{{ s.label }}</dt>
-          <dd class="m-0 mt-1 font-display text-3xl leading-none font-bold tracking-tight tabular-nums">
-            {{ s.value }}
-          </dd>
-          @if (s.note) {
-            <dd class="m-0 mt-1.5 text-[12.5px] text-muted">{{ s.note }}</dd>
-          }
-        </div>
+      @if (playing(); as p) {
+        <section>
+          <h2 [class]="h2">How you are playing</h2>
+          <div class="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-4">
+            <div [class]="tile + ' stat'">
+              <p [class]="eyebrow">K / D</p>
+              <div [class]="bigNum + ' mt-1 text-4xl leading-[1.1]'">{{ p.kd }}</div>
+              @if (p.kdNote; as n) {
+                <div class="mt-1 text-[13px]" [class]="n.cls">{{ n.arrow }} {{ n.text }}</div>
+              } @else {
+                <div class="mt-1 text-[13px] text-muted">{{ p.kdPlain }}</div>
+              }
+            </div>
+            <div [class]="tile + ' stat'">
+              <p [class]="eyebrow">ADR</p>
+              <div [class]="bigNum + ' mt-1 text-4xl leading-[1.1]'">{{ p.adr }}</div>
+              @if (p.adrNote; as n) {
+                <div class="mt-1 text-[13px]" [class]="n.cls">{{ n.arrow }} {{ n.text }}</div>
+              }
+            </div>
+            <div [class]="tile + ' stat'">
+              <p [class]="eyebrow">Accuracy</p>
+              <div [class]="bigNum + ' mt-1 text-4xl leading-[1.1]'">{{ p.accuracy }}</div>
+              <div class="mt-1 text-[13px] text-muted">{{ p.accuracyNote }}</div>
+            </div>
+          </div>
+        </section>
       }
-    </dl>
 
-    <div class="mb-3 flex items-baseline justify-between gap-3">
-      <h2 class="m-0 text-lg font-bold tracking-tight">Death patterns</h2>
-      <span class="text-xs text-muted">All {{ d.demos.length }} matches</span>
-    </div>
-    <div class="grid grid-cols-[repeat(auto-fit,minmax(340px,1fr))] gap-4">
-      <div [class]="'card ' + panel">
-        <h2 [class]="panelTitle">Why you die</h2>
-        @for (t of tagRows(); track t.tag; let i = $index) {
-          <div [class]="row" [title]="help[t.tag]">
-            <span>{{ labels[t.tag] }}</span>
-            <span [class]="rail"
-              ><span
-                class="block h-full rounded-full bg-warn"
-                [class.opacity-55]="i > 0"
-                [style.width.%]="t.pct"
-              ></span
-            ></span>
-            <span [class]="val">{{ t.pct }}%</span>
-          </div>
-        }
-      </div>
-      <div [class]="'card ' + panel">
-        <h2 [class]="panelTitle">Where you die</h2>
-        @for (p of d.summary.byPlace.slice(0, 10); track p.place; let i = $index) {
-          <div [class]="row">
-            <span>{{ p.place }}</span>
-            <span [class]="rail"
-              ><span
-                class="block h-full rounded-full bg-warn"
-                [class.opacity-55]="i > 0"
-                [style.width.%]="(p.deaths / maxPlace()) * 100"
-              ></span
-            ></span>
-            <span [class]="val">{{ p.deaths }}</span>
-          </div>
-        }
-        <h2 [class]="panelTitle + ' mt-6 border-t border-line-soft pt-4'">When you die</h2>
-        @for (b of d.summary.byTime; track b.bucket) {
-          <div [class]="row">
-            <span>{{ b.bucket }} into round</span>
-            <span [class]="rail"
-              ><span
-                class="block h-full rounded-full bg-warn"
-                [style.width.%]="
-                  d.summary.totalDeaths ? (b.deaths / d.summary.totalDeaths) * 100 : 0
-                "
-              ></span
-            ></span>
-            <span [class]="val">{{ b.deaths }}</span>
-          </div>
-        }
-      </div>
-    </div>
+      @if (d.aim; as a) {
+        <section>
+          <h2 [class]="h2">Aim</h2>
+          <app-aim-summary [metrics]="a.overall" />
+        </section>
+      }
 
-    <div [class]="'card mt-4 ' + panel">
-      <h2 [class]="panelTitle">Per match</h2>
-      <table>
-        <thead>
-          <tr>
-            <th>Map</th>
-            <th class="num">K</th>
-            <th class="num">D</th>
-            <th class="num">ADR</th>
-            <th class="num">Untraded</th>
-            <th class="num">Isolated</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (m of d.demos; track m.id) {
+      <section>
+        <h2 [class]="h2">Are you improving?</h2>
+        @if (trend(); as t) {
+          <div class="grid grid-cols-1 gap-4 min-[900px]:grid-cols-2">
+            <div [class]="tile">
+              <div class="flex items-baseline justify-between gap-3">
+                <p [class]="eyebrow">K / D, last {{ t.kd.bars.length }} matches</p>
+                <span class="font-display text-[22px] font-bold">{{ t.kd.latest }}</span>
+              </div>
+              <div class="mt-3.5 mb-2 flex h-24 items-end gap-1.5" role="img" [attr.aria-label]="'K / D per match, oldest to newest: ' + t.kd.oldest + ' to ' + t.kd.latest">
+                @for (b of t.kd.bars; track $index) {
+                  <div
+                    class="min-w-0 max-w-12 flex-1 rounded-t bg-win"
+                    [class]="b.latest ? 'opacity-100' : 'opacity-45'"
+                    [style.height.%]="b.height"
+                    [title]="b.title"
+                  ></div>
+                }
+              </div>
+              <div class="flex justify-between gap-3 text-xs text-muted">
+                <span>Oldest: {{ t.kd.oldest }}</span>
+                <span>Higher is better</span>
+                <span>Latest</span>
+              </div>
+            </div>
+            @if (t.tag; as g) {
+              <div [class]="tile">
+                <div class="flex items-baseline justify-between gap-3">
+                  <p [class]="eyebrow">{{ g.label }} deaths, % per match</p>
+                  <span class="font-display text-[22px] font-bold">{{ g.latest }}</span>
+                </div>
+                <div class="mt-3.5 mb-2 flex h-24 items-end gap-1.5" role="img" [attr.aria-label]="g.label + ' deaths per match, oldest to newest: ' + g.oldest + ' to ' + g.latest">
+                  @for (b of g.bars; track $index) {
+                    <div
+                      class="min-w-0 max-w-12 flex-1 rounded-t bg-accent"
+                      [class]="b.latest ? 'opacity-100' : 'opacity-45'"
+                      [style.height.%]="b.height"
+                      [title]="b.title"
+                    ></div>
+                  }
+                </div>
+                <div class="flex justify-between gap-3 text-xs text-muted">
+                  <span>Oldest: {{ g.oldest }}</span>
+                  <span>Your priority 1. Lower is better</span>
+                  <span>Latest</span>
+                </div>
+              </div>
+            }
+          </div>
+        } @else {
+          <p class="muted m-0">Play at least two matches to see a trend.</p>
+        }
+      </section>
+
+      <section class="card">
+        <h2 [class]="h2">By map</h2>
+        <table>
+          <thead>
             <tr>
-              <td class="font-medium">{{ m.map }}</td>
-              <td class="num">{{ m.kills }}</td>
-              <td class="num">{{ m.deaths }}</td>
-              <td class="num">{{ m.adr }}</td>
-              <td class="num">{{ m.summary.tagCounts.untraded }}</td>
-              <td class="num">{{ m.summary.tagCounts.isolated }}</td>
-              <td class="text-right"><a [routerLink]="['/match', m.id]">Open</a></td>
+              <th>Map</th>
+              <th class="num">Matches</th>
+              <th class="num">K / D</th>
+              <th class="num">ADR</th>
+              <th class="num">Untraded</th>
             </tr>
-          }
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            @for (m of byMap(); track m.map) {
+              <tr>
+                <td class="tabular-nums">{{ m.name }}</td>
+                <td class="num">{{ m.matches }}</td>
+                <td class="num">
+                  @if (m.bad) {
+                    <span class="loss">{{ m.kd }}</span>
+                  } @else {
+                    {{ m.kd }}
+                  }
+                </td>
+                <td class="num">{{ m.adr }}</td>
+                <td class="num">{{ m.untraded }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </section>
+
+      @if (reanalysing()) {
+        <p class="muted m-0">Re-analysing: {{ reanalysing() }}</p>
+      }
     </div>
-
-    @if (reanalysing()) {
-      <p class="muted mt-3">Re-analysing: {{ reanalysing() }}</p>
-    }
-
-    @if (d.aim; as a) {
-      <div [class]="'card mt-4 ' + panel">
-        <h2 [class]="panelTitle">Aim</h2>
-        <app-aim-summary [metrics]="a.overall" />
-        <h3 class="mt-6 mb-2 text-[15px]">By weapon class</h3>
-        <app-aim-table [rows]="aimClassRows()" firstCol="Weapon" />
-        <h3 class="mt-6 mb-2 text-[15px]">Per match</h3>
-        <app-aim-table [rows]="aimDemoRows()" firstCol="Map" extraCol="Date" />
-      </div>
-    }
   }
 } @else {
   <div class="grid gap-3" aria-busy="true">
