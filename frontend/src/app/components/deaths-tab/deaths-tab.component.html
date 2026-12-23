@@ -96,6 +96,9 @@
             <app-snapshot
               [walkable]="match().walkable"
               [bounds]="match().bounds"
+              [walls]="match().walls ?? null"
+              [map]="match().map"
+              [radar]="match().radar ?? null"
               [players]="x.snapshot"
               [victimId]="x.victimSteamId"
               [killerName]="x.killerName"

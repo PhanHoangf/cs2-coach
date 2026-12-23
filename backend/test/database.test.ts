@@ -167,10 +167,26 @@ test('database: migration v1 creates the schema once [TS-4]', async () => {
   const executed = await new MigrationExecutor(db.ds).getExecutedMigrations();
   assert.deepEqual(
     executed.map((m) => m.name),
-    ['InitialSchema1766400000000'],
+    ['ParsedGeometryId1766500000000', 'InitialSchema1766400000000'], // newest first
   );
   const log = await db.ds.driver.createSchemaBuilder().log();
   assert.deepEqual(log.upQueries, []);
+});
+
+test('database: parsed_matches.geometry_id is a nullable text column [TS-195]', async () => {
+  const name = freshSchemaEnv().DATABASE_SCHEMA;
+  const db = await dbForSchema(name);
+  const runner = db.ds.createQueryRunner();
+  try {
+    const table = await runner.getTable(`${name}.parsed_matches`);
+    const col = table!.findColumnByName('geometry_id')!;
+    assert.equal(col.type, 'text');
+    assert.equal(col.isNullable, true);
+  } finally {
+    await runner.release();
+  }
+  const executed = await new MigrationExecutor(db.ds).getExecutedMigrations();
+  assert.ok(executed.some((m) => m.name === 'ParsedGeometryId1766500000000'));
 });
 
 test('database: two schemas in one database are isolated [TS-5]', async () => {
@@ -185,8 +201,8 @@ test('database: concurrent startup migrates once [TS-6]', async () => {
   const name = freshSchemaEnv().DATABASE_SCHEMA;
   const [a, b] = await Promise.all([dbForSchema(name), dbForSchema(name)]);
   const executed = await new MigrationExecutor(a.ds).getExecutedMigrations();
-  assert.equal(executed.length, 1);
-  assert.equal((await new MigrationExecutor(b.ds).getExecutedMigrations()).length, 1);
+  assert.equal(executed.length, 2);
+  assert.equal((await new MigrationExecutor(b.ds).getExecutedMigrations()).length, 2);
 });
 
 test('database: a schema from a newer app is refused [TS-7]', async () => {

@@ -2,15 +2,17 @@ import { Component, computed, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import {
   cellAccuracy,
-  cellFirstHit,
+  cellHead,
   cellPlacement,
+  cellSpray,
   cellStrafe,
-  cellTtk,
+  cellTtd,
   tipAccuracy,
-  tipFirstHit,
+  tipHead,
   tipPlacement,
+  tipSpray,
   tipStrafe,
-  tipTtk,
+  tipTtd,
 } from '../../aim-format';
 import { AimMetrics } from '../../types';
 
@@ -26,17 +28,18 @@ export interface AimRow {
   pinned?: boolean;
 }
 
-type SortKey = 'label' | 'placement' | 'firstHit' | 'ttk' | 'accuracy' | 'strafe';
+type SortKey = 'label' | 'placement' | 'ttd' | 'accuracy' | 'spray' | 'head' | 'strafe';
 
 const PICK: Record<Exclude<SortKey, 'label'>, (m: AimMetrics) => number | null> = {
   placement: (m) => m.placement.deg,
-  firstHit: (m) => m.firstHit.ms,
-  ttk: (m) => m.ttk.ms,
+  ttd: (m) => m.ttd.ms,
   accuracy: (m) => m.accuracy.pct,
+  spray: (m) => m.sprayAccuracy.pct,
+  head: (m) => m.headAccuracy.pct,
   strafe: (m) => m.counterStrafe.pct,
 };
 
-/** One row per player, class or demo, with the five aim metrics as columns. */
+/** One row per player, class or demo, with the six aim metrics as columns. */
 @Component({
   selector: 'app-aim-table',
   imports: [RouterLink],
@@ -51,11 +54,12 @@ export class AimTableComponent {
   sortable = input(false);
 
   readonly cols: { key: Exclude<SortKey, 'label'>; label: string; title?: string }[] = [
-    { key: 'placement', label: 'Placement', title: 'Approximate' },
-    { key: 'firstHit', label: 'First hit' },
-    { key: 'ttk', label: 'Time to kill' },
-    { key: 'accuracy', label: 'Accuracy' },
-    { key: 'strafe', label: 'Counter-strafe' },
+    { key: 'placement', label: 'Placement °', title: 'Approximate' },
+    { key: 'ttd', label: 'TTD ms', title: 'Time to damage' },
+    { key: 'accuracy', label: 'Accuracy %' },
+    { key: 'spray', label: 'Spray %' },
+    { key: 'head', label: 'HS acc %' },
+    { key: 'strafe', label: 'Strafed %' },
   ];
 
   sort = signal<{ key: SortKey; dir: 1 | -1 } | null>(null);
@@ -97,20 +101,20 @@ export class AimTableComponent {
     return s.dir === 1 ? 'ascending' : 'descending';
   }
 
-  /** Unit after a value, so the headers stay plain. */
-  unit: Record<Exclude<SortKey, 'label'>, string> = { placement: '°', firstHit: ' ms', ttk: ' ms', accuracy: '%', strafe: '%' };
   cell: Record<Exclude<SortKey, 'label'>, (m: AimMetrics) => string> = {
     placement: cellPlacement,
-    firstHit: cellFirstHit,
-    ttk: cellTtk,
+    ttd: cellTtd,
     accuracy: cellAccuracy,
+    spray: cellSpray,
+    head: cellHead,
     strafe: cellStrafe,
   };
   tip: Record<Exclude<SortKey, 'label'>, (m: AimMetrics) => string> = {
     placement: tipPlacement,
-    firstHit: tipFirstHit,
-    ttk: tipTtk,
+    ttd: tipTtd,
     accuracy: tipAccuracy,
+    spray: tipSpray,
+    head: tipHead,
     strafe: tipStrafe,
   };
 }

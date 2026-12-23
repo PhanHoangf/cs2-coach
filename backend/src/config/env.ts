@@ -21,6 +21,11 @@ export function steamApiKey(): string | undefined {
   return process.env.STEAM_API_KEY;
 }
 
+/** CS2 install folder, used by maps:setup to check the game version. */
+export function cs2Dir(): string | undefined {
+  return process.env.CS2_DIR;
+}
+
 /** Origin the browser uses. */
 export function appOrigin(): string {
   return (process.env.APP_ORIGIN ?? 'http://localhost:4310').replace(/\/$/, '');

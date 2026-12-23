@@ -13,6 +13,7 @@ import { DemoIdPipe } from '../src/demos/demos.controller';
 import { Database, DbError, UnreadableRowError } from '../src/db/database';
 import { CoachStateRow, DemoRow, ParsedMatchRow } from '../src/db/entities';
 import { MATCH_DATA_VERSION, sharedRankType } from '../src/parser/parse-demo';
+import { geometryId } from '../src/parser/los/map-geometry';
 import { startParse } from '../src/parser/parse-runner';
 import { DIRS } from '../src/storage';
 
@@ -860,9 +861,76 @@ test('demos queue: version 2 re-parses a version 1 library once (TS-82)', async 
   assert.deepEqual(second.runs, []);
 });
 
-test('demos queue: version 3 re-parses a version 2 library once [TS-129]', async () => {
+test('demos queue: a geometry change re-parses the demo [TS-194]', async () => {
+  const mesh = (map: string, content: string) => fs.writeFileSync(path.join(DIRS.maps, map + '.mesh'), content);
+  fs.mkdirSync(DIRS.maps, { recursive: true });
+  for (const f of fs.readdirSync(DIRS.maps)) fs.rmSync(path.join(DIRS.maps, f), { force: true });
+  mesh('de_a', 'geometry one');
+  const idA = geometryId(path.join(DIRS.maps, 'de_a.mesh'))!;
+  assert.match(idA, /^[0-9a-f]{16}$/);
+  const row = (id: string, map: string | undefined, geo: string | null) => [
+    meta({ id, map, status: 'ready' }),
+    { ...parsed(id), map, geometryId: geo },
+  ] as const;
+  const rows = [
+    row('nullnow', 'de_a', null), // no geometry stored, mesh present now
+    row('same', 'de_a', idA), // unchanged
+    row('other', 'de_a', '0000000000000000'), // different mesh
+    row('gone', 'de_b', idA), // mesh deleted
+    row('nomap', undefined, null), // no map
+    row('workshop', 'workshop/1/x', null), // bad map name
+  ];
+  await seed(...rows.map((r) => r[0]));
+  for (const r of rows) await seedParsed(r[0].id, r[1]);
+  await (await testDb()).repo(ParsedMatchRow).update({ demoId: 'same' }, { geometryId: idA });
+  await (await testDb()).repo(ParsedMatchRow).update({ demoId: 'other' }, { geometryId: '0000000000000000' });
+  await (await testDb()).repo(ParsedMatchRow).update({ demoId: 'gone' }, { geometryId: idA });
+
+  const service = await fake();
+  await settled();
+  // The queue parses one demo at a time, so each one is resolved before the next starts.
+  const results: Record<string, [string, string | null]> = {
+    nullnow: ['de_a', idA],
+    other: ['de_a', idA],
+    gone: ['de_b', null],
+  };
+  const ran: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    await until(() => service.runs.length > i, 'parse start');
+    const run = service.runs[i];
+    ran.push(run.id);
+    const [map, geo] = results[run.id];
+    run.resolve({ ...parsed(run.id), map, geometryId: geo });
+    await idle(service);
+  }
+  assert.deepEqual(ran.sort(), ['gone', 'nullnow', 'other']);
+  assert.equal(service.runs.length, 3);
+  const stored = async (id: string) => (await (await testDb()).repo(ParsedMatchRow).findOneByOrFail({ demoId: id })).geometryId;
+  assert.equal(await stored('nullnow'), idA);
+  assert.equal(await stored('other'), idA);
+  assert.equal(await stored('gone'), null);
+
+  const second = await fake();
+  await settled();
+  assert.deepEqual(second.runs, []);
+  // A different mesh for de_a now queues the demos that were parsed against the old one.
+  mesh('de_a', 'geometry changed, longer');
+  const newId = geometryId(path.join(DIRS.maps, 'de_a.mesh'))!;
+  assert.notEqual(newId, idA);
+  const third = await fake();
+  const again: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    await until(() => third.runs.length > i, 'parse start');
+    again.push(third.runs[i].id);
+    third.runs[i].resolve({ ...parsed(again[i]), map: 'de_a', geometryId: newId });
+    await idle(third);
+  }
+  assert.deepEqual(again.sort(), ['nullnow', 'other', 'same']);
+});
+
+test('demos queue: version 4 re-parses a version 3 library once [TS-129]', async () => {
   await seed(meta({ id: 'v2', status: 'ready' }), meta({ id: 'current', status: 'ready' }));
-  await seedParsed('v2', { ...parsed('v2'), version: 2 });
+  await seedParsed('v2', { ...parsed('v2'), version: 3 });
   await seedParsed('current', parsed('current'));
   const service = await fake();
   await settled();
@@ -872,7 +940,7 @@ test('demos queue: version 3 re-parses a version 2 library once [TS-129]', async
   await idle(service);
   assert.equal(service.meta('v2').status, 'ready');
   assert.equal((await (await testDb()).repo(ParsedMatchRow).findOneByOrFail({ demoId: 'v2' })).version, MATCH_DATA_VERSION);
-  assert.equal(MATCH_DATA_VERSION, 3);
+  assert.equal(MATCH_DATA_VERSION, 4);
 
   const second = await fake();
   await settled();

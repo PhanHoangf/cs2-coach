@@ -1,12 +1,18 @@
 import { Component, computed, input } from '@angular/core';
 import {
-  FIRST_HIT_TIP,
+  ACCURACY_TIP,
+  HEAD_TIP,
+  NO_MAP_DATA_NOTE,
   PLACEMENT_TIP,
+  SPRAY_TIP,
+  STRAFE_TIP,
+  TTD_TIP,
   fmtAccuracy,
-  fmtFirstHit,
+  fmtHead,
   fmtPlacement,
+  fmtSpray,
   fmtStrafe,
-  fmtTtk,
+  fmtTtd,
 } from '../../aim-format';
 import { AimMetrics } from '../../types';
 
@@ -19,6 +25,8 @@ export interface AimFieldEntry {
 interface MetricDef {
   name: string;
   tip: string;
+  /** Needs map geometry: shown as a dash on a map without map data. */
+  sight: boolean;
   fmt: (m: AimMetrics) => { value: string; note: string };
   pick: (m: AimMetrics) => number | null;
   short: (v: number) => string;
@@ -26,36 +34,49 @@ interface MetricDef {
 
 const METRICS: MetricDef[] = [
   {
-    name: 'Crosshair placement (approximate)',
+    name: 'Crosshair placement',
     tip: PLACEMENT_TIP,
+    sight: true,
     fmt: fmtPlacement,
     pick: (m) => m.placement.deg,
     short: (v) => `${v.toFixed(1)}°`,
   },
   {
-    name: 'Time to first hit',
-    tip: FIRST_HIT_TIP,
-    fmt: fmtFirstHit,
-    pick: (m) => m.firstHit.ms,
+    name: 'Time to damage',
+    tip: TTD_TIP,
+    sight: true,
+    fmt: fmtTtd,
+    pick: (m) => m.ttd.ms,
     short: (v) => `${Math.round(v)} ms`,
   },
   {
-    name: 'Time to kill',
-    tip: '',
-    fmt: fmtTtk,
-    pick: (m) => m.ttk.ms,
-    short: (v) => `${Math.round(v)} ms`,
-  },
-  {
-    name: 'Accuracy',
-    tip: '',
+    name: 'Accuracy (enemy spotted)',
+    tip: ACCURACY_TIP,
+    sight: true,
     fmt: fmtAccuracy,
     pick: (m) => m.accuracy.pct,
     short: (v) => `${Math.round(v)} %`,
   },
   {
+    name: 'Spray accuracy',
+    tip: SPRAY_TIP,
+    sight: true,
+    fmt: fmtSpray,
+    pick: (m) => m.sprayAccuracy.pct,
+    short: (v) => `${Math.round(v)} %`,
+  },
+  {
+    name: 'Headshot accuracy',
+    tip: HEAD_TIP,
+    sight: false,
+    fmt: fmtHead,
+    pick: (m) => m.headAccuracy.pct,
+    short: (v) => `${Math.round(v)} %`,
+  },
+  {
     name: 'Counter-strafing',
-    tip: '',
+    tip: STRAFE_TIP,
+    sight: true,
     fmt: fmtStrafe,
     pick: (m) => m.counterStrafe.pct,
     short: (v) => `${Math.round(v)} %`,
@@ -66,7 +87,7 @@ const pos = (v: number, min: number, span: number) =>
   span === 0 ? 50 : Math.min(100, Math.max(0, ((v - min) / span) * 100));
 
 /**
- * Five aim readouts for one player (or a pooled set). Neutral copy, no colouring.
+ * Six aim readouts for one player (or a pooled set). Neutral copy, no colouring.
  * With a `field`, each readout gets a rail showing every player's value in the match,
  * so the number is read against the lobby rather than against an outside benchmark.
  */
@@ -84,6 +105,9 @@ export class AimSummaryComponent {
   pool = input<AimMetrics | null>(null);
   /** Name for the viewed player's marker in rail labels. */
   subjectName = input('This player');
+  /** False when the demo's map has no geometry: the sight-based rows show a dash. */
+  mapData = input(true);
+  readonly noMapDataNote = NO_MAP_DATA_NOTE;
 
   hasRails = computed(() => this.rows().some((r) => r.rail));
 
@@ -91,9 +115,11 @@ export class AimSummaryComponent {
     const m = this.metrics();
     const field = this.field();
     const pool = this.pool();
+    const mapData = this.mapData();
     return METRICS.map((def) => {
-      const text = def.fmt(m);
-      const own = def.pick(m);
+      const blank = !mapData && def.sight;
+      const text = blank ? { value: '–', note: '' } : def.fmt(m);
+      const own = blank ? null : def.pick(m);
       const ticks = field
         .map((f) => ({ name: f.name, v: def.pick(f.metrics) }))
         .filter((t): t is { name: string; v: number } => t.v !== null);

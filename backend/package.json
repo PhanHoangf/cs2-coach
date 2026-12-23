@@ -6,6 +6,8 @@
     "dev": "ts-node-dev --respawn --transpile-only src/main.ts",
     "start": "ts-node --transpile-only src/main.ts",
     "build": "tsc -p tsconfig.json",
+    "maps:setup": "ts-node --transpile-only src/maps/maps-cli.ts setup",
+    "maps:status": "ts-node --transpile-only src/maps/maps-cli.ts status",
     "test": "node --test -r ts-node/register/transpile-only test/*.test.ts"
   },
   "dependencies": {

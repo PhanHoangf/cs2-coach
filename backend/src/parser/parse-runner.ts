@@ -17,11 +17,11 @@ const TOO_SLOW = `Parsing took longer than ${PARSE_TIMEOUT_MS / 60_000} minutes 
 export function startParse(
   file: string,
   demoId: string,
-  opts: { timeoutMs?: number; entry?: string } = {},
+  opts: { timeoutMs?: number; entry?: string; mapsDir?: string } = {},
 ): { result: Promise<MatchData>; kill(): void } {
   const entry = opts.entry ?? path.join(__dirname, `parse-child${path.extname(__filename)}`);
   const loader = entry.endsWith('.ts') ? ['-r', require.resolve('ts-node/register/transpile-only')] : [];
-  const child = spawn(process.execPath, [...loader, entry, path.resolve(file), demoId], {
+  const child = spawn(process.execPath, [...loader, entry, path.resolve(file), demoId, opts.mapsDir ?? ''], {
     cwd: path.resolve(__dirname, '..', '..'), // backend/, where ts-node finds tsconfig.json
     stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
     windowsHide: true,
