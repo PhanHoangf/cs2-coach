@@ -59,6 +59,10 @@ The commands below are for PowerShell, run from the repo root. `DATABASE_URL` li
    ```
 3. Update the code and start the app.
 
+Take a new dump before every upgrade, under a new file name so that an earlier dump is kept. This also applies if you already upgraded to the first version of the relational tables.
+
+**First start after the parsed matches moved into tables.** The upgrade drops the old parsed data, so every ready demo is parsed again, once, from its `.dem` file. The demos show as queued or parsing and become ready one at a time. Insights counts only ready demos, so it fills up gradually. A demo whose `.dem` file is no longer in `data/demos/` ends as `error` ("The demo file is missing"); upload the file again. Your demos, reviews, chats, Valve matches and sign-in are kept.
+
 The dump holds your Steam account data and the encrypted Steam login, so keep it private. With PostgreSQL in Docker and no local client tools:
 ```powershell
 docker exec cs2coach-db pg_dump -U postgres -Fc -f /tmp/cs2coach-before-relational.dump cs2coach
@@ -150,7 +154,7 @@ Then restart the backend. The coach uses `claude-opus-5-5`. A review costs a few
 No API key? In the AI coach tab, click **Copy prompt for Claude.ai** and paste it into a new chat at claude.ai. It contains the same instructions and match summary the app would send (`GET /api/demos/:id/coach/prompt`).
 
 ## Layout
-- `backend/src/parser/parse-demo.ts` parses a `.dem` (via `@laihoe/demoparser2`) into `MatchData`, cached in the database (`parsed_matches` table).
+- `backend/src/parser/parse-demo.ts` parses a `.dem` (via `@laihoe/demoparser2`) into `MatchData`, cached in the database (`parsed_matches` and its child tables, see `docs/relational-data-model/schema.md`).
 - `backend/src/parser/parse-runner.ts` runs each parse in its own child process (`parse-child.ts`, one per demo). A parse that takes longer than `PARSE_TIMEOUT_MS` (5 minutes) is stopped and the demo ends as `error`.
 - `backend/src/analysis/` holds the death tagging rules (`THRESHOLDS` in `death-analyzer.ts`) and the stats.
 - `backend/src/coach/` builds the match summary for Claude (`digest.ts`) and handles the review and chat streaming.

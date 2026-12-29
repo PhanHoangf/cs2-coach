@@ -105,6 +105,26 @@ test('chat appends and leaves reportContent unchanged [TS-66]', async () => {
   assert.equal(second[second.length - 1].content, 'why?');
 });
 
+test('chat on a review whose digest changed asks the API to drop the stale thinking', async () => {
+  const { coach, fake, events, report, chat } = await setup('old');
+  let digest = 'old digest';
+  Object.assign(coach, { system: async () => [{ type: 'text', text: digest }] });
+  const content = [{ type: 'thinking', thinking: 't', signature: 'sig-1' }, { type: 'text', text: 'Review' }];
+  await report('old', content);
+  digest = 'new digest';
+  await chat('old', 'why?', 'Because');
+  const request = fake.requests[1];
+  assert.deepEqual(request.system, [{ type: 'text', text: 'new digest' }]);
+  // The stored blocks go out unchanged: the API decides which ones still match.
+  assert.deepEqual(request.messages[1], { role: 'assistant', content });
+  assert.deepEqual(request.thinking, {
+    type: 'adaptive',
+    block_binding: { prefix_mismatch_behavior: 'drop_block' },
+  });
+  assert.ok(request.betas.includes('thinking-binding-controls-2026-08-01'));
+  assert.equal(events.at(-1), 'done');
+});
+
 test('BUG-5: a review or chat answer that cannot be stored ends with an error, not done [TS-67]', async (t) => {
   const { coach, db, events, report, chat, row } = await setup('locked');
   await report('locked', 'Review');
@@ -194,4 +214,24 @@ test('BUG-8: the prompt and report routes answer 400, not 500, when the player i
   for (const steamId of [OTHER, 'abc'])
     await assert.rejects(controller.prompt('d', steamId), (e: any) => e.getStatus() === 400 && /not in this match/.test(e.message));
   await assert.rejects(controller.report('d', 'abc', {} as any), (e: any) => e.getStatus() === 400);
+});
+
+test('a second request for a demo is rejected while one is running', async () => {
+  const { fake, events, report, chat, row } = await setup('busy', 'other');
+  await report('busy', 'Review');
+  await report('other', 'Review');
+  events.length = 0;
+  let release!: () => void;
+  fake.gate = new Promise<void>((r) => (release = r));
+  const first = chat('busy', 'first?', 'One');
+  await chat('busy', 'second?', 'Two');
+  await report('busy', 'Again');
+  assert.equal(events.filter((e) => /still answering/.test(e)).length, 2);
+  const elsewhere = chat('other', 'fine?', 'Yes');
+  release();
+  await Promise.all([first, elsewhere]);
+  assert.equal(events.filter((e) => e === 'done').length, 2);
+  assert.deepEqual(((await row('busy')) as any).chat[0], { role: 'user', content: 'first?' });
+  await chat('busy', 'next?', 'Three');
+  assert.equal(events.at(-1), 'done');
 });

@@ -4,6 +4,7 @@ description: Use this agent when a feature has an implementation plan with statu
 model: sonnet
 effort: medium
 color: magenta
+skills: ["codebase-design"]
 tools: ["Read", "Grep", "Glob", "Edit", "Write", "Bash"]
 ---
 
@@ -28,7 +29,8 @@ You are a disciplined senior engineer on the CS2 Coach codebase (NestJS backend 
 1. **Read the task** and the code in its **Files** list. Confirm that the starting state matches what the task assumes.
 2. **Implement the Steps**, and only them:
    - Edit only the files in the task's **Files** list, including any marked "(new)". If a step can't be done without touching an unlisted file, stop. That's a deviation (see below).
-   - Follow the existing conventions from `CLAUDE.md` and the surrounding code: NestJS services and controllers registered in `app.module.ts`, `readJson`/`writeJson` for storage, standalone Angular components with separate `.component.ts`/`.html`/`.scss` files in their own folder, signals for state, HTTP only through `ApiService`, Prettier style (100 columns, single quotes). Mirror type changes in both `backend/src/types.ts` and `frontend/src/app/types.ts` when the task says to.
+   - Follow the existing conventions from `CLAUDE.md` and the surrounding code: NestJS services and controllers registered in their feature module (`<name>.module.ts`), PostgreSQL through TypeORM with all writes through `db.tx` and repositories, standalone Angular components with separate `.component.ts`/`.html`/`.scss` files in their own folder, signals for state, HTTP only through `ApiService`, Prettier style (100 columns, single quotes). Mirror type changes in both `backend/src/types.ts` and `frontend/src/app/types.ts` when the task says to.
+   - Apply the preloaded `codebase-design` skill to the code you write: deep modules behind small interfaces, no pass-through layers, clear names, easy to read. It never widens the task: don't change planned interfaces or restructure other code. Note such opportunities in the log entry instead.
    - Add a dependency only if the task names it, and pin it with `npm install <pkg>@<version>` in the right package.
    - Never touch `data/` (user data), `backend/.env`, or files under `.claude/`.
 3. **Write the tests** listed in the task's **Tests** (TS-n). For `unit` scenarios, write `node:test` cases in `backend/test/` using the `kill()`, `snap()` and `match()` helpers, with the Given/When/Then and expected values from the scenario. For `ui` scenarios, and `manual-ui` ones that can be scripted with a faked API, write Playwright tests named `TS-n: …` in `frontend/e2e/`, using `test` from `e2e/support/fixtures.ts`.

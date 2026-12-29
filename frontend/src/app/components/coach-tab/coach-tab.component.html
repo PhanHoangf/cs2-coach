@@ -21,7 +21,10 @@
       {{ whose() }} deaths and their tags, economy, utility, trades) and writes a review focused on
       game sense, citing round numbers. Then you can ask follow-up questions.
     </p>
-    <button class="primary mt-1.5" (click)="generate()">Generate review</button>
+    <button class="primary mt-1.5" [disabled]="busy()" (click)="generate()">Generate review</button>
+    @if (busy()) {
+      <p class="muted">The coach is still answering for this match. Wait for it to finish.</p>
+    }
   </div>
 }
 

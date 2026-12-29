@@ -1,12 +1,8 @@
-import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { marked } from 'marked';
-import { ApiService, StreamEvent } from '../../api.service';
-
-interface Turn {
-  role: 'user' | 'assistant';
-  text: string;
-}
+import { ApiService } from '../../api.service';
+import { CoachSessionsService } from '../../coach-sessions.service';
 
 @Component({
   selector: 'app-coach-tab',
@@ -23,12 +19,19 @@ export class CoachTabComponent {
   diedRounds = input<Set<number>>(new Set());
   openRound = output<number>();
 
+  private sessions = inject(CoachSessionsService);
+  private session = computed(() => this.sessions.for(this.demoId()));
+  /** False while the session holds another player's conversation. */
+  private shown = computed(() => this.session().steamId() === this.steamId());
+
   configured = signal<boolean | null>(null);
-  report = signal('');
-  chat = signal<Turn[]>([]);
-  streaming = signal<'report' | 'chat' | null>(null);
-  error = signal<string | null>(null);
-  usage = signal<string | null>(null);
+  report = computed(() => (this.shown() ? this.session().report() : ''));
+  chat = computed(() => (this.shown() ? this.session().chat() : []));
+  streaming = computed(() => (this.shown() ? this.session().streaming() : null));
+  /** A request for this demo is running, whoever it is about: nothing else can be sent. */
+  busy = computed(() => this.session().streaming() !== null);
+  error = computed(() => (this.shown() ? (this.session().error() ?? this.session().loadError()) : null));
+  usage = computed(() => (this.shown() ? this.session().usage() : null));
   question = '';
 
   whose = computed(() => (this.viewedName() ? `${this.viewedName()}'s` : 'your'));
@@ -48,15 +51,8 @@ export class CoachTabComponent {
   constructor() {
     this.api.coachStatus().then((s) => this.configured.set(s.configured)).catch(() => {});
     effect(() => {
-      const id = this.demoId(), sid = this.steamId();
-      this.error.set(null);
-      this.api.coach(id).then((v) => {
-        // A review written for another player isn't shown.
-        if (v.report && v.steamId === sid) {
-          this.report.set(v.report);
-          this.chat.set(v.chat);
-        }
-      }).catch(() => this.error.set('Could not load the saved review. Reload the page to try again: a new review would replace it.'));
+      const session = this.session(), sid = this.steamId();
+      untracked(() => session.load(sid));
     });
   }
 
@@ -87,39 +83,14 @@ export class CoachTabComponent {
     this.openRound.emit(+a.getAttribute('href')!.slice(7));
   }
 
-  async generate() {
-    this.error.set(null);
-    this.usage.set(null);
-    this.report.set('');
-    this.chat.set([]);
-    this.streaming.set('report');
-    await this.api.stream(`/api/demos/${this.demoId()}/coach/report`, { steamId: this.steamId() }, (e) => {
-      if (e.type === 'text') this.report.update((r) => r + e.text);
-      this.handleEnd(e);
-    });
-    this.streaming.set(null);
+  generate() {
+    return this.session().generate(this.steamId());
   }
 
-  async send(text: string) {
+  send(text: string) {
     const msg = text.trim();
-    if (!msg || this.streaming()) return;
+    if (!msg || this.busy()) return;
     this.question = '';
-    this.error.set(null);
-    this.chat.update((c) => [...c, { role: 'user', text: msg }, { role: 'assistant', text: '' }]);
-    this.streaming.set('chat');
-    await this.api.stream(`/api/demos/${this.demoId()}/coach/chat`, { message: msg }, (e) => {
-      if (e.type === 'text') this.chat.update((c) => [...c.slice(0, -1), { role: 'assistant', text: c[c.length - 1].text + e.text }]);
-      if (e.type === 'error') this.chat.update((c) => c.slice(0, -2));
-      this.handleEnd(e);
-    });
-    this.streaming.set(null);
-  }
-
-  private handleEnd(e: StreamEvent) {
-    if (e.type === 'error') this.error.set(e.message ?? 'Something went wrong');
-    if (e.type === 'done') {
-      const u = e['usage'] as { input: number; output: number; cacheRead: number; cacheWrite: number } | undefined;
-      if (u) this.usage.set(`${e['model']} · ${u.input + u.cacheRead + u.cacheWrite} input tokens (${u.cacheRead} from cache) · ${u.output} output tokens${e['truncated'] ? ' · cut off at max length' : ''}`);
-    }
+    return this.session().ask(msg);
   }
 }

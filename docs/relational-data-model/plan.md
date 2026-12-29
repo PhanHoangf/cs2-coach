@@ -303,7 +303,7 @@ Delivery (PQ-4 = a): two pull requests. **Only M1 is approved for implementation
 - Tests: existing demos and database tests
 - Verify: `cd backend && node --test -r ts-node/register/transpile-only test/demos.test.ts test/database.test.ts`, `npm test`.
 - Done when: `grep -n "rounds: \[{ number: 1, scoreA" backend/test/*.ts` → no output; all tests pass.
-- [ ] Done
+- [x] Done
 
 ### T-13: MatchData row mapping (pure)  [M]
 - Refs: FR-4, FR-5, ADR-4, D-2
@@ -325,7 +325,7 @@ Delivery (PQ-4 = a): two pull requests. **Only M1 is approved for implementation
 - Tests: TS-25
 - Verify: `cd backend && node --test --test-name-pattern="RDM-TS-25]" -r ts-node/register/transpile-only test/relational.test.ts`, `npm test`, `npm run build`.
 - Done when: TS-25 passes; nothing imports `match-store.ts` yet.
-- [ ] Done
+- [x] Done
 
 ### T-14: Phase 2 switch: match tables, migration, saveMatch/loadMatch, DemosService and import  [L]
 (L because the old `ParsedMatchRow.data` and the new tables can't exist together. The entity, the migration, the store, the service, the import and their tests must switch in one commit.)
@@ -366,7 +366,7 @@ Delivery (PQ-4 = a): two pull requests. **Only M1 is approved for implementation
 - Tests: TS-26, TS-27, TS-28, TS-29, TS-30, TS-20 (player-name part)
 - Verify: `cd backend && node --test --test-name-pattern="RDM-TS-(2[6-9]|30)]" -r ts-node/register/transpile-only test/relational.test.ts`, then `node --test -r ts-node/register/transpile-only test/demos.test.ts test/database.test.ts test/json-import.test.ts`, then `npm test`, `npm run build`. `grep -rn "\.data\b" backend/src/demos/demos.service.ts` → no `row.data`. `grep -rn "\.query(" backend/src` → only the two X-1 lines in `database.ts`.
 - Done when: a synthetic `MatchData` covering every field round-trips `deepStrictEqual` through the database (TS-26); `load()` reads no event rows (TS-28); all backend tests pass.
-- [ ] Done
+- [x] Done
 
 ### T-15: Missing `.dem` check and the phase 2 re-parse  [M]
 - Refs: FR-13, spec edge cases "missing .dem", "error stays error", "coach review waiting for re-parse"
@@ -379,7 +379,7 @@ Delivery (PQ-4 = a): two pull requests. **Only M1 is approved for implementation
 - Tests: TS-31, TS-32
 - Verify: `cd backend && node --test --test-name-pattern="RDM-TS-3[12]]" -r ts-node/register/transpile-only test/relational.test.ts`, then `node --test -r ts-node/register/transpile-only test/demos.test.ts`, then `npm test`, `npm run build`.
 - Done when: TS-31 and TS-32 pass; `MATCH_DATA_VERSION` is still 4 (`grep -n "MATCH_DATA_VERSION = 4" backend/src/parser/constants.ts`).
-- [ ] Done
+- [x] Done
 
 ### T-16: Phase 2 integrity tests  [M]
 - Refs: FR-1, FR-2, FR-3, FR-5, FR-8, FR-14, spec AC 1-3, 6, 7
@@ -389,7 +389,7 @@ Delivery (PQ-4 = a): two pull requests. **Only M1 is approved for implementation
 - Tests: TS-33, TS-34, TS-35, TS-36, TS-37
 - Verify: `cd backend && node --test --test-name-pattern="RDM-TS-3[3-7]]" -r ts-node/register/transpile-only test/relational.test.ts`, `npm test`, `npm run build`.
 - Done when: all five pass, and TS-36 finds exactly one `jsonb` column (`coach_content_blocks.raw`).
-- [ ] Done
+- [x] Done
 
 ### T-17: FR-16 measurement, conditional X-5 fallback  [M]
 - Refs: FR-16, FR-4, ADR-2, ADR-3, DQ-2 (= a)
@@ -409,7 +409,7 @@ Delivery (PQ-4 = a): two pull requests. **Only M1 is approved for implementation
 - Tests: TS-38
 - Verify: the perf command (see TS-38) passes and prints the `PERF` line; the `diff -r` prints nothing; `cd backend && npm test && npm run build`.
 - Done when: `dev-log.md` has before/after save, load and insights figures, each within its FR-16 limit (or an explicit escalation note); the output diff is empty; `grep -rn "X-5" backend/src` matches only if step 2 was needed.
-- [ ] Done
+- [x] Done
 
 ### T-18: Phase 2 docs and live upgrade walkthrough  [S]
 - Refs: FR-18, spec "First start after phase 2", AC "schema.md exists", AC "CLAUDE.md and README.md"
@@ -429,7 +429,7 @@ Delivery (PQ-4 = a): two pull requests. **Only M1 is approved for implementation
 - Tests: TS-39, TS-40
 - Verify: `cd backend && npm test && npm run build`; `cd frontend && npm run build && npm run e2e`; TS-39/TS-40 recorded.
 - Done when: every DoD item below is ticked.
-- [ ] Done
+- [x] Done
 
 ## Test scenarios
 
@@ -719,20 +719,20 @@ Use a scratch database, never your real one, until step 10.
 | FR-18 schema.md | T-11, T-18 | TS-40 |
 
 ## Definition of Done
-- [ ] Every task's "Done when" is met. TS-1..TS-38 pass, and TS-24, TS-39 and TS-40 are walked through and recorded in `dev-log.md`.
-- [ ] `backend: npm test` and `npm run build` pass after M1 and after M2. `frontend: npm run build` passes with no new warnings, and `npm run e2e` passes.
-- [ ] `backend/src/types.ts` and `frontend/src/app/types.ts` are unchanged (`git diff --stat main -- backend/src/types.ts frontend/src/app/types.ts` is empty).
-- [ ] `MATCH_DATA_VERSION` is still 4. Existing demos are re-parsed after phase 2 because their parsed row is missing, and each ends `ready` or `error` (TS-32, TS-39).
-- [ ] No new files under `data/`. `DemosService.remove` leaves zero rows referencing the id in any table (TS-35).
-- [ ] After both phases, exactly one `jsonb` column exists (`coach_content_blocks.raw`). Every table has a PK and explicit types, the FKs cascade, and the 11 enum types exist (TS-36).
-- [ ] The round-trip tests for `MatchData`, `DemoMeta`, `SteamState` and `CoachState` pass (TS-2, TS-4, TS-9, TS-15, TS-16, TS-25, TS-26). An unknown block round-trips through `raw`, and today's block types leave `raw` null (TS-8, TS-9).
-- [ ] A failed parsed-match save leaves no event rows and marks the demo `error` (TS-33, TS-34).
-- [ ] The phase 1 conversion keeps the demos, reviews, Valve matches, settings and sign-in (TS-22, TS-24). A damaged row fails the start with table, row and field, and changes nothing (TS-6, TS-13, TS-19).
-- [ ] `json-import.ts` imports the old `data/` folder into the new tables (TS-21, TS-29).
-- [ ] The FR-16 timings, before and after, are in `dev-log.md`, within limits, and the output diff is empty (TS-38). X-5 exists only if the save measurement required it.
-- [ ] The only raw SQL in `backend/src` is X-1 (plus X-5 if adopted). X-2 is retired.
-- [ ] `schema.md` documents every table, column and enum and has the 8 example queries. `CLAUDE.md` (storage, tables, TypeORM rules, re-parse trigger, missing `.dem`) and `README.md` (Upgrading with `pg_dump`/restore, fixing a row that fails conversion, re-parse after phase 2, disk size) are updated.
-- [ ] Every spec acceptance criterion is checked.
+- [x] Every task's "Done when" is met. TS-1..TS-38 pass, and TS-24, TS-39 and TS-40 are walked through and recorded in `dev-log.md`.
+- [x] `backend: npm test` and `npm run build` pass after M1 and after M2. `frontend: npm run build` passes with no new warnings, and `npm run e2e` passes.
+- [x] `backend/src/types.ts` and `frontend/src/app/types.ts` are unchanged (`git diff --stat main -- backend/src/types.ts frontend/src/app/types.ts` is empty).
+- [x] `MATCH_DATA_VERSION` is still 4. Existing demos are re-parsed after phase 2 because their parsed row is missing, and each ends `ready` or `error` (TS-32, TS-39).
+- [x] No new files under `data/`. `DemosService.remove` leaves zero rows referencing the id in any table (TS-35).
+- [x] After both phases, exactly one `jsonb` column exists (`coach_content_blocks.raw`). Every table has a PK and explicit types, the FKs cascade, and the 11 enum types exist (TS-36).
+- [x] The round-trip tests for `MatchData`, `DemoMeta`, `SteamState` and `CoachState` pass (TS-2, TS-4, TS-9, TS-15, TS-16, TS-25, TS-26). An unknown block round-trips through `raw`, and today's block types leave `raw` null (TS-8, TS-9).
+- [x] A failed parsed-match save leaves no event rows and marks the demo `error` (TS-33, TS-34).
+- [x] The phase 1 conversion keeps the demos, reviews, Valve matches, settings and sign-in (TS-22, TS-24). A damaged row fails the start with table, row and field, and changes nothing (TS-6, TS-13, TS-19).
+- [x] `json-import.ts` imports the old `data/` folder into the new tables (TS-21, TS-29).
+- [x] The FR-16 timings, before and after, are in `dev-log.md`, within limits, and the output diff is empty (TS-38). X-5 exists only if the save measurement required it.
+- [x] The only raw SQL in `backend/src` is X-1 (plus X-5 if adopted). X-2 is retired.
+- [x] `schema.md` documents every table, column and enum and has the 8 example queries. `CLAUDE.md` (storage, tables, TypeORM rules, re-parse trigger, missing `.dem`) and `README.md` (Upgrading with `pg_dump`/restore, fixing a row that fails conversion, re-parse after phase 2, disk size) are updated.
+- [x] Every spec acceptance criterion is checked.
 
 ## Risks during implementation
 - **An unfinished migration reaches the real database.** Mitigation: the first convention rule; live checks only on a restored scratch copy (TS-24, TS-39).

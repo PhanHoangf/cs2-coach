@@ -99,8 +99,16 @@ export class ApiService {
     });
   }
 
-  /** POST that answers with server-sent events. */
+  /** POST that answers with server-sent events. Every failure arrives as an `error` event. */
   async stream(url: string, body: unknown, onEvent: (e: StreamEvent) => void): Promise<void> {
+    try {
+      await this.readEvents(url, body, onEvent);
+    } catch {
+      onEvent({ type: 'error', message: 'The connection to the backend was lost.' });
+    }
+  }
+
+  private async readEvents(url: string, body: unknown, onEvent: (e: StreamEvent) => void) {
     const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     if (!res.ok || !res.body) {
       if (res.status === 401) this.signedOut();

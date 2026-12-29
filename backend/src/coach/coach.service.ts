@@ -47,6 +47,8 @@ export interface StreamSink {
 @Injectable()
 export class CoachService {
   private client: Anthropic | null = null;
+  /** Demos with a report or chat request running. */
+  private readonly running = new Set<string>();
 
   constructor(
     private readonly demos: DemosService,
@@ -82,7 +84,31 @@ export class CoachService {
     return `${SYSTEM_PROMPT}\n\n<match_data>\n${digest}\n</match_data>\n\n${REPORT_REQUEST}\n`;
   }
 
-  async report(id: string, steamId: string, sink: StreamSink) {
+  report(id: string, steamId: string, sink: StreamSink) {
+    return this.exclusive(id, sink, () => this.writeReport(id, steamId, sink));
+  }
+
+  chat(id: string, message: string, sink: StreamSink) {
+    return this.exclusive(id, sink, () => this.answer(id, message, sink));
+  }
+
+  /**
+   * One request per demo at a time: two would take the same chat position, and only one answer
+   * could be stored.
+   */
+  private async exclusive(id: string, sink: StreamSink, request: () => Promise<void>) {
+    if (this.running.has(id)) {
+      return sink.error('The coach is still answering for this match. Wait, then reload the page.');
+    }
+    this.running.add(id);
+    try {
+      await request();
+    } finally {
+      this.running.delete(id);
+    }
+  }
+
+  private async writeReport(id: string, steamId: string, sink: StreamSink) {
     try {
       await this.state(id); // a stored review that can't be read must not be replaced
     } catch (e: any) {
@@ -102,7 +128,7 @@ export class CoachService {
     });
   }
 
-  async chat(id: string, message: string, sink: StreamSink) {
+  private async answer(id: string, message: string, sink: StreamSink) {
     let s: CoachState | null;
     try {
       s = await this.state(id);
@@ -148,10 +174,12 @@ export class CoachService {
       const stream = this.client.beta.messages.stream({
         model: MODEL,
         max_tokens: 32000,
-        thinking: { type: 'adaptive' },
+        // A thinking block is only valid under the system prompt it was written with, and the digest
+        // is rebuilt on each request. The API drops the blocks that no longer match.
+        thinking: { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } },
         output_config: { effort },
         // Server-side fallback if the primary model declines.
-        betas: ['server-side-fallback-2026-07-01'],
+        betas: ['server-side-fallback-2026-07-01', 'thinking-binding-controls-2026-08-01'],
         fallbacks: 'default',
         system,
         messages,

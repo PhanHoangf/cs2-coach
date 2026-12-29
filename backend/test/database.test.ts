@@ -19,7 +19,9 @@ import { SteamStore } from '../src/steam/steam-store';
 import { DIRS } from '../src/storage';
 import { failWrites } from './helpers/fail-writes';
 import { insertDemo } from './helpers/rows';
-import { CoachTurnRow, DemoRow, ParsedMatchRow, SettingsRow, SteamStateRow, toJsonb } from '../src/db/entities';
+import { match } from './helpers/match-builders';
+import { CoachTurnRow, DemoRow, SettingsRow, SteamStateRow, toJsonb } from '../src/db/entities';
+import { loadMatch, saveMatch } from '../src/db/match-store';
 import {
   dbForSchema,
   freshSchemaEnv,
@@ -33,6 +35,16 @@ const OTHER = '76561198000000002';
 const TABLES = [
   'demos',
   'parsed_matches',
+  'match_players',
+  'rounds',
+  'round_players',
+  'kills',
+  'kill_snapshots',
+  'hurts',
+  'blinds',
+  'utility_events',
+  'sightings',
+  'shots',
   'coach_reviews',
   'coach_turns',
   'coach_content_blocks',
@@ -173,6 +185,7 @@ test('database: migration v1 creates the schema once [TS-4]', async () => {
   assert.deepEqual(
     executed.map((m) => m.name),
     [
+      'RelationalPhase21766700000000',
       'RelationalPhase11766600000000',
       'ParsedGeometryId1766500000000',
       'InitialSchema1766400000000',
@@ -210,8 +223,8 @@ test('database: concurrent startup migrates once [TS-6]', async () => {
   const name = freshSchemaEnv().DATABASE_SCHEMA;
   const [a, b] = await Promise.all([dbForSchema(name), dbForSchema(name)]);
   const executed = await new MigrationExecutor(a.ds).getExecutedMigrations();
-  assert.equal(executed.length, 3);
-  assert.equal((await new MigrationExecutor(b.ds).getExecutedMigrations()).length, 3);
+  assert.equal(executed.length, 4);
+  assert.equal((await new MigrationExecutor(b.ds).getExecutedMigrations()).length, 4);
 });
 
 test('database: a schema from a newer app is refused [TS-7]', async () => {
@@ -305,19 +318,20 @@ test('database: nested arrays in jsonb read back unchanged [TS-11]', async () =>
     reportContent: [{ type: 'unknown', tags: [[1, 2], []] }],
     chat: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }],
   } as unknown as CoachState;
-  const data: any = { players: [{ kills: [[1, 2], [3]] }], rounds: [] };
+  const data = match([], {
+    demoId: 'aaaaaaaaaaaaaaa1',
+    walkable: [
+      [1, 2],
+      [3, 4],
+    ],
+  });
   await insertDemo(db, { id: 'aaaaaaaaaaaaaaa1' });
   await db.tx(async (t) => {
     await writeReview(t.em, 'aaaaaaaaaaaaaaa1', review);
-    await t.em
-      .getRepository(ParsedMatchRow)
-      .save({ demoId: 'aaaaaaaaaaaaaaa1', version: 2, rankType: null, data });
+    await saveMatch(t.em, data);
   });
   assert.deepEqual(await readReview(db.ds.manager, 'aaaaaaaaaaaaaaa1'), review);
-  assert.deepEqual(
-    (await db.repo(ParsedMatchRow).findOneByOrFail({ demoId: 'aaaaaaaaaaaaaaa1' })).data,
-    data,
-  );
+  assert.deepEqual(await loadMatch(db.ds.manager, 'aaaaaaaaaaaaaaa1'), data);
 });
 
 test('testdb: the helper refuses unsafe setups [TS-12]', () => {
@@ -407,12 +421,11 @@ test('jsonb: NUL and lone surrogates are replaced on every write path [TS-94]', 
   class OneShotParser extends DemosService {
     protected startParse = ((_file: string, id: string) => ({
       result: Promise.resolve({
+        ...match([]),
         version: MATCH_DATA_VERSION,
         demoId: id,
         map: 'de_mirage',
-        rankType: null,
         players: [{ steamId: ME, name: `P${BAD}`, team: 'A' }],
-        rounds: [{ number: 1, scoreA: 1, scoreB: 0 }],
       }),
       kill: () => {},
     })) as any;
@@ -423,8 +436,8 @@ test('jsonb: NUL and lone surrogates are replaced on every write path [TS-94]', 
   const metaRow = await db.repo(DemoRow).findOneByOrFail({ id: meta.id });
   assert.equal(metaRow.fileName, `a${FIXED}b${FIXED}.dem`);
   assert.equal(metaRow.status, 'ready');
-  const parsedRow = await db.repo(ParsedMatchRow).findOneByOrFail({ demoId: meta.id });
-  assert.equal((parsedRow.data as any).players[0].name, `P${FIXED}`);
+  const stored = await loadMatch(db.ds.manager, meta.id);
+  assert.equal(stored!.players[0].name, `P${FIXED}`);
 
   // Coach chat message.
   const coach = new CoachService(
