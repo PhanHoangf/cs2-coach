@@ -553,15 +553,20 @@ test('relational: an unreadable review is reported and never replaced [RDM-TS-11
 test('relational: concurrent chat saves do not lose a turn [RDM-TS-12]', async () => {
   const db = await withReview();
   const content = [{ type: 'text', text: 'answer' }] as StoredBlock[];
-  const { coach, fake, events, sink } = fakeCoach(db, [content, content]);
+  // Two services stand for two backend processes: one service alone would reject the second chat.
+  const coaches = [fakeCoach(db, [content]), fakeCoach(db, [content])];
   let open!: () => void;
-  fake.gate = new Promise<void>((r) => (open = r));
+  const gate = new Promise<void>((r) => (open = r));
+  for (const c of coaches) c.fake.gate = gate;
 
-  const chats = [coach.chat(META_MIN.id, 'one', sink), coach.chat(META_MIN.id, 'two', sink)];
+  const chats = coaches.map((c, i) => c.coach.chat(META_MIN.id, `question ${i}`, c.sink));
   const end = Date.now() + 5000;
-  while (fake.requests.length < 2 && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
+  while (coaches.some((c) => !c.fake.requests.length) && Date.now() < end) {
+    await new Promise((r) => setTimeout(r, 10));
+  }
   open();
   await Promise.all(chats);
+  const events = coaches.flatMap((c) => c.events);
 
   assert.deepEqual([...events].sort(), [CONFLICT_ERROR, 'done'].sort());
   const turns = await db.repo(CoachTurnRow).find({ order: { ordinal: 'ASC' } });

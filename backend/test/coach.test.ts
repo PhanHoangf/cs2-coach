@@ -215,3 +215,23 @@ test('BUG-8: the prompt and report routes answer 400, not 500, when the player i
     await assert.rejects(controller.prompt('d', steamId), (e: any) => e.getStatus() === 400 && /not in this match/.test(e.message));
   await assert.rejects(controller.report('d', 'abc', {} as any), (e: any) => e.getStatus() === 400);
 });
+
+test('a second request for a demo is rejected while one is running', async () => {
+  const { fake, events, report, chat, row } = await setup('busy', 'other');
+  await report('busy', 'Review');
+  await report('other', 'Review');
+  events.length = 0;
+  let release!: () => void;
+  fake.gate = new Promise<void>((r) => (release = r));
+  const first = chat('busy', 'first?', 'One');
+  await chat('busy', 'second?', 'Two');
+  await report('busy', 'Again');
+  assert.equal(events.filter((e) => /still answering/.test(e)).length, 2);
+  const elsewhere = chat('other', 'fine?', 'Yes');
+  release();
+  await Promise.all([first, elsewhere]);
+  assert.equal(events.filter((e) => e === 'done').length, 2);
+  assert.deepEqual(((await row('busy')) as any).chat[0], { role: 'user', content: 'first?' });
+  await chat('busy', 'next?', 'Three');
+  assert.equal(events.at(-1), 'done');
+});
