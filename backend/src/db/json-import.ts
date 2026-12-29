@@ -1,19 +1,15 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import type { QueryRunner } from 'typeorm';
+import { QueryRunner, TypeORMError } from 'typeorm';
 import type { Database } from './database';
 import { isObject } from './checks';
 import { checkDemoMeta, toDemoRow } from '../demos/demo-codec';
 import { checkCoachState, CoachState, writeReview } from '../coach/coach-store';
 import { ShapeError } from './errors';
-import {
-  CoachReviewRow,
-  DemoRow,
-  JsonImportRow,
-  ParsedMatchRow,
-  SettingsRow,
-  SteamStateRow,
-} from './entities';
+import { CoachReviewRow, DemoRow, JsonImportRow, SettingsRow, SteamStateRow } from './entities';
+import { saveMatch } from './match-store';
+import { MATCH_DATA_VERSION } from '../parser/constants';
+import type { MatchData } from '../types';
 import { DATA_DIR, readJson, START_ATTEMPTS, UnreadableFileError } from '../storage';
 import { checkSteamState, emptyState, SteamState, writeSteamState } from '../steam/steam-store';
 import { SECRET_KEY_SETUP_MESSAGE, SecretKeyError, secretKeyState } from '../steam/secret-crypto';
@@ -148,13 +144,26 @@ export async function importJson(
         counts.skipped++;
         continue;
       }
-      await t.em.getRepository(ParsedMatchRow).insert({
-        demoId: id,
-        version: data.version,
-        rankType: typeof data.rankType === 'number' ? data.rankType : null,
-        data: data as any,
-      });
-      counts.parsed++;
+      if (data.version !== MATCH_DATA_VERSION) {
+        console.log(`Skipped ${rel}: stored by an older version, the demo is parsed again`);
+        counts.skipped++;
+        continue;
+      }
+      try {
+        // A savepoint: a file that can't be stored leaves the rest of the import intact.
+        const match = { ...data, demoId: id } as MatchData;
+        await t.em.transaction((sp) => saveMatch(sp, match));
+        counts.parsed++;
+      } catch (e: any) {
+        // Only bad data is skipped: SQLSTATE 22xxx/23xxx, or a bad shape, which has no code. Any
+        // other database failure (full disk, lost connection) aborts, so the import is retried.
+        const code: unknown = e?.driverError?.code ?? e?.code;
+        const coded = typeof code === 'string';
+        if (coded ? !/^2[23][0-9A-Z]{3}$/.test(code) : e instanceof TypeORMError) throw e;
+        const suffix = coded ? ` (${code})` : '';
+        console.log(`Skipped ${rel}: the file is damaged, the demo is parsed again${suffix}`);
+        counts.skipped++;
+      }
     }
 
     for (const [rel, state] of chats) {

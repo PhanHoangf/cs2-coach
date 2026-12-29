@@ -3,8 +3,9 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { DIRS } from '../storage';
-import { Database, UnreadableRowError, isDbFailure, toDbError } from '../db/database';
-import { DemoRow, ParsedMatchRow } from '../db/entities';
+import { Database, isDbFailure, toDbError } from '../db/database';
+import { DemoRow } from '../db/entities';
+import { loadMatch, readParsedIndex, saveMatch } from '../db/match-store';
 import { MATCH_DATA_VERSION } from '../parser/parse-demo';
 import { geometryId, geometryPath } from '../parser/los/map-geometry';
 import { startParse } from '../parser/parse-runner';
@@ -82,12 +83,10 @@ export class DemosService {
 
   private async load() {
     let rows: DemoRow[];
-    let parsed: ParsedMatchRow[];
+    let parsed: Awaited<ReturnType<typeof readParsedIndex>>;
     try {
       rows = await this.db.repo(DemoRow).find();
-      parsed = await this.db
-        .repo(ParsedMatchRow)
-        .find({ select: { demoId: true, version: true, rankType: true, geometryId: true } });
+      parsed = await readParsedIndex(this.db.ds.manager);
     } catch (e) {
       throw isDbFailure(e) ? toDbError(e, 'reading the demos') : e;
     }
@@ -177,20 +176,14 @@ export class DemosService {
     if (m.status !== 'ready') throw new NotFoundException(`Demo is ${m.status}`);
     let data = this.cache.get(id);
     if (!data) {
-      let row: ParsedMatchRow | null;
+      let loaded: MatchData | null;
       try {
-        row = await this.db
-          .repo(ParsedMatchRow)
-          .findOne({ where: { demoId: id }, select: { demoId: true, data: true } });
+        loaded = await loadMatch(this.db.ds.manager, id);
       } catch (e) {
         throw isDbFailure(e) ? toDbError(e, 'reading the parsed match') : e;
       }
-      if (!row) throw new NotFoundException('Parsed data missing');
-      const loaded: unknown = row.data;
-      if (!loaded || typeof loaded !== 'object' || Array.isArray(loaded)) {
-        throw new UnreadableRowError('parsed match');
-      }
-      data = loaded as MatchData;
+      if (!loaded) throw new NotFoundException('Parsed data missing');
+      data = loaded;
       if (this.index[id] === m) {
         this.cache.set(id, data);
         if (this.cache.size > 5) this.cache.delete(this.cache.keys().next().value!);
@@ -227,11 +220,18 @@ export class DemosService {
     if (m?.status !== 'queued') return;
     m.status = 'parsing';
     this.markDirty(id);
+    const file = path.join(DIRS.demos, `${id}.dem`);
+    if (!fs.existsSync(file)) {
+      m.status = 'error';
+      m.error = `The demo file is missing (data/demos/${id}.dem). Upload it again.`;
+      this.markDirty(id);
+      return;
+    }
     const started = Date.now();
     let data: MatchData | null = null;
     let error: any = null;
     try {
-      const run = this.startParse(path.join(DIRS.demos, `${id}.dem`), id, { mapsDir: DIRS.maps });
+      const run = this.startParse(file, id, { mapsDir: DIRS.maps });
       this.current = { id, kill: run.kill };
       data = await run.result;
     } catch (e: any) {
@@ -277,9 +277,7 @@ export class DemosService {
         const demos = t.em.getRepository(DemoRow);
         if (purged) await demos.delete({ id });
         await demos.upsert(toDemoRow(next), ['id']);
-        await t.em
-          .getRepository(ParsedMatchRow)
-          .upsert({ demoId: id, version: data.version, rankType: rankType ?? null, geometryId: data.geometryId ?? null, data } as any, ['demoId']);
+        await saveMatch(t.em, data);
         t.afterCommit(() => {
           Object.assign(m, fields);
           if (rankType !== undefined) m.rankType = rankType;

@@ -1,5 +1,8 @@
 // Writes and reads rows the way the app does, for test setup and assertions.
+import * as fs from 'fs';
+import * as path from 'path';
 import type { Database } from '../../src/db/database';
+import { DIRS } from '../../src/storage';
 import { DemoRow, SteamStateRow, ValveMatchRow } from '../../src/db/entities';
 import { fromDemoRow, toDemoRow } from '../../src/demos/demo-codec';
 import type { DemoMeta } from '../../src/demos/demos.service';
@@ -15,6 +18,12 @@ export async function insertDemo(db: Database, meta: Partial<DemoMeta> & { id: s
     ...meta,
   };
   await db.tx((t) => t.em.getRepository(DemoRow).insert(toDemoRow(full)));
+}
+
+/** Creates a stand-in `.dem` file, so that a queued demo gets as far as the parser. */
+export function touchDem(id: string) {
+  fs.mkdirSync(DIRS.demos, { recursive: true });
+  fs.writeFileSync(path.join(DIRS.demos, `${id}.dem`), 'x');
 }
 
 export async function readDemo(db: Database, id: string): Promise<DemoMeta | null> {

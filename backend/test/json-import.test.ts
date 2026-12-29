@@ -2,7 +2,7 @@ import './helpers/temp-data-dir';
 import './helpers/temp-database';
 import { dbForSchema, freshSchemaEnv } from './helpers/temp-database';
 import { lockReads } from './helpers/lock-file';
-import { insertDemo, readDemo, readSteamRow } from './helpers/rows';
+import { insertDemo, readDemo, readSteamRow, touchDem } from './helpers/rows';
 import { after, test, TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'fs';
@@ -13,11 +13,12 @@ import {
   CoachReviewRow,
   DemoRow,
   JsonImportRow,
-  ParsedMatchRow,
   SettingsRow,
   SteamStateRow,
   ValveMatchRow,
 } from '../src/db/entities';
+import { ParsedMatchRow } from '../src/db/match-entities';
+import { loadMatch } from '../src/db/match-store';
 import { DemosService } from '../src/demos/demos.service';
 import { decryptSecret, SecretKeyError } from '../src/steam/secret-crypto';
 import { SteamStore } from '../src/steam/steam-store';
@@ -37,7 +38,7 @@ const FIXTURE_FILES = [
   `reports/${A}.chat.json`,
 ];
 const SUMMARY =
-  'Imported 3 demos, 2 parsed matches, 1 reviews, Steam state, settings from JSON; old files moved to data/legacy-json/';
+  'Imported 3 demos, 0 parsed matches, 1 reviews, Steam state, settings from JSON; old files moved to data/legacy-json/';
 
 /** A fresh copy of the fixture folder (or an empty one) inside the test's data dir. */
 function folder(copy = true): string {
@@ -66,6 +67,15 @@ async function start(dir: string, schema: string): Promise<Database> {
 
 const read = (dir: string, rel: string) => fs.readFileSync(path.join(dir, rel));
 const has = (dir: string, rel: string) => fs.existsSync(path.join(dir, rel));
+
+/** Brings a fixture's version 2 parsed match to this version's shape, so the import keeps it. */
+function makeCurrent(dir: string, id: string) {
+  const file = path.join(dir, `parsed/${id}.json`);
+  const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const hurts = data.hurts.map((h: object) => ({ hitgroup: 'chest', ...h }));
+  const current = { sightings: [], shots: [], ...data, hurts, version: MATCH_DATA_VERSION };
+  fs.writeFileSync(file, JSON.stringify(current));
+}
 
 async function tableCounts(db: Database) {
   const out: Record<string, number> = {};
@@ -113,9 +123,8 @@ test('import: a full import copies every row and moves the files (TS-71)', async
   for (const [id, entry] of Object.entries(index)) {
     assert.deepStrictEqual(await readDemo(db, id), entry, id);
   }
-  const parsed = await db.repo(ParsedMatchRow).find({ order: { demoId: 'ASC' } });
-  assert.deepEqual(parsed.map((p) => [p.demoId, p.version, p.rankType]), [[A, 2, 11], [B, 2, null]]);
-  assert.deepEqual(parsed.map((p) => p.geometryId), [null, null]); // TS-195
+  // Both parsed files are from an older version, so those demos are parsed again.
+  assert.equal(await db.repo(ParsedMatchRow).count(), 0);
   assert.equal(await db.repo(CoachReviewRow).count(), 1);
   const chatFile = fs.readFileSync(path.join(FIXTURE, `reports/${A}.chat.json`), 'utf8');
   assert.deepStrictEqual(await readReview(db.ds.manager, A), JSON.parse(chatFile));
@@ -130,7 +139,7 @@ test('import: a full import copies every row and moves the files (TS-71)', async
 
   const imp = await db.repo(JsonImportRow).findOneByOrFail({ id: 1 });
   const { id, importedAt, filesMovedAt, ...counts } = imp;
-  assert.deepEqual(counts, { demos: 3, parsed: 2, reviews: 1, steam: 1, settings: 1, skipped: 0 });
+  assert.deepEqual(counts, { demos: 3, parsed: 0, reviews: 1, steam: 1, settings: 1, skipped: 2 });
   assert.ok(filesMovedAt);
 
   for (const rel of FIXTURE_FILES) {
@@ -139,7 +148,10 @@ test('import: a full import copies every row and moves the files (TS-71)', async
   }
   assert.equal(has(dir, 'parsed'), false);
   assert.equal(has(dir, `reports/${A}.md`), true);
-  assert.deepEqual(out.log(), [SUMMARY]);
+  const older = [A, B].map(
+    (id) => `Skipped parsed/${id}.json: stored by an older version, the demo is parsed again`,
+  );
+  assert.deepEqual(out.log(), [...older, SUMMARY]);
 });
 
 test('import: a second start does not import again (TS-72)', async (t) => {
@@ -153,7 +165,7 @@ test('import: a second start does not import again (TS-72)', async (t) => {
   assert.deepEqual(out.log(), []);
   assert.deepEqual(out.warn(), []);
   assert.deepEqual(await tableCounts(db), {
-    DemoRow: 3, ParsedMatchRow: 2, CoachReviewRow: 1, SettingsRow: 1, SteamStateRow: 1, ValveMatchRow: 2,
+    DemoRow: 3, ParsedMatchRow: 0, CoachReviewRow: 1, SettingsRow: 1, SteamStateRow: 1, ValveMatchRow: 2,
     JsonImportRow: 1,
   });
   assert.deepEqual(fs.readdirSync(path.join(dir, 'legacy-json'), { recursive: true }).sort(), before);
@@ -235,16 +247,17 @@ test('import: a Steam file with a wrong value aborts and changes nothing [RDM-TS
 test('import: a damaged parsed file is skipped and parsed again (TS-74)', async (t) => {
   const out = logs(t);
   const dir = folder();
+  makeCurrent(dir, A);
   fs.writeFileSync(path.join(dir, `parsed/${B}.json`), '{"version":');
   const db = await start(dir, schemaName());
 
   assert.equal((await readDemo(db, B))?.id, B);
   assert.equal(await db.repo(ParsedMatchRow).countBy({ demoId: B }), 0);
-  assert.equal(await db.repo(ParsedMatchRow).countBy({ demoId: A }), 1);
+  const kept = await db.repo(ParsedMatchRow).findOneByOrFail({ demoId: A });
+  assert.equal(kept.geometryId, null); // TS-195
   assert.equal((await db.repo(JsonImportRow).findOneByOrFail({ id: 1 })).skipped, 1);
   assert.ok(out.log().some((l) => l.startsWith(`Skipped parsed/${B}.json`)));
 
-  await db.repo(ParsedMatchRow).update({ demoId: A }, { version: MATCH_DATA_VERSION });
   const started: string[] = [];
   class Stub extends DemosService {
     protected startParse = ((_file: string, id: string) => {
@@ -252,6 +265,7 @@ test('import: a damaged parsed file is skipped and parsed again (TS-74)', async 
       return { result: new Promise(() => {}), kill: () => {} };
     }) as any;
   }
+  touchDem(B);
   await Stub.open(db);
   const end = Date.now() + 3000;
   while (!started.includes(B) && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
@@ -259,10 +273,67 @@ test('import: a damaged parsed file is skipped and parsed again (TS-74)', async 
   assert.ok(!started.includes(A));
 });
 
+test('import: a database failure while saving a parsed match aborts and is retried', async (t) => {
+  const out = logs(t);
+  const dir = folder();
+  makeCurrent(dir, A);
+  makeCurrent(dir, B);
+  const schema = schemaName();
+  await start(folder(false), schema); // creates the tables, imports nothing
+  const raw = await dbForSchema(schema);
+  await raw.ds.query(
+    `CREATE FUNCTION "${schema}".refuse() RETURNS trigger LANGUAGE plpgsql AS
+     $$ BEGIN RAISE EXCEPTION 'SECRET_ROW_VALUE' USING ERRCODE = '53100'; END $$`,
+  );
+  await raw.ds.query(
+    `CREATE TRIGGER refuse BEFORE INSERT ON "${schema}".parsed_matches
+     FOR EACH ROW EXECUTE FUNCTION "${schema}".refuse()`,
+  );
+
+  await assert.rejects(start(dir, schema), (e: any) => {
+    assert.match(e.message, /53100/);
+    assert.doesNotMatch(e.message, /SECRET_ROW_VALUE/);
+    return true;
+  });
+  assert.deepEqual(await tableCounts(raw), EMPTY);
+  for (const f of FIXTURE_FILES) assert.equal(has(dir, f), true, f);
+  assert.equal(has(dir, 'legacy-json'), false);
+  assert.deepEqual(out.log(), []);
+
+  await raw.ds.query(`DROP TRIGGER refuse ON "${schema}".parsed_matches`);
+  const db = await start(dir, schema);
+  assert.equal(await db.repo(ParsedMatchRow).count(), 2);
+});
+
+test('import: a parsed file with bad data is skipped, only the error code is logged', async (t) => {
+  const out = logs(t);
+  const dir = folder();
+  makeCurrent(dir, A);
+  makeCurrent(dir, B);
+  const edit = (id: string, change: (data: any) => void) => {
+    const file = path.join(dir, `parsed/${id}.json`);
+    const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+    change(data);
+    fs.writeFileSync(file, JSON.stringify(data));
+  };
+  edit(A, (data) => (data.tickRate = 'SECRET_ROW_VALUE')); // refused by the database
+  edit(B, (data) => delete data.kills); // fails before any statement, without a code
+  const db = await start(dir, schemaName());
+
+  assert.equal(await db.repo(ParsedMatchRow).count(), 0);
+  assert.equal((await db.repo(JsonImportRow).findOneByOrFail({ id: 1 })).skipped, 2);
+  const damaged = (id: string) =>
+    `Skipped parsed/${id}.json: the file is damaged, the demo is parsed again`;
+  assert.deepEqual(out.log().slice(0, 2), [`${damaged(A)} (22P02)`, damaged(B)]);
+  assert.doesNotMatch(out.log().join('\n'), /SECRET_ROW_VALUE/);
+});
+
 test('import: orphan parsed and review files are skipped and moved (TS-75)', async (t) => {
   const out = logs(t);
   const dir = folder();
   const orphan = 'zzzzzzzzzzzzzzz9';
+  makeCurrent(dir, A);
+  makeCurrent(dir, B);
   fs.copyFileSync(path.join(dir, `parsed/${A}.json`), path.join(dir, `parsed/${orphan}.json`));
   fs.copyFileSync(path.join(dir, `reports/${A}.chat.json`), path.join(dir, `reports/${orphan}.chat.json`));
   const db = await start(dir, schemaName());
@@ -413,6 +484,7 @@ test('import: a locked file delays the import, a long lock aborts it (TS-82)', a
 test('import: stored values keep their content (TS-83)', async (t) => {
   logs(t);
   const dir = folder();
+  makeCurrent(dir, A);
   const db = await start(dir, schemaName());
 
   const chat = JSON.parse(fs.readFileSync(path.join(FIXTURE, `reports/${A}.chat.json`), 'utf8'));
@@ -425,8 +497,8 @@ test('import: stored values keep their content (TS-83)', async (t) => {
   assert.equal(state.matches[CODE].demoUrl, steamFile.matches[CODE].demoUrl);
   assert.equal(state.listOwner, steamFile.listOwner);
 
-  const match = (await db.repo(ParsedMatchRow).findOneByOrFail({ demoId: A })).data;
-  assert.ok(match.players.some((p: any) => p.name === 'Zoë 🙂'));
+  const match = (await loadMatch(db.ds.manager, A))!;
+  assert.ok(match.players.some((p) => p.name === 'Zoë 🙂'));
 });
 
 test('import: an existing target is never overwritten (TS-84)', async (t) => {

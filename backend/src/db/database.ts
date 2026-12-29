@@ -1,10 +1,12 @@
 import { DataSource, EntityManager, EntityTarget, ObjectLiteral, QueryRunner } from 'typeorm';
 import type { Logger } from 'typeorm';
 import type { PostgresDriver } from 'typeorm/driver/postgres/PostgresDriver';
-import { ALL_ENTITIES } from './entities';
+import { CORE_ENTITIES } from './entities';
+import { MATCH_ENTITIES } from './match-entities';
 import { InitialSchema1766400000000 } from './migrations/1766400000000-initial-schema';
 import { ParsedGeometryId1766500000000 } from './migrations/1766500000000-parsed-geometry-id';
 import { RelationalPhase11766600000000 } from './migrations/1766600000000-relational-phase1';
+import { RelationalPhase21766700000000 } from './migrations/1766700000000-relational-phase2';
 import * as env from '../config/env';
 import { migrate } from './migrate';
 import { importJson } from './json-import';
@@ -15,6 +17,7 @@ export { DbError, StartupError, UnreadableRowError, isDbFailure, toDbError };
 
 export const CONNECT_BUDGET_MS = 7000;
 const RETRY_PAUSE_MS = 250;
+const ALL_ENTITIES = [...CORE_ENTITIES, ...MATCH_ENTITIES];
 const SCHEMA_PATTERN = /^[a-z_][a-z0-9_]{0,62}$/;
 /** Failures that retrying can't fix: refused login, missing database. */
 const FATAL_CODES = new Set(['28P01', '28000', '3D000']);
@@ -119,6 +122,7 @@ function newDataSource(url: string, schema: string, connectTimeoutMS: number): D
       InitialSchema1766400000000,
       ParsedGeometryId1766500000000,
       RelationalPhase11766600000000,
+      RelationalPhase21766700000000,
     ],
     migrationsTableName: 'schema_migrations',
     migrationsTransactionMode: 'all',

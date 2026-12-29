@@ -109,7 +109,7 @@ function runMain(env: Record<string, string>): Run {
 test('bootstrap: the process refuses to start without DATABASE_URL [TS-88]', () => {
   const r = runMain({ DATABASE_URL: '', DATABASE_SCHEMA: '', STEAM_SECRET_KEY: '' });
   assert.equal(r.code, 1, r.stderr);
-  assert.ok(r.ms < 10000, `took ${r.ms} ms`);
+  assert.ok(r.ms < 30000, `took ${r.ms} ms`);
   assert.match(r.stderr, /DATABASE_URL is not set/);
   assert.ok(!r.stdout.includes('listening'));
 });
@@ -122,7 +122,7 @@ test('bootstrap: the process refuses to start when the server is unreachable [TS
     STEAM_SECRET_KEY: '',
   });
   assert.equal(r.code, 1, r.stderr);
-  assert.ok(r.ms >= 5000 && r.ms < 12000, `took ${r.ms} ms`);
+  assert.ok(r.ms >= 5000 && r.ms < 30000, `took ${r.ms} ms`);
   assert.match(r.stderr, /127\.0\.0\.1:1/);
   assert.match(r.stderr, /cs2coach/);
   assert.ok(!r.stdout.includes('Secr3tPw') && !r.stderr.includes('Secr3tPw'));

@@ -9,7 +9,6 @@ import {
   PrimaryColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import type { MatchData } from '../types';
 import type { DemoColumns } from '../demos/demo-codec';
 import type { BlockColumns, ChatTurn } from '../coach/coach-store';
 import type { SteamColumns, ValveMatchColumns } from '../steam/steam-store';
@@ -144,31 +143,6 @@ export class DemoRow implements DemoColumns {
 
   @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
   updatedAt: Date;
-}
-
-@Entity({ name: 'parsed_matches' })
-export class ParsedMatchRow {
-  @PrimaryColumn({ name: 'demo_id', type: 'text' })
-  demoId: string;
-
-  @OneToOne(() => DemoRow, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'demo_id' })
-  demo?: DemoRow;
-
-  @Column({ name: 'version', type: 'integer' })
-  version: number;
-
-  @Column({ name: 'rank_type', type: 'integer', nullable: true })
-  rankType: number | null;
-
-  @Column({ name: 'geometry_id', type: 'text', nullable: true })
-  geometryId: string | null;
-
-  @Column({ name: 'data', type: 'jsonb', transformer: sanitizeJsonb })
-  data: MatchData;
-
-  @UpdateDateColumn({ name: 'saved_at', type: 'timestamptz' })
-  savedAt: Date;
 }
 
 @Entity({ name: 'coach_reviews' })
@@ -428,9 +402,9 @@ export class JsonImportRow {
   skipped: number;
 }
 
-export const ALL_ENTITIES = [
+/** Every entity except the parsed-match tables (match-entities.ts, which imports this file). */
+export const CORE_ENTITIES = [
   DemoRow,
-  ParsedMatchRow,
   CoachReviewRow,
   CoachTurnRow,
   CoachBlockRow,

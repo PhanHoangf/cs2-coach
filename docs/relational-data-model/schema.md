@@ -1,6 +1,6 @@
 # Relational data model — Schema reference
 
-Status: Design (applies after both phases; phase 1 = sections 1-3, phase 2 = section 4)
+Status: Implemented (phase 1 = sections 1-3, phase 2 = section 4)
 Design: ./design.md
 Last updated: 2026-12-29
 

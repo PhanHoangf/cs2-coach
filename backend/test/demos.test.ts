@@ -2,7 +2,8 @@ import './helpers/temp-data-dir';
 import './helpers/temp-database';
 import { dbForSchema, freshSchemaEnv, resetDb, testDb } from './helpers/temp-database';
 import { failWrites } from './helpers/fail-writes';
-import { insertDemo } from './helpers/rows';
+import { insertDemo, touchDem } from './helpers/rows';
+import { match, shot, sighting } from './helpers/match-builders';
 import { test, TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -12,13 +13,16 @@ import * as zlib from 'zlib';
 import { byPlayedAtDesc, DemoMeta, DemosService, mergeExtra } from '../src/demos/demos.service';
 import { DemoIdPipe } from '../src/demos/demos.controller';
 import { fromDemoRow, toDemoRow } from '../src/demos/demo-codec';
-import { Database, DbError, UnreadableRowError } from '../src/db/database';
+import { Database, DbError } from '../src/db/database';
 import { writeReview } from '../src/coach/coach-store';
-import { CoachReviewRow, DemoRow, ParsedMatchRow } from '../src/db/entities';
+import { CoachReviewRow, DemoRow } from '../src/db/entities';
+import { ParsedMatchRow } from '../src/db/match-entities';
+import * as matchStore from '../src/db/match-store';
 import { MATCH_DATA_VERSION, sharedRankType } from '../src/parser/parse-demo';
 import { geometryId } from '../src/parser/los/map-geometry';
 import { startParse } from '../src/parser/parse-runner';
 import { DIRS } from '../src/storage';
+import type { MatchData } from '../src/types';
 
 function meta(extra: Partial<DemoMeta> = {}): DemoMeta {
   return { id: 'x', fileName: 'x.dem', size: 1, uploadedAt: '2026-12-10', status: 'ready', ...extra };
@@ -193,13 +197,12 @@ async function seed(...demos: DemoMeta[]) {
 }
 
 async function seedParsed(id: string, data: Record<string, any>) {
-  await (await testDb()).repo(ParsedMatchRow).insert({
-    demoId: id,
-    version: data.version,
-    rankType: typeof data.rankType === 'number' ? data.rankType : null,
-    data,
-  } as any);
+  await (await testDb()).tx((t) =>
+    matchStore.saveMatch(t.em, { ...data, demoId: id } as MatchData),
+  );
 }
+
+const stored = async (id: string) => matchStore.loadMatch((await testDb()).ds.manager, id);
 
 /** Uploads a small file. The same content gives the same demo id. */
 function upload(service: DemosService, content: string | Buffer) {
@@ -209,7 +212,7 @@ function upload(service: DemosService, content: string | Buffer) {
 }
 
 const parsed = (demoId: string) => ({
-  version: MATCH_DATA_VERSION, demoId, map: 'de_mirage', rankType: null, players: [], rounds: [{ number: 1, scoreA: 1, scoreB: 0 }],
+  ...match([]), version: MATCH_DATA_VERSION, demoId, map: 'de_mirage', rankType: null, players: [],
 });
 
 /** Records every parse that starts. The test decides how each one ends. */
@@ -251,27 +254,6 @@ function traceTx(t: TestContext, db: Database): Set<string>[] {
   return calls;
 }
 
-/** Counts the calls of the read methods of one repository. */
-function spyRepo(t: TestContext, db: Database, entity: Function) {
-  const calls: { method: string; args: any[] }[] = [];
-  const realRepo = db.repo.bind(db) as (e: any) => any;
-  t.mock.method(db, 'repo', ((e: any) => {
-    const repo = realRepo(e);
-    if (e !== entity) return repo;
-    return new Proxy(repo, {
-      get(target, prop) {
-        const v = target[prop];
-        if (typeof v !== 'function') return v;
-        return (...args: any[]) => {
-          calls.push({ method: String(prop), args });
-          return v.apply(target, args);
-        };
-      },
-    });
-  }) as any);
-  return calls;
-}
-
 test('demos queue: one parse at a time, and a failure does not stop the queue', async () => {
   await seed();
   const service = await fake();
@@ -292,8 +274,7 @@ test('demos queue: one parse at a time, and a failure does not stop the queue', 
   await idle(service);
   assert.equal(service.meta(b).status, 'ready');
   assert.equal((await savedIndex(service))[b].status, 'ready');
-  const row = await (await testDb()).repo(ParsedMatchRow).findOneByOrFail({ demoId: b });
-  assert.deepEqual(row.data, parsed(b));
+  assert.deepEqual(await stored(b), parsed(b));
 });
 
 test('demos queue: deleting a demo while it is parsing drops its result', async () => {
@@ -369,6 +350,9 @@ test('demos queue: a restart parses interrupted and outdated demos only', async 
     meta({ id: 'current', status: 'ready' }),
     meta({ id: 'old', status: 'ready' }),
   );
+  touchDem('queued');
+  touchDem('parsing');
+  touchDem('old');
   await seedParsed('current', parsed('current'));
   await seedParsed('old', { ...parsed('old'), version: 0 });
   const service = await fake();
@@ -449,6 +433,8 @@ test('BUG-6: a failed demo uploaded again while the database is down is parsed',
 
 test('BUG-6: the backend starts and parses waiting demos while the database cannot be written', async (t) => {
   await seed(meta({ id: 'a', status: 'parsing' }), meta({ id: 'b', status: 'queued' }));
+  touchDem('a');
+  touchDem('b');
   t.mock.method(console, 'error', () => {});
   const db = await testDb();
   t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -480,7 +466,7 @@ test('demos: upload to ready is persisted in one transaction [TS-52]', async (t)
   const p = await db.repo(ParsedMatchRow).findOneByOrFail({ demoId: id });
   assert.equal(p.version, MATCH_DATA_VERSION);
   assert.equal(p.rankType, 11);
-  assert.deepEqual(p.data, { ...parsed(id), rankType: 11 });
+  assert.deepEqual(await stored(id), { ...parsed(id), rankType: 11 });
   const touching = calls.slice(before).filter((c) => c.has('ParsedMatchRow'));
   assert.equal(touching.length, 1);
   assert.ok(touching[0].has('DemoRow'));
@@ -490,7 +476,7 @@ test('demos: upload to ready is persisted in one transaction [TS-52]', async (t)
   assert.deepEqual(fresh.runs, []);
 });
 
-test('demos: startup re-queues without loading data [TS-53]', async (t) => {
+test('demos: startup re-queues without loading data [TS-53] [RDM-TS-28]', async (t) => {
   await seed(
     meta({ id: 'p', status: 'parsing' }),
     meta({ id: 'q', status: 'queued' }),
@@ -499,24 +485,27 @@ test('demos: startup re-queues without loading data [TS-53]', async (t) => {
     meta({ id: 'cur', status: 'ready' }),
     meta({ id: 'err', status: 'error', error: 'boom' }),
   );
+  touchDem('p');
+  touchDem('q');
+  touchDem('old');
+  touchDem('none');
   await seedParsed('old', { ...parsed('old'), version: 0 });
   await seedParsed('cur', parsed('cur'));
-  const db = await testDb();
-  const reads = spyRepo(t, db, ParsedMatchRow);
+  const loads = t.mock.method(matchStore, 'loadMatch');
+  const index = t.mock.method(matchStore, 'readParsedIndex');
   const service = await fake();
   await settled();
+  assert.equal(loads.mock.callCount(), 0);
+  assert.equal(index.mock.callCount(), 1);
   for (let i = 0; i < 4; i++) {
     await settled();
     service.runs[i].resolve(parsed(service.runs[i].id)); // the queue starts the next parse after this one
     await idle(service);
   }
   assert.deepEqual(service.runs.map((r) => r.id), ['p', 'q', 'old', 'none']);
-  const finds = reads.filter((c) => c.method === 'find');
-  assert.equal(finds.length, 1);
-  assert.equal(finds[0].args[0].select.data, undefined);
-  assert.equal(reads.filter((c) => c.method === 'findOne').length, 0);
+  assert.equal(loads.mock.callCount(), 0);
   await service.match('cur');
-  assert.equal(reads.filter((c) => c.method === 'findOne').length, 1);
+  assert.equal(loads.mock.callCount(), 1);
 });
 
 test('demos: a missing rank type is fixed from the parsed row without a re-parse [TS-54]', async () => {
@@ -625,7 +614,7 @@ test('demos: delete or upload again during a parse [TS-58]', async () => {
   assert.equal(service.meta(again.id).map, 'de_mirage');
   const rows = await db.repo(ParsedMatchRow).find();
   assert.equal(rows.length, 1);
-  assert.equal(rows[0].data.map, 'de_mirage');
+  assert.equal(rows[0].map, 'de_mirage');
 });
 
 test('demos: saving the parse result fails, and an upload again retries [TS-59]', async (t) => {
@@ -656,27 +645,22 @@ test('demos: saving the parse result fails, and an upload again retries [TS-59]'
 
 test('demos: match() answers [TS-60]', async (t) => {
   const ids = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'];
-  await seed(meta({ id: 'nodata', status: 'ready' }), meta({ id: 'bad', status: 'ready' }), ...ids.map((id) => meta({ id, status: 'ready' })));
+  await seed(meta({ id: 'nodata', status: 'ready' }), ...ids.map((id) => meta({ id, status: 'ready' })));
   const db = await testDb();
-  await seedParsed('bad', parsed('bad'));
-  await db.ds.createQueryBuilder().update(ParsedMatchRow).set({ data: 'x' as any }).where('demo_id = :id', { id: 'bad' }).execute();
   for (const id of ids) await seedParsed(id, parsed(id));
-  const reads = spyRepo(t, db, ParsedMatchRow);
+  const loads = t.mock.method(matchStore, 'loadMatch');
   const service = await fake();
   // 'nodata' has no parsed row, so the start queued it. Resolve nothing: the status is what counts.
   await settled();
   Object.assign(service.meta('nodata'), { status: 'ready' });
   await assert.rejects(service.match('nodata'), { status: 404, message: 'Parsed data missing' });
 
-  await assert.rejects(service.match('bad'), (e: any) => e instanceof UnreadableRowError && /parsed match/.test(e.message));
-
-  const findOnes = () => reads.filter((c) => c.method === 'findOne').length;
   for (const id of ids) await service.match(id);
-  const afterSix = findOnes();
+  const afterSix = loads.mock.callCount();
   await service.match('m1');
-  assert.equal(findOnes(), afterSix + 1);
+  assert.equal(loads.mock.callCount(), afterSix + 1);
   await service.match('m6');
-  assert.equal(findOnes(), afterSix + 1);
+  assert.equal(loads.mock.callCount(), afterSix + 1);
 });
 
 test('demos: uploading the same file twice gives one demo [TS-61]', async () => {
@@ -702,11 +686,9 @@ test('demos: a connection error is never "no data" [TS-63]', async (t) => {
   await seedParsed('x', parsed('x'));
   const db = await testDb();
   const service = await fake();
-  const realRepo = db.repo.bind(db) as (e: any) => any;
-  t.mock.method(db, 'repo', ((e: any) =>
-    e === ParsedMatchRow
-      ? { findOne: async () => { throw Object.assign(new Error('x'), { code: 'ECONNREFUSED' }); } }
-      : realRepo(e)) as any);
+  t.mock.method(db.ds.manager, 'transaction', (async () => {
+    throw Object.assign(new Error('x'), { code: 'ECONNREFUSED' });
+  }) as any);
   await assert.rejects(service.match('x'), (e: any) => e instanceof DbError && e.code === 'ECONNREFUSED');
 });
 
@@ -715,9 +697,10 @@ test('demos: a MatchData of 5 MB is saved and read back [TS-64]', async () => {
   const service = await fake();
   const { id } = await upload(service, 'BIG');
   await idle(service);
-  const player = { steamId: '1', name: 'p'.repeat(20), x: 123.456, y: -789.012, z: 3.1, hp: 100, weapon: 'ak47' };
-  const kills = Array.from({ length: 6000 }, (_, i) => ({ tick: i, round: 1, snapshot: { players: Array.from({ length: 10 }, () => player) } }));
-  const big = { ...parsed(id), kills };
+  const shooter = '76561198000000001', enemy = '76561198000000002';
+  const shots = Array.from({ length: 25000 }, (_, i) => shot({ tick: i, shooter, speed: 215, pitch: -1.5, yaw: 123.4 }));
+  const sightings = Array.from({ length: 25000 }, (_, i) => sighting({ start: i, player: shooter, enemy, pitch: -1.5, yaw: 123.4 }));
+  const big = { ...parsed(id), shots, sightings };
   assert.ok(JSON.stringify(big).length > 4_500_000);
   const started = Date.now();
   service.runs[0].resolve(big);
@@ -808,6 +791,7 @@ test('demos: rankType copied to DemoMeta, removed when none (TS-81)', async () =
   assert.equal('rankType' in service.meta(b), false);
 
   await seed(meta({ id: 'x', status: 'ready', rankType: 12 }));
+  touchDem('x');
   await seedParsed('x', { ...parsed('x'), version: 0 });
   const again = await fake();
   await settled();
@@ -818,6 +802,7 @@ test('demos: rankType copied to DemoMeta, removed when none (TS-81)', async () =
   assert.equal('rankType' in (await savedIndex(again)).x, false);
 
   await seed(meta({ id: 'x', status: 'ready', rankType: 12 }));
+  touchDem('x');
   await seedParsed('x', { ...parsed('x'), version: 0 });
   const failing = await fake();
   await settled();
@@ -844,6 +829,8 @@ test('demos queue: version 2 re-parses a version 1 library once (TS-82)', async 
     meta({ id: 'failed', status: 'error', error: 'boom' }),
     meta({ id: 'current', status: 'ready' }),
   );
+  touchDem('v1');
+  touchDem('parsing');
   await seedParsed('v1', { ...parsed('v1'), version: 1 });
   await seedParsed('current', parsed('current'));
   const service = await fake();
@@ -875,7 +862,8 @@ test('demos queue: a geometry change re-parses the demo [TS-194]', async () => {
   assert.match(idA, /^[0-9a-f]{16}$/);
   const row = (id: string, map: string | undefined, geo: string | null) => [
     meta({ id, map, status: 'ready' }),
-    { ...parsed(id), map, geometryId: geo },
+    // A stored match always has a map. The start compares the geometry of the demo's map.
+    { ...parsed(id), ...(map && { map }), geometryId: geo },
   ] as const;
   const rows = [
     row('nullnow', 'de_a', null), // no geometry stored, mesh present now
@@ -887,6 +875,7 @@ test('demos queue: a geometry change re-parses the demo [TS-194]', async () => {
   ];
   await seed(...rows.map((r) => r[0]));
   for (const r of rows) await seedParsed(r[0].id, r[1]);
+  for (const r of rows) touchDem(r[0].id);
   await (await testDb()).repo(ParsedMatchRow).update({ demoId: 'same' }, { geometryId: idA });
   await (await testDb()).repo(ParsedMatchRow).update({ demoId: 'other' }, { geometryId: '0000000000000000' });
   await (await testDb()).repo(ParsedMatchRow).update({ demoId: 'gone' }, { geometryId: idA });
@@ -910,10 +899,10 @@ test('demos queue: a geometry change re-parses the demo [TS-194]', async () => {
   }
   assert.deepEqual(ran.sort(), ['gone', 'nullnow', 'other']);
   assert.equal(service.runs.length, 3);
-  const stored = async (id: string) => (await (await testDb()).repo(ParsedMatchRow).findOneByOrFail({ demoId: id })).geometryId;
-  assert.equal(await stored('nullnow'), idA);
-  assert.equal(await stored('other'), idA);
-  assert.equal(await stored('gone'), null);
+  const storedGeometry = async (id: string) => (await (await testDb()).repo(ParsedMatchRow).findOneByOrFail({ demoId: id })).geometryId;
+  assert.equal(await storedGeometry('nullnow'), idA);
+  assert.equal(await storedGeometry('other'), idA);
+  assert.equal(await storedGeometry('gone'), null);
 
   const second = await fake();
   await settled();
@@ -935,6 +924,7 @@ test('demos queue: a geometry change re-parses the demo [TS-194]', async () => {
 
 test('demos queue: version 4 re-parses a version 3 library once [TS-129]', async () => {
   await seed(meta({ id: 'v2', status: 'ready' }), meta({ id: 'current', status: 'ready' }));
+  touchDem('v2');
   await seedParsed('v2', { ...parsed('v2'), version: 3 });
   await seedParsed('current', parsed('current'));
   const service = await fake();
