@@ -1,7 +1,22 @@
 import { Injectable } from '@nestjs/common';
+import { EntityManager, In } from 'typeorm';
+import { isDeepStrictEqual } from 'util';
+import {
+  Check,
+  fromColumns,
+  isDate,
+  isInteger,
+  isIntegers,
+  isObject,
+  isOneOf,
+  isString,
+  orNull,
+  toColumns,
+} from '../db/checks';
 import type { Database, Tx } from '../db/database';
-import { SteamStateRow } from '../db/entities';
-import { UnreadableRowError } from '../db/errors';
+import { SteamStateRow, ValveMatchRow } from '../db/entities';
+import { VALVE_MATCH_STATUS, VALVE_MODE } from '../db/enums';
+import { ShapeError, UnreadableRowError } from '../db/errors';
 import { ValveMatchStatus, ValveMode } from '../types';
 import * as env from '../config/env';
 import { redactSecrets } from './redact';
@@ -61,26 +76,57 @@ export function signedOut(s: SteamState): void {
   for (const m of Object.values(s.matches)) if (isInterrupted(m)) m.status = 'available';
 }
 
-const isObject = (v: unknown): v is Record<string, any> =>
-  !!v && typeof v === 'object' && !Array.isArray(v);
+/** The `steam_state` columns. All columns of an absent group (`identity`, `gc`) are null. */
+export interface SteamColumns {
+  identitySteamId: string | null;
+  identityName: string | null;
+  identitySignedInAt: string | null;
+  gcConnectedAt: string | null;
+  gcLogonId: number | null;
+  refreshTokenEnc: string | null;
+  authCodeEnc: string | null;
+  latestShareCode: string | null;
+  lastCheckAt: string | null;
+  lastError: string | null;
+  listOwner: string | null;
+}
 
-/** What the steam_state row holds for a state: no plaintext secrets, ciphertext only where a secret changed. */
-export interface SteamRowValues {
-  state: SteamState;
-  refreshTokenEnc?: string | null;
-  authCodeEnc?: string | null;
+/** The properties of a `valve_matches` row. An absent optional field of a match is null here. */
+export interface ValveMatchColumns {
+  shareCode: string;
+  matchId: string;
+  foundAt: string;
+  status: ValveMatchStatus;
+  playedAt: string | null;
+  gameType: number | null;
+  rankTypes: number[] | null;
+  playerCount: number | null;
+  mode: ValveMode | null;
+  demoUrl: string | null;
+  demoId: string | null;
+  error: string | null;
 }
 
 /**
- * Splits a state into the jsonb part and the encrypted secrets. A secret column is present only
- * when the secret changed against `current` (null means everything changed). A secret cleared to
- * null or empty gives null and needs no key.
+ * The column values for a state, without the matches. A secret column is present only when the
+ * secret changed against `current` (null means everything changed). A secret cleared to null or
+ * empty gives null and needs no key.
  */
-export function encodeSteamRow(next: SteamState, current: SteamState | null): SteamRowValues {
-  const state = structuredClone(next);
-  if (state.gc) delete (state.gc as Partial<NonNullable<SteamState['gc']>>).refreshToken;
-  delete (state.fetch as Partial<SteamState['fetch']>).authCode;
-  const out: SteamRowValues = { state };
+export function steamRowValues(
+  next: SteamState,
+  current: SteamState | null,
+): Partial<SteamColumns> {
+  const out: Partial<SteamColumns> = {
+    identitySteamId: next.identity?.steamId ?? null,
+    identityName: next.identity?.name ?? null,
+    identitySignedInAt: next.identity?.signedInAt ?? null,
+    gcConnectedAt: next.gc?.connectedAt ?? null,
+    gcLogonId: next.gc?.logonId ?? null,
+    latestShareCode: next.fetch.latestShareCode,
+    lastCheckAt: next.lastCheckAt,
+    lastError: next.lastError,
+    listOwner: next.listOwner,
+  };
   const token = next.gc?.refreshToken || null;
   if (current === null || token !== (current.gc?.refreshToken || null)) {
     out.refreshTokenEnc = token ? encryptSecret(token, 'gc.refreshToken') : null;
@@ -90,6 +136,183 @@ export function encodeSteamRow(next: SteamState, current: SteamState | null): St
     out.authCodeEnc = code ? encryptSecret(code, 'fetch.authCode') : null;
   }
   return out;
+}
+
+/** Puts a state back together from its rows. Throws if a group is only partly stored. */
+export function steamFromColumns(row: SteamColumns, matches: ValveMatchColumns[]): SteamState {
+  const noIdentity = row.identitySteamId === null;
+  const noGc = row.gcConnectedAt === null;
+  if (
+    (row.identityName === null) !== noIdentity ||
+    (row.identitySignedInAt === null) !== noIdentity ||
+    (row.gcLogonId === null) !== noGc ||
+    (!noGc && !row.refreshTokenEnc)
+  ) {
+    throw new UnreadableRowError('Steam state');
+  }
+  return {
+    identity: noIdentity
+      ? null
+      : {
+          steamId: row.identitySteamId!,
+          name: row.identityName!,
+          signedInAt: row.identitySignedInAt!,
+        },
+    gc: noGc
+      ? null
+      : {
+          refreshToken: decryptSecret(row.refreshTokenEnc!, 'gc.refreshToken'),
+          connectedAt: row.gcConnectedAt!,
+          logonId: row.gcLogonId!,
+        },
+    fetch: {
+      authCode: row.authCodeEnc ? decryptSecret(row.authCodeEnc, 'fetch.authCode') : null,
+      latestShareCode: row.latestShareCode,
+    },
+    lastCheckAt: row.lastCheckAt,
+    lastError: row.lastError,
+    matches: Object.fromEntries(matches.map((c) => [c.shareCode, valveMatchFromColumns(c)])),
+    listOwner: row.listOwner,
+  };
+}
+
+// In the key order of the StoredValveMatch interface.
+const MATCH_CHECKS: Record<keyof ValveMatchColumns, Check> = {
+  shareCode: isString,
+  matchId: isString,
+  foundAt: isDate,
+  status: isOneOf(VALVE_MATCH_STATUS),
+  playedAt: orNull(isDate),
+  gameType: orNull(isInteger),
+  rankTypes: orNull(isIntegers),
+  playerCount: orNull(isInteger),
+  mode: orNull(isOneOf(VALVE_MODE)),
+  demoUrl: orNull(isString),
+  demoId: orNull(isString),
+  error: orNull(isString),
+};
+const MATCH_KEYS = Object.keys(MATCH_CHECKS) as (keyof ValveMatchColumns)[];
+
+export function valveMatchToColumns(m: StoredValveMatch): ValveMatchColumns {
+  return toColumns<ValveMatchColumns>(MATCH_KEYS, m);
+}
+
+export function valveMatchFromColumns(c: ValveMatchColumns): StoredValveMatch {
+  return fromColumns<StoredValveMatch>(MATCH_KEYS, c);
+}
+
+function checkValue<T>(v: unknown, check: Check, field: string): T {
+  if (!check(v)) throw new ShapeError(field);
+  return v as T;
+}
+
+const checkObject = (v: unknown, field: string) =>
+  checkValue<Record<string, unknown>>(v, isObject, field);
+
+/** An absent or null optional field is left out: the GC gives null for a value it did not send. */
+function checkValveMatch(shareCode: string, v: unknown): StoredValveMatch {
+  const path = `matches.${shareCode}`;
+  const source = checkObject(v, path);
+  const columns = Object.fromEntries(
+    MATCH_KEYS.map((k) => [k, checkValue(source[k] ?? null, MATCH_CHECKS[k], `${path}.${k}`)]),
+  ) as unknown as ValveMatchColumns;
+  if (columns.shareCode !== shareCode) throw new ShapeError(`${path}.shareCode`);
+  return valveMatchFromColumns(columns);
+}
+
+/**
+ * Validates a stored or imported state and drops unknown keys. The secrets may be absent: the
+ * database row holds no plaintext, an imported `steam.json` may. Throws `ShapeError` with the path
+ * of the first wrong field.
+ */
+export function checkSteamState(v: unknown): SteamState {
+  const s = checkObject(v, 'state');
+
+  let identity: SteamState['identity'] = null;
+  if (s.identity != null) {
+    const o = checkObject(s.identity, 'identity');
+    identity = {
+      steamId: checkValue(o.steamId, isString, 'identity.steamId'),
+      name: checkValue(o.name, isString, 'identity.name'),
+      signedInAt: checkValue(o.signedInAt, isDate, 'identity.signedInAt'),
+    };
+  }
+
+  let gc: SteamState['gc'] = null;
+  if (s.gc != null) {
+    const o = checkObject(s.gc, 'gc');
+    gc = {
+      ...(o.refreshToken !== undefined && {
+        refreshToken: checkValue<string>(o.refreshToken, isString, 'gc.refreshToken'),
+      }),
+      connectedAt: checkValue(o.connectedAt, isDate, 'gc.connectedAt'),
+      logonId: checkValue(o.logonId, isInteger, 'gc.logonId'),
+    } as NonNullable<SteamState['gc']>;
+  }
+
+  const fetch = checkObject(s.fetch, 'fetch');
+  const text = (value: unknown, field: string) =>
+    checkValue<string | null>(value ?? null, orNull(isString), field);
+
+  return {
+    identity,
+    gc,
+    fetch: {
+      authCode: text(fetch.authCode, 'fetch.authCode'),
+      latestShareCode: text(fetch.latestShareCode, 'fetch.latestShareCode'),
+    },
+    lastCheckAt: checkValue(s.lastCheckAt ?? null, orNull(isDate), 'lastCheckAt'),
+    lastError: text(s.lastError, 'lastError'),
+    matches: Object.fromEntries(
+      Object.entries(checkObject(s.matches, 'matches')).map(([code, m]) => [
+        code,
+        checkValveMatch(code, m),
+      ]),
+    ),
+    listOwner: text(s.listOwner, 'listOwner'),
+  };
+}
+
+/** Rows per INSERT, so that a long match list stays below the bind-parameter limit. */
+const MATCH_CHUNK = 500;
+
+/** The stored state, or null if there is no `steam_state` row. */
+export async function readSteamState(manager: EntityManager): Promise<SteamState | null> {
+  const row = await manager.getRepository(SteamStateRow).findOneBy({ id: 1 });
+  if (!row) return null;
+  const matches = await manager.getRepository(ValveMatchRow).find({ order: { shareCode: 'ASC' } });
+  return steamFromColumns(row, matches);
+}
+
+const matchRow = (m: StoredValveMatch) => ({ ...valveMatchToColumns(m), steamStateId: 1 });
+
+/**
+ * Writes `next` inside the caller's transaction. `current` is the stored state, or null if there is
+ * no row yet. Only the matches that differ from `current` are written.
+ */
+export async function writeSteamState(
+  em: EntityManager,
+  next: SteamState,
+  current: SteamState | null,
+): Promise<void> {
+  const states = em.getRepository(SteamStateRow);
+  if (current === null) await states.insert({ id: 1, ...steamRowValues(next, null) });
+  else await states.update({ id: 1 }, steamRowValues(next, current));
+
+  const matches = em.getRepository(ValveMatchRow);
+  const before = current?.matches ?? {};
+  const has = (o: object, key: string) => Object.prototype.hasOwnProperty.call(o, key);
+  const gone = Object.keys(before).filter((code) => !has(next.matches, code));
+  if (gone.length) await matches.delete({ shareCode: In(gone) });
+
+  const changed = Object.entries(next.matches)
+    .filter(([code, m]) => !has(before, code) || !isDeepStrictEqual(m, before[code]))
+    .map(([, m]) => matchRow(m));
+  for (let i = 0; i < changed.length; i += MATCH_CHUNK) {
+    const chunk = changed.slice(i, i + MATCH_CHUNK);
+    if (current === null) await matches.insert(chunk);
+    else await matches.upsert(chunk, ['shareCode']);
+  }
 }
 
 @Injectable()
@@ -103,27 +326,8 @@ export class SteamStore {
   ) {}
 
   static async open(db: Database): Promise<SteamStore> {
-    const row = await db.repo(SteamStateRow).findOneBy({ id: 1 });
-    if (!row) return new SteamStore(db, emptyState(), false);
-    const stored: unknown = row.state;
-    if (!isObject(stored) || !isObject(stored.fetch) || !isObject(stored.matches)) {
-      throw new UnreadableRowError('Steam state');
-    }
-    if (stored.gc != null && (!isObject(stored.gc) || !row.refreshTokenEnc)) {
-      throw new UnreadableRowError('Steam state');
-    }
-    const state = { ...emptyState(), ...(stored as Partial<SteamState>) } as SteamState;
-    if (state.gc && row.refreshTokenEnc) {
-      state.gc = {
-        ...state.gc,
-        refreshToken: decryptSecret(row.refreshTokenEnc, 'gc.refreshToken'),
-      };
-    }
-    state.fetch = {
-      ...state.fetch,
-      authCode: row.authCodeEnc ? decryptSecret(row.authCodeEnc, 'fetch.authCode') : null,
-    };
-    return new SteamStore(db, state, true);
+    const state = await readSteamState(db.ds.manager);
+    return new SteamStore(db, state ?? emptyState(), state !== null);
   }
 
   get(): SteamState {
@@ -140,10 +344,7 @@ export class SteamStore {
       const next = (fn(clone) as SteamState | undefined) ?? clone;
       return this.db.tx(async (t) => {
         await also?.(t);
-        const values = encodeSteamRow(next, this.rowExists ? this.state : null);
-        const repo = t.em.getRepository(SteamStateRow);
-        if (this.rowExists) await repo.update({ id: 1 }, values);
-        else await repo.insert({ id: 1, ...values });
+        await writeSteamState(t.em, next, this.rowExists ? this.state : null);
         t.afterCommit(() => {
           this.state = next;
           this.rowExists = true;

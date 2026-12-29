@@ -2,6 +2,7 @@ import './helpers/temp-data-dir';
 import './helpers/temp-database';
 import { DbError } from '../src/db/errors';
 import { SettingsRow, SteamStateRow } from '../src/db/entities';
+import { readSteamRow } from './helpers/rows';
 import { failWrites } from './helpers/fail-writes';
 import { resetDb, testDb } from './helpers/temp-database';
 import { test, type TestContext } from 'node:test';
@@ -267,7 +268,7 @@ async function signedInAsMe(
   await settings.set({ steamId: ME, name: 'Old name' });
   const effects: string[] = [];
   const effectReads: Promise<string | undefined>[] = [];
-  const rawIdentity = async () => (await db.repo(SteamStateRow).findOneBy({ id: 1 }))?.state.identity?.steamId as string | undefined;
+  const rawIdentity = async () => (await db.repo(SteamStateRow).findOneBy({ id: 1 }))?.identitySteamId ?? undefined;
   const valve = { reset: () => (effects.push('reset'), effectReads.push(rawIdentity())) };
   const qr = { cancel: () => effects.push('cancel') };
   const auth = new AuthService(store, settings, (opts.demos ?? { list: () => [] }) as any, valve as any, qr as any);
@@ -282,7 +283,7 @@ async function signedInAsMe(
     params.set('state', new URL(returnTo).searchParams.get('state')!);
     return auth.handleReturn(`/api/auth/steam/return?${params}`);
   };
-  const rawSteam = async () => (await db.repo(SteamStateRow).findOneBy({ id: 1 }))!;
+  const rawSteam = async () => (await readSteamRow(db))!;
   const rawSettingsRow = async () => (await db.repo(SettingsRow).findOneBy({ id: 1 }))!;
   return { auth, store, settings, signIn, db, effects, effectReads, rawSteam, rawSettingsRow };
 }

@@ -10,9 +10,10 @@ import * as os from 'os';
 import * as path from 'path';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from '../src/app.module';
-import { SteamStateRow } from '../src/db/entities';
+import { ValveMatchRow } from '../src/db/entities';
 import { SteamAuthGuard } from '../src/steam/auth.guard';
 import { emptyState, SteamStore } from '../src/steam/steam-store';
+import { insertSteam, readSteamRow } from './helpers/rows';
 
 const ME = '76561198000000001';
 const CODE = 'CSGO-GADqf-jjyJ8-cSP2r-smZRo-TO2xK';
@@ -32,7 +33,7 @@ test('bootstrap: the real module starts, resets interrupted downloads and closes
     foundAt: '2026-12-01T00:00:00Z',
     status: 'downloading',
   };
-  await db.repo(SteamStateRow).insert({ id: 1, state, refreshTokenEnc: null, authCodeEnc: null });
+  await insertSteam(db, state);
 
   const savedPort = process.env.PORT;
   process.env.PORT = '3199';
@@ -50,8 +51,7 @@ test('bootstrap: the real module starts, resets interrupted downloads and closes
 
   let status = '';
   for (let i = 0; i < 50 && status !== 'available'; i++) {
-    const row = await db.repo(SteamStateRow).findOneBy({ id: 1 });
-    status = row?.state.matches[CODE]?.status ?? '';
+    status = (await db.repo(ValveMatchRow).findOneBy({ shareCode: CODE }))?.status ?? '';
     if (status !== 'available') await sleep(100);
   }
   assert.equal(status, 'available');
@@ -138,10 +138,7 @@ test('bootstrap: the process refuses to start with a wrong key [TS-90]', async (
     s.gc = { refreshToken: 'tok-a', connectedAt: '2026-12-21T00:00:00Z', logonId: 7 };
     s.fetch.authCode = 'ABCD-EFGHJ-KLMN';
   });
-  const raw = async () => {
-    const row = await db.repo(SteamStateRow).findOneBy({ id: 1 });
-    return row && { state: row.state, refreshTokenEnc: row.refreshTokenEnc, authCodeEnc: row.authCodeEnc };
-  };
+  const raw = () => readSteamRow(db);
   const before = await raw();
   assert.ok(before?.refreshTokenEnc);
 

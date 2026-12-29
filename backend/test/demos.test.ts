@@ -2,6 +2,7 @@ import './helpers/temp-data-dir';
 import './helpers/temp-database';
 import { dbForSchema, freshSchemaEnv, resetDb, testDb } from './helpers/temp-database';
 import { failWrites } from './helpers/fail-writes';
+import { insertDemo } from './helpers/rows';
 import { test, TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -10,8 +11,10 @@ import * as path from 'path';
 import * as zlib from 'zlib';
 import { byPlayedAtDesc, DemoMeta, DemosService, mergeExtra } from '../src/demos/demos.service';
 import { DemoIdPipe } from '../src/demos/demos.controller';
+import { fromDemoRow, toDemoRow } from '../src/demos/demo-codec';
 import { Database, DbError, UnreadableRowError } from '../src/db/database';
-import { CoachStateRow, DemoRow, ParsedMatchRow } from '../src/db/entities';
+import { writeReview } from '../src/coach/coach-store';
+import { CoachReviewRow, DemoRow, ParsedMatchRow } from '../src/db/entities';
 import { MATCH_DATA_VERSION, sharedRankType } from '../src/parser/parse-demo';
 import { geometryId } from '../src/parser/los/map-geometry';
 import { startParse } from '../src/parser/parse-runner';
@@ -92,7 +95,7 @@ test('BUG-1: demos under 16 bytes end as error, on upload and on restart (TS-85)
   assert.equal(r.status, 0, r.stderr);
 
   const db = await dbForSchema(childEnv.DATABASE_SCHEMA);
-  const demos = (await db.repo(DemoRow).find()).map((row) => row.meta);
+  const demos = (await db.repo(DemoRow).find()).map(fromDemoRow);
   assert.equal(demos.length, ids.length + 1);
   for (const d of demos) {
     assert.equal(d.status, 'error', d.id);
@@ -178,7 +181,7 @@ async function idle(service: DemosService) {
 async function savedIndex(service: DemosService): Promise<Record<string, DemoMeta>> {
   await idle(service);
   const rows = await (await testDb()).repo(DemoRow).find();
-  return Object.fromEntries(rows.map((r) => [r.id, r.meta]));
+  return Object.fromEntries(rows.map((r) => [r.id, fromDemoRow(r)]));
 }
 
 /** Empties the library, then stores one demo per given meta. */
@@ -186,7 +189,7 @@ async function seed(...demos: DemoMeta[]) {
   for (const s of live.splice(0)) await s.whenWritten();
   await resetDb();
   for (const dir of [DIRS.demos, DIRS.reports]) for (const f of fs.readdirSync(dir)) fs.rmSync(path.join(dir, f));
-  if (demos.length) await (await testDb()).repo(DemoRow).insert(demos.map((d) => ({ id: d.id, meta: d })) as any);
+  for (const d of demos) await insertDemo(await testDb(), d);
 }
 
 async function seedParsed(id: string, data: Record<string, any>) {
@@ -472,8 +475,8 @@ test('demos: upload to ready is persisted in one transaction [TS-52]', async (t)
   await idle(service);
 
   const row = await db.repo(DemoRow).findOneByOrFail({ id });
-  assert.equal(row.meta.status, 'ready');
-  assert.equal(row.meta.rankType, 11);
+  assert.equal(row.status, 'ready');
+  assert.equal(row.rankType, 11);
   const p = await db.repo(ParsedMatchRow).findOneByOrFail({ demoId: id });
   assert.equal(p.version, MATCH_DATA_VERSION);
   assert.equal(p.rankType, 11);
@@ -547,7 +550,7 @@ test('demos: a failed meta write is retried and the request succeeds [TS-55]', a
     await idle(service);
   }
   const row = await db.repo(DemoRow).findOneByOrFail({ id });
-  assert.deepEqual(row.meta, service.meta(id));
+  assert.deepEqual(fromDemoRow(row), service.meta(id));
 });
 
 test('demos: writes are coalesced and keep their order [TS-56]', async (t) => {
@@ -570,7 +573,7 @@ test('demos: writes are coalesced and keep their order [TS-56]', async (t) => {
   assert.equal(service.meta(id).status, 'error');
   release();
   await idle(service);
-  assert.equal((await db.repo(DemoRow).findOneByOrFail({ id })).meta.status, 'error');
+  assert.equal((await db.repo(DemoRow).findOneByOrFail({ id })).status, 'error');
   assert.ok(calls <= 3, `tx was called ${calls} times`);
 });
 
@@ -578,7 +581,9 @@ test('demos: remove deletes files and rows [TS-57]', async (t) => {
   await seed(meta({ id: 'd', status: 'ready' }));
   const db = await testDb();
   await seedParsed('d', parsed('d'));
-  await db.repo(CoachStateRow).insert({ demoId: 'd', state: { steamId: 'S', report: 'r', reportContent: [], chat: [] } } as any);
+  await db.tx((t) =>
+    writeReview(t.em, 'd', { steamId: 'S', report: 'r', reportContent: [], chat: [] }),
+  );
   fs.writeFileSync(demoFile('d'), 'x');
   fs.writeFileSync(reportFile('d'), 'r');
   const service = await fake();
@@ -588,7 +593,7 @@ test('demos: remove deletes files and rows [TS-57]', async (t) => {
   await idle(service);
   assert.equal(await db.repo(DemoRow).count(), 0);
   assert.equal(await db.repo(ParsedMatchRow).count(), 0);
-  assert.equal(await db.repo(CoachStateRow).count(), 0);
+  assert.equal(await db.repo(CoachReviewRow).count(), 0);
   assert.equal(fs.existsSync(demoFile('d')), false);
   assert.equal(fs.existsSync(reportFile('d')), false);
   assert.equal(calls.length, 1);
@@ -636,7 +641,7 @@ test('demos: saving the parse result fails, and an upload again retries [TS-59]'
   assert.equal(service.meta(id).status, 'error');
   assert.match(service.meta(id).error!, /^Could not save the parsed match: Database error \(08006\)/);
   assert.equal(await db.repo(ParsedMatchRow).count(), 0);
-  assert.equal((await db.repo(DemoRow).findOneByOrFail({ id })).meta.status, 'error');
+  assert.equal((await db.repo(DemoRow).findOneByOrFail({ id })).status, 'error');
   writes.release();
 
   await upload(service, 'A');
@@ -742,7 +747,7 @@ test('BUG-1: a file that aborts the parser ends as error, on upload and on resta
   // What a crash used to leave behind: the demo is still marked as parsing.
   const db = await testDb();
   await idle(service);
-  await db.repo(DemoRow).upsert({ id, meta: { ...(await savedIndex(service))[id], status: 'parsing' } } as any, ['id']);
+  await db.repo(DemoRow).upsert(toDemoRow({ ...(await savedIndex(service))[id], status: 'parsing' }), ['id']);
   const restarted = await real();
   await until(() => restarted.meta(id).status === 'error', 'the restarted crash file to fail', 20_000);
   assert.equal((await savedIndex(restarted))[id].status, 'error');

@@ -11,13 +11,15 @@ import { inspect } from 'node:util';
 import { MigrationExecutor } from 'typeorm';
 import { openDatabase, schemaFromEnv, StartupError, DbError } from '../src/db/database';
 import { CoachService, StreamSink } from '../src/coach/coach.service';
+import { readReview, writeReview, type CoachState } from '../src/coach/coach-store';
 import { DemosService } from '../src/demos/demos.service';
 import { MATCH_DATA_VERSION } from '../src/parser/parse-demo';
 import { SettingsService } from '../src/settings/settings.service';
 import { SteamStore } from '../src/steam/steam-store';
 import { DIRS } from '../src/storage';
 import { failWrites } from './helpers/fail-writes';
-import { CoachStateRow, DemoRow, ParsedMatchRow, SettingsRow, SteamStateRow, toJsonb } from '../src/db/entities';
+import { insertDemo } from './helpers/rows';
+import { CoachTurnRow, DemoRow, ParsedMatchRow, SettingsRow, SteamStateRow, toJsonb } from '../src/db/entities';
 import {
   dbForSchema,
   freshSchemaEnv,
@@ -31,9 +33,12 @@ const OTHER = '76561198000000002';
 const TABLES = [
   'demos',
   'parsed_matches',
-  'coach_states',
+  'coach_reviews',
+  'coach_turns',
+  'coach_content_blocks',
   'settings',
   'steam_state',
+  'valve_matches',
   'json_import',
   'schema_migrations',
 ];
@@ -167,7 +172,11 @@ test('database: migration v1 creates the schema once [TS-4]', async () => {
   const executed = await new MigrationExecutor(db.ds).getExecutedMigrations();
   assert.deepEqual(
     executed.map((m) => m.name),
-    ['ParsedGeometryId1766500000000', 'InitialSchema1766400000000'], // newest first
+    [
+      'RelationalPhase11766600000000',
+      'ParsedGeometryId1766500000000',
+      'InitialSchema1766400000000',
+    ], // newest first
   );
   const log = await db.ds.driver.createSchemaBuilder().log();
   assert.deepEqual(log.upQueries, []);
@@ -201,8 +210,8 @@ test('database: concurrent startup migrates once [TS-6]', async () => {
   const name = freshSchemaEnv().DATABASE_SCHEMA;
   const [a, b] = await Promise.all([dbForSchema(name), dbForSchema(name)]);
   const executed = await new MigrationExecutor(a.ds).getExecutedMigrations();
-  assert.equal(executed.length, 2);
-  assert.equal((await new MigrationExecutor(b.ds).getExecutedMigrations()).length, 2);
+  assert.equal(executed.length, 3);
+  assert.equal((await new MigrationExecutor(b.ds).getExecutedMigrations()).length, 3);
 });
 
 test('database: a schema from a newer app is refused [TS-7]', async () => {
@@ -289,22 +298,22 @@ test('database: the pool survives a dropped connection [TS-10]', async (t) => {
 test('database: nested arrays in jsonb read back unchanged [TS-11]', async () => {
   const db = await testDb();
   await resetDb();
-  const chat = {
+  // An unknown block keeps the only jsonb column of the coach tables busy.
+  const review = {
+    steamId: ME,
+    report: 'r',
+    reportContent: [{ type: 'unknown', tags: [[1, 2], []] }],
     chat: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }],
-    tags: [[1, 2], []],
-  };
+  } as unknown as CoachState;
   const data: any = { players: [{ kills: [[1, 2], [3]] }], rounds: [] };
+  await insertDemo(db, { id: 'aaaaaaaaaaaaaaa1' });
   await db.tx(async (t) => {
-    await t.em.getRepository(DemoRow).save({ id: 'aaaaaaaaaaaaaaa1', meta: { id: 'x' } as any });
-    await t.em.getRepository(CoachStateRow).save({ demoId: 'aaaaaaaaaaaaaaa1', state: chat });
+    await writeReview(t.em, 'aaaaaaaaaaaaaaa1', review);
     await t.em
       .getRepository(ParsedMatchRow)
       .save({ demoId: 'aaaaaaaaaaaaaaa1', version: 2, rankType: null, data });
   });
-  assert.deepEqual(
-    (await db.repo(CoachStateRow).findOneByOrFail({ demoId: 'aaaaaaaaaaaaaaa1' })).state,
-    chat,
-  );
+  assert.deepEqual(await readReview(db.ds.manager, 'aaaaaaaaaaaaaaa1'), review);
   assert.deepEqual(
     (await db.repo(ParsedMatchRow).findOneByOrFail({ demoId: 'aaaaaaaaaaaaaaa1' })).data,
     data,
@@ -412,8 +421,8 @@ test('jsonb: NUL and lone surrogates are replaced on every write path [TS-94]', 
   const meta = await demos.add(writeTmp('ts-94 content 1'), `a${BAD}b${LONE}.dem`);
   await settle(demos);
   const metaRow = await db.repo(DemoRow).findOneByOrFail({ id: meta.id });
-  assert.equal(metaRow.meta.fileName, `a${FIXED}b${FIXED}.dem`);
-  assert.equal(metaRow.meta.status, 'ready');
+  assert.equal(metaRow.fileName, `a${FIXED}b${FIXED}.dem`);
+  assert.equal(metaRow.status, 'ready');
   const parsedRow = await db.repo(ParsedMatchRow).findOneByOrFail({ demoId: meta.id });
   assert.equal((parsedRow.data as any).players[0].name, `P${FIXED}`);
 
@@ -439,8 +448,9 @@ test('jsonb: NUL and lone surrogates are replaced on every write path [TS-94]', 
   const sink: StreamSink = { text: () => {}, done: () => {}, error: (m) => assert.fail(m) };
   await coach.report(meta.id, ME, sink);
   await coach.chat(meta.id, `hi${BAD}`, sink);
-  const chat = (await db.repo(CoachStateRow).findOneByOrFail({ demoId: meta.id })).state as any;
-  assert.equal(chat.chat[0].content, `hi${FIXED}`);
+  const question = await db.repo(CoachTurnRow).findOneByOrFail({ demoId: meta.id, ordinal: 1 });
+  assert.equal(question.contentText, `hi${FIXED}`);
+  assert.equal((await readReview(db.ds.manager, meta.id))!.chat[0].content, `hi${FIXED}`);
 
   // Steam identity name.
   const store = await SteamStore.open(db);
@@ -448,7 +458,7 @@ test('jsonb: NUL and lone surrogates are replaced on every write path [TS-94]', 
     s.identity = { steamId: ME, name: `N${LONE}`, signedInAt: '2026-12-01T00:00:00.000Z' };
   });
   const steamRow = await db.repo(SteamStateRow).findOneByOrFail({ id: 1 });
-  assert.equal((steamRow.state as any).identity.name, `N${FIXED}`);
+  assert.equal(steamRow.identityName, `N${FIXED}`);
 
   // Settings name.
   const settings = await SettingsService.open(db);
@@ -476,7 +486,7 @@ test('jsonb: NUL and lone surrogates are replaced on every write path [TS-94]', 
   const imported = await pending;
   try {
     const row = await imported.repo(SteamStateRow).findOneByOrFail({ id: 1 });
-    assert.equal((row.state as any).identity.name, `I${FIXED}`);
+    assert.equal(row.identityName, `I${FIXED}`);
   } finally {
     await imported.close();
   }
@@ -524,7 +534,7 @@ test('leak: no secret or content reaches the output or a rejection [TS-95]', asy
   assert.equal(meta.fileName, `${MARKER}.dem`);
 
   // 3. A failed coach save.
-  await db.repo(DemoRow).insert({ id: 'leakdemo00000001', meta: { id: 'leakdemo00000001' } } as any);
+  await insertDemo(db, { id: 'leakdemo00000001' });
   const coach = new CoachService(
     { match: async () => ({ players: [{ steamId: ME }] }) } as any,
     db,

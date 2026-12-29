@@ -3,11 +3,18 @@ import Anthropic from '@anthropic-ai/sdk';
 import * as fs from 'fs';
 import * as path from 'path';
 import { DIRS } from '../storage';
-import { Database, UnreadableRowError, isDbFailure, toDbError } from '../db/database';
-import { CoachStateRow } from '../db/entities';
+import { Database, DbError, isDbFailure, toDbError } from '../db/database';
 import { anthropicConfigured } from '../config/env';
 import { DemosService } from '../demos/demos.service';
 import { buildDigest } from './digest';
+import {
+  appendTurns,
+  readReview,
+  writeReview,
+  CoachState,
+  ReviewChangedError,
+  StoredBlock,
+} from './coach-store';
 
 const MODEL = 'claude-haiku-5-5';
 
@@ -31,19 +38,6 @@ Short.
 ## Focus for next games
 Exactly 3 concrete, practicable habits, each with how to practice or remember it in-game.`;
 
-type StoredBlock = Anthropic.Beta.BetaContentBlockParam;
-interface ChatTurn {
-  role: 'user' | 'assistant';
-  content: string | StoredBlock[];
-}
-interface CoachState {
-  steamId: string;
-  report: string;
-  /** Full assistant content of the report (thinking blocks included) so later turns replay it unchanged. */
-  reportContent: StoredBlock[];
-  chat: ChatTurn[];
-}
-
 export interface StreamSink {
   text(delta: string): void;
   done(info: Record<string, unknown>): void;
@@ -64,24 +58,11 @@ export class CoachService {
   }
 
   async state(id: string): Promise<CoachState | null> {
-    let row: CoachStateRow | null;
     try {
-      row = await this.db.repo(CoachStateRow).findOneBy({ demoId: id });
+      return await readReview(this.db.ds.manager, id);
     } catch (e) {
       throw isDbFailure(e) ? toDbError(e, 'reading the review') : e;
     }
-    if (!row) return null;
-    const s: any = row.state;
-    if (
-      !s ||
-      typeof s.steamId !== 'string' ||
-      typeof s.report !== 'string' ||
-      !Array.isArray(s.reportContent) ||
-      !Array.isArray(s.chat)
-    ) {
-      throw new UnreadableRowError('review');
-    }
-    return s as CoachState;
   }
 
   /** Visible chat transcript for the UI (text only). */
@@ -111,7 +92,8 @@ export class CoachService {
     const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: 'user', content: REPORT_REQUEST }];
     await this.run(system, messages, 'medium', sink, async (content) => {
       const report = textOf(content);
-      await this.upsert(id, { steamId, report, reportContent: content, chat: [] });
+      const state: CoachState = { steamId, report, reportContent: content, chat: [] };
+      await this.db.tx((t) => writeReview(t.em, id, state));
       try {
         fs.writeFileSync(path.join(DIRS.reports, `${id}.md`), report);
       } catch (e) {
@@ -136,13 +118,13 @@ export class CoachService {
       { role: 'user', content: message },
     ];
     await this.run(system, messages, 'medium', sink, async (content) => {
-      const chat: ChatTurn[] = [...s.chat, { role: 'user', content: message }, { role: 'assistant', content }];
-      await this.upsert(id, { ...s, chat });
+      await this.db.tx((t) =>
+        appendTurns(t.em, id, s.chat.length + 1, [
+          { role: 'user', content: message },
+          { role: 'assistant', content },
+        ]),
+      );
     });
-  }
-
-  private async upsert(id: string, state: CoachState): Promise<void> {
-    await this.db.tx((t) => t.em.getRepository(CoachStateRow).upsert({ demoId: id, state: state as unknown as Record<string, any> }, ['demoId']));
   }
 
   private async system(id: string, steamId: string): Promise<Anthropic.Beta.BetaTextBlockParam[]> {
@@ -184,7 +166,13 @@ export class CoachService {
         await save(msg.content as StoredBlock[]);
       } catch (e) {
         console.error('Could not save the coach answer: ' + (e as Error).message);
-        sink.error('The answer could not be saved. The database is not reachable. Try again.');
+        // 23505: another chat answer or report was saved first.
+        const conflict =
+          e instanceof ReviewChangedError || (e instanceof DbError && e.code === '23505');
+        const reason = conflict
+          ? 'The review changed, reload and try again.'
+          : 'The database is not reachable. Try again.';
+        sink.error(`The answer could not be saved. ${reason}`);
         return;
       }
       sink.done({

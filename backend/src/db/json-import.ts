@@ -2,8 +2,12 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { QueryRunner } from 'typeorm';
 import type { Database } from './database';
+import { isObject } from './checks';
+import { checkDemoMeta, toDemoRow } from '../demos/demo-codec';
+import { checkCoachState, CoachState, writeReview } from '../coach/coach-store';
+import { ShapeError } from './errors';
 import {
-  CoachStateRow,
+  CoachReviewRow,
   DemoRow,
   JsonImportRow,
   ParsedMatchRow,
@@ -11,13 +15,10 @@ import {
   SteamStateRow,
 } from './entities';
 import { DATA_DIR, readJson, START_ATTEMPTS, UnreadableFileError } from '../storage';
-import { emptyState, encodeSteamRow, SteamState } from '../steam/steam-store';
+import { checkSteamState, emptyState, SteamState, writeSteamState } from '../steam/steam-store';
 import { SECRET_KEY_SETUP_MESSAGE, SecretKeyError, secretKeyState } from '../steam/secret-crypto';
 
 const LEGACY_DIR = 'legacy-json';
-
-const isObject = (v: unknown): v is Record<string, any> =>
-  !!v && typeof v === 'object' && !Array.isArray(v);
 
 /** Relative paths (with '/') of the old store files in `dataDir`, temp leftovers included. */
 function findFiles(dataDir: string): string[] {
@@ -94,7 +95,7 @@ export async function importJson(
     await finishMove(db, runner, dataDir, files);
     return;
   }
-  for (const entity of [DemoRow, SteamStateRow, SettingsRow, CoachStateRow]) {
+  for (const entity of [DemoRow, SteamStateRow, SettingsRow, CoachReviewRow]) {
     if (await m.getRepository(entity as any).exists()) {
       console.warn(leftWarning);
       return;
@@ -117,9 +118,14 @@ export async function importJson(
     }
 
     const demoIds = new Set(Object.keys(index));
+    // A wrong entry aborts the whole import: it is never skipped.
     const demos = Object.entries(index).map(([id, meta]) => {
-      if (!isObject(meta)) throw new UnreadableFileError(path.join(dataDir, 'index.json'), true);
-      return { id, meta: meta as any };
+      try {
+        return toDemoRow(checkDemoMeta(id, meta).meta);
+      } catch (e) {
+        if (!(e instanceof ShapeError)) throw e;
+        throw new UnreadableFileError(path.join(dataDir, 'index.json'), true);
+      }
     });
     if (demos.length) await t.em.getRepository(DemoRow).insert(demos);
     counts.demos = demos.length;
@@ -158,7 +164,14 @@ export async function importJson(
         counts.skipped++;
         continue;
       }
-      await t.em.getRepository(CoachStateRow).insert({ demoId: id, state });
+      let review: CoachState;
+      try {
+        review = checkCoachState(state);
+      } catch (e) {
+        if (!(e instanceof ShapeError)) throw e;
+        throw new UnreadableFileError(path.join(dataDir, rel), true);
+      }
+      await writeReview(t.em, id, review);
       counts.reviews++;
     }
 
@@ -171,11 +184,17 @@ export async function importJson(
       counts.settings = 1;
     }
     if (steamJson) {
-      const state = { ...emptyState(), ...steamJson } as SteamState;
-      await t.em.getRepository(SteamStateRow).insert({ id: 1, ...encodeSteamRow(state, null) });
+      let state: SteamState;
+      try {
+        state = checkSteamState({ ...emptyState(), ...steamJson });
+      } catch (e) {
+        if (!(e instanceof ShapeError)) throw e;
+        throw new UnreadableFileError(path.join(dataDir, 'steam.json'), true);
+      }
+      await writeSteamState(t.em, state, null);
       counts.steam = 1;
     }
-    await t.em.getRepository(JsonImportRow).insert({ id: 1, importedAt: new Date(), counts });
+    await t.em.getRepository(JsonImportRow).insert({ id: 1, importedAt: new Date(), ...counts });
   }, m);
 
   const moved = await finishMove(db, runner, dataDir, files, false);

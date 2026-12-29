@@ -4,6 +4,7 @@ import type { PostgresDriver } from 'typeorm/driver/postgres/PostgresDriver';
 import { ALL_ENTITIES } from './entities';
 import { InitialSchema1766400000000 } from './migrations/1766400000000-initial-schema';
 import { ParsedGeometryId1766500000000 } from './migrations/1766500000000-parsed-geometry-id';
+import { RelationalPhase11766600000000 } from './migrations/1766600000000-relational-phase1';
 import * as env from '../config/env';
 import { migrate } from './migrate';
 import { importJson } from './json-import';
@@ -114,7 +115,11 @@ function newDataSource(url: string, schema: string, connectTimeoutMS: number): D
     url,
     schema,
     entities: ALL_ENTITIES,
-    migrations: [InitialSchema1766400000000, ParsedGeometryId1766500000000],
+    migrations: [
+      InitialSchema1766400000000,
+      ParsedGeometryId1766500000000,
+      RelationalPhase11766600000000,
+    ],
     migrationsTableName: 'schema_migrations',
     migrationsTransactionMode: 'all',
     synchronize: false,
@@ -190,9 +195,10 @@ export async function runStartup(db: Database, dataDir: string = DATA_DIR): Prom
   const lockKey = `${db.schema}:cs2coach-startup`;
   let locked = false;
   try {
-    if (db.schema !== 'public') await runner.createSchema(db.schema, true);
     await runner.query('SELECT pg_advisory_lock(hashtext($1))', [lockKey]); // X-1
     locked = true;
+    // Under the lock: two concurrent CREATE SCHEMA IF NOT EXISTS can collide.
+    if (db.schema !== 'public') await runner.createSchema(db.schema, true);
     await migrate(db, runner);
     await importJson(db, runner, dataDir);
   } finally {

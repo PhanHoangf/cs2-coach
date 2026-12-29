@@ -9,6 +9,7 @@ import { MATCH_DATA_VERSION } from '../parser/parse-demo';
 import { geometryId, geometryPath } from '../parser/los/map-geometry';
 import { startParse } from '../parser/parse-runner';
 import { MatchData } from '../types';
+import { fromDemoRow, toDemoRow } from './demo-codec';
 
 export interface DemoMeta {
   id: string;
@@ -90,7 +91,7 @@ export class DemosService {
     } catch (e) {
       throw isDbFailure(e) ? toDbError(e, 'reading the demos') : e;
     }
-    for (const r of rows) this.index[r.id] = r.meta;
+    for (const r of rows) this.index[r.id] = fromDemoRow(r);
     const stored = new Map(parsed.map((p) => [p.demoId, p]));
     // The geometry on disk now, per map, read once for this load.
     const onDisk = new Map<string, string | null>();
@@ -275,7 +276,7 @@ export class DemosService {
       await this.db.tx(async (t) => {
         const demos = t.em.getRepository(DemoRow);
         if (purged) await demos.delete({ id });
-        await demos.upsert({ id, meta: next } as any, ['id']);
+        await demos.upsert(toDemoRow(next), ['id']);
         await t.em
           .getRepository(ParsedMatchRow)
           .upsert({ demoId: id, version: data.version, rankType: rankType ?? null, geometryId: data.geometryId ?? null, data } as any, ['demoId']);
@@ -335,7 +336,7 @@ export class DemosService {
           const purge = this.purge.has(id);
           if (purge) await demos.delete({ id });
           const meta = this.index[id];
-          if (meta) await demos.upsert({ id, meta } as any, ['id']);
+          if (meta) await demos.upsert(toDemoRow(meta), ['id']);
           t.afterCommit(() => {
             if (this.gen.get(id) !== g) return;
             if (purge) this.purge.delete(id);
