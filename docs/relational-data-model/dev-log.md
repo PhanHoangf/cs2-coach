@@ -590,3 +590,23 @@ Findings: 0 high, 0 medium, 3 low
 - [low] readability: the new 30 s limits equal the `spawnSync` timeout in `runMain`, so the upper bound asserts add nothing and the value is written three times (`backend/test/bootstrap.test.ts:112`, `:125`)
 The round 3 medium finding is fixed for database failures. The three round 3 low findings were accepted by the user.
 Verdict: clear to commit
+
+## T-18: TS-39 and TS-40 live upgrade walkthrough — DONE (user-reported)
+Date: 2026-12-29
+Changed: `docs/relational-data-model/dev-log.md`, `docs/relational-data-model/plan.md` (T-18 checkbox and Definition of Done ticks), `docs/relational-data-model/test-report.md`
+Tests added: none
+Verification (walkthrough led by the orchestrator session: the user ran the setup, backup, restore, data copy and both app starts, the orchestrator captured screenshots and API answers. This record comes from its report; the recording agent ran none of it):
+- Before the dump, the real database had no `RelationalPhase2` migration.
+- TS-39 → passed. The old version (`main`) and the new version ran on the scratch database and the data copy, with one `.dem` (`f76022830c1ae451`, no review) deleted from the copy. No conversion error; signed in; 10 demos listed; the page of a queued demo said "This demo is queued."; 9 demos re-parsed to `ready`; the deleted one ended `error` with the exact missing-file message.
+- 37 API answers identical between old and new (ignoring key order and `parseMs`): meta, deaths, aim and coach for the 9 re-parsed demos, plus Valve status. The match summary (digest) of `b613b969282fd665` is identical between the old code on the old data and the new code.
+- Chat (step 11): the answer streamed and was saved on `79dad0f3c3c597a9`.
+- Re-upload (step 12): 10 demos `ready`, 135 deaths as before; deaths and aim of `f76022830c1ae451` identical; only the file name, the upload date and the order of tied places differ.
+- TS-40 → passed: all 8 `schema.md` queries ran without error on the scratch database; queries 6 and 7 returned 0 rows.
+Not reported separately: the query 1 round order, and the cleanup (step 14).
+Seen during the walkthrough, pre-existing and not caused by phase 2 (no coach, analysis, parser or frontend code on this branch differs from `main`). Not filed as feature bugs; suggested follow-up tasks:
+- (a) Chat on the 2026-12-22 review of `b613b969282fd665` fails with a Claude API 400 (a thinking block signature is bound to a different system prompt).
+- (b) Leaving the Coach tab during a chat answer loses the loading state, and a second send then fails to save with SQLSTATE 23505.
+Done when: every DoD item ticked → met. The spec criterion on a real 30-round demo counts as checked on the user's earlier decision to accept the 24-round measurement for now (M2 review fixes entry); measure again when a longer demo exists. T-18 is ticked and M2 (T-12..T-18) has no manual check pending.
+Deviations: none
+Manual checks pending: none
+Suggested commit: "docs: record the TS-39 and TS-40 live upgrade results"

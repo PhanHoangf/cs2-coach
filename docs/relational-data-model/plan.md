@@ -429,7 +429,7 @@ Delivery (PQ-4 = a): two pull requests. **Only M1 is approved for implementation
 - Tests: TS-39, TS-40
 - Verify: `cd backend && npm test && npm run build`; `cd frontend && npm run build && npm run e2e`; TS-39/TS-40 recorded.
 - Done when: every DoD item below is ticked.
-- [ ] Done — implemented, manual check pending (TS-39, TS-40)
+- [x] Done
 
 ## Test scenarios
 
@@ -719,10 +719,10 @@ Use a scratch database, never your real one, until step 10.
 | FR-18 schema.md | T-11, T-18 | TS-40 |
 
 ## Definition of Done
-- [ ] Every task's "Done when" is met. TS-1..TS-38 pass, and TS-24, TS-39 and TS-40 are walked through and recorded in `dev-log.md`.
+- [x] Every task's "Done when" is met. TS-1..TS-38 pass, and TS-24, TS-39 and TS-40 are walked through and recorded in `dev-log.md`.
 - [x] `backend: npm test` and `npm run build` pass after M1 and after M2. `frontend: npm run build` passes with no new warnings, and `npm run e2e` passes.
 - [x] `backend/src/types.ts` and `frontend/src/app/types.ts` are unchanged (`git diff --stat main -- backend/src/types.ts frontend/src/app/types.ts` is empty).
-- [ ] `MATCH_DATA_VERSION` is still 4. Existing demos are re-parsed after phase 2 because their parsed row is missing, and each ends `ready` or `error` (TS-32, TS-39).
+- [x] `MATCH_DATA_VERSION` is still 4. Existing demos are re-parsed after phase 2 because their parsed row is missing, and each ends `ready` or `error` (TS-32, TS-39).
 - [x] No new files under `data/`. `DemosService.remove` leaves zero rows referencing the id in any table (TS-35).
 - [x] After both phases, exactly one `jsonb` column exists (`coach_content_blocks.raw`). Every table has a PK and explicit types, the FKs cascade, and the 11 enum types exist (TS-36).
 - [x] The round-trip tests for `MatchData`, `DemoMeta`, `SteamState` and `CoachState` pass (TS-2, TS-4, TS-9, TS-15, TS-16, TS-25, TS-26). An unknown block round-trips through `raw`, and today's block types leave `raw` null (TS-8, TS-9).
@@ -732,7 +732,7 @@ Use a scratch database, never your real one, until step 10.
 - [x] The FR-16 timings, before and after, are in `dev-log.md`, within limits, and the output diff is empty (TS-38). X-5 exists only if the save measurement required it.
 - [x] The only raw SQL in `backend/src` is X-1 (plus X-5 if adopted). X-2 is retired.
 - [x] `schema.md` documents every table, column and enum and has the 8 example queries. `CLAUDE.md` (storage, tables, TypeORM rules, re-parse trigger, missing `.dem`) and `README.md` (Upgrading with `pg_dump`/restore, fixing a row that fails conversion, re-parse after phase 2, disk size) are updated.
-- [ ] Every spec acceptance criterion is checked.
+- [x] Every spec acceptance criterion is checked.
 
 ## Risks during implementation
 - **An unfinished migration reaches the real database.** Mitigation: the first convention rule; live checks only on a restored scratch copy (TS-24, TS-39).
