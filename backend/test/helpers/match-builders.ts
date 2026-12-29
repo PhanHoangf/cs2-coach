@@ -21,7 +21,7 @@ export function kill(p: Partial<Kill> & Pick<Kill, 'tick' | 'victim' | 'attacker
 
 export function match(kills: Kill[], extra: Partial<MatchData> = {}): MatchData {
   return {
-    version: 1, rankType: null, demoId: 'x', map: 'de_test', tickRate: 64,
+    version: 1, rankType: null, demoId: 'x', map: 'de_test', tickRate: 64, geometryId: null,
     players: [ME, MATE].map((s) => ({ steamId: s, name: s, team: 'B' as const })).concat([E1, E2].map((s) => ({ steamId: s, name: s, team: 'A' as const }))),
     rounds: [{ number: 1, startTick: START, endTick: sec(100), winnerSide: 'CT', winnerTeam: 'A', reason: 't_eliminated', bombPlantTick: null, bombSite: null, players: [], scoreA: 1, scoreB: 0 }],
     kills, hurts: [], blinds: [], sightings: [], shots: [], utility: [], walkable: [], bounds: { minX: 0, maxX: 1, minY: 0, maxY: 1 },
@@ -30,11 +30,11 @@ export function match(kills: Kill[], extra: Partial<MatchData> = {}): MatchData 
 }
 
 export function hurt(p: Partial<Hurt> & Pick<Hurt, 'tick' | 'attacker' | 'victim'>): Hurt {
-  return { round: 1, damage: 27, weapon: 'ak47', ...p };
+  return { round: 1, damage: 27, weapon: 'ak47', hitgroup: 'chest', ...p };
 }
 
 export function shot(p: Partial<Shot> & Pick<Shot, 'tick' | 'shooter'>): Shot {
-  return { round: 1, weapon: 'ak47', speed: 0, pitch: 0, yaw: 0, ...p };
+  return { round: 1, weapon: 'ak47', speed: 0, pitch: 0, yaw: 0, ducked: false, ...p };
 }
 
 export function sighting(p: Partial<Sighting> & Pick<Sighting, 'start' | 'player' | 'enemy'>): Sighting {
@@ -56,5 +56,5 @@ export function aimMatch(extra: Partial<MatchData> = {}, roundCount = 1): MatchD
       { steamId: E2, side: 'CT' as Side, equipValue: 4000, balance: 0 },
     ],
   }));
-  return { ...base, version: MATCH_DATA_VERSION, rounds, ...extra };
+  return { ...base, version: MATCH_DATA_VERSION, geometryId: 'g-test', rounds, ...extra };
 }

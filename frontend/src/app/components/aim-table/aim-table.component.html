@@ -69,7 +69,7 @@
         }
         @for (c of cols; track c.key) {
           <td class="num" [attr.title]="tip[c.key](r.metrics)">
-            {{ cell[c.key](r.metrics) }}{{ cell[c.key](r.metrics) === '–' ? '' : unit[c.key] }}
+            {{ cell[c.key](r.metrics) }}
           </td>
         }
         @if (hasLinks()) {

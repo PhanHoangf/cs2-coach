@@ -1,5 +1,8 @@
-import { insights, insightsWithAim, richInsights, signedIn } from './support/data';
+import { insights, insightsAllNoMapData, insightsSomeNoMapData, insightsWithAim, richInsights, signedIn } from './support/data';
 import { expect, test } from './support/fixtures';
+
+const LEFT_OUT_ONE = 'Sight-based aim stats leave out 1 demo on maps without map data: Nuke';
+const LEFT_OUT_ALL = 'Sight-based aim stats leave out 2 demos on maps without map data: Nuke, Overpass';
 
 test('TS-43: Insights with no demo of mine', async ({ page, api }) => {
   api.auth(signedIn());
@@ -55,10 +58,10 @@ test('Insights: sections in order, priorities, trend and map table', async ({ pa
   await expect(tile('K / D')).toContainText(/\d\.\d\d/);
   await expect(tile('K / D')).toContainText(/(up|down) from \d\.\d\d/);
   await expect(tile('ADR')).toContainText(/(up|down) from \d+/);
-  await expect(tile('Accuracy')).toContainText('21%');
-  await expect(tile('Accuracy')).toContainText('87 of 412 shots');
+  await expect(tile('Accuracy')).toContainText('31%');
+  await expect(tile('Accuracy')).toContainText('70 of 226 shots');
 
-  await expect(page.locator('app-aim-summary')).toContainText('6.4°, 11 duels');
+  await expect(page.locator('app-aim-summary')).toContainText('8.1°, 24 duels');
 
   await expect(page.getByText('K / D, last 12 matches')).toBeVisible();
   await expect(page.getByText('Untraded deaths, % per match')).toBeVisible();
@@ -111,19 +114,38 @@ test('Insights: one match shows no trend', async ({ page, api }) => {
   await expect(page.getByText('Play at least two matches to see a trend.')).toBeVisible();
 });
 
-test('TS-137: Insights Aim section', async ({ page, api }) => {
+test('TS-211: Insights aim section', async ({ page, api }) => {
   api.auth(signedIn());
   api.on('GET /api/insights', { json: insightsWithAim() });
   await page.goto('/overview');
   const aim = page.locator('app-aim-summary');
   await expect(page.getByRole('heading', { name: 'Aim', exact: true })).toBeVisible();
-  await expect(aim).toContainText('6.4°, 11 duels');
-  await expect(aim).toContainText('94 ms, 14 duels');
-  // Only the summary: no weapon-class or per-match tables.
+  await expect(aim).toContainText('8.1°, 24 duels');
+  await expect(aim).toContainText('560 ms, 21 duels');
+  // Only the pooled card: no weapon-class or per-match tables.
   await expect(page.getByText('By weapon class')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Open' })).toHaveCount(0);
   await expect(page.getByText('Re-analysing: Nuke')).toBeVisible();
-  expect(await page.locator('body').innerText()).not.toMatch(/time to damage|\bTTD\b/i);
+  await expect(page.getByText(/Sight-based aim stats leave out/)).toHaveCount(0);
+  expect(await page.locator('body').innerText()).not.toMatch(/time to first hit|time to kill|\bTTK\b/i);
+
+  // Some demos on a map without map data: the left-out line names the map.
+  api.on('GET /api/insights', { json: insightsSomeNoMapData() });
+  await page.goto('/overview');
+  await expect(page.getByText(LEFT_OUT_ONE)).toBeVisible();
+});
+
+test('TS-212: Insights where every demo has no map data', async ({ page, api }) => {
+  api.auth(signedIn());
+  api.on('GET /api/insights', { json: insightsAllNoMapData() });
+  await page.goto('/overview');
+  const aim = page.locator('app-aim-summary');
+  await expect(aim.locator('dt')).toHaveText([
+    'Crosshair placement', 'Time to damage', 'Accuracy (enemy spotted)', 'Spray accuracy', 'Headshot accuracy', 'Counter-strafing',
+  ]);
+  for (const i of [0, 1, 2, 3, 5]) await expect(aim.locator('dd').nth(i)).toHaveText(/^–/);
+  await expect(aim.locator('dd').nth(4)).toContainText('18 %, 13 / 71 hits');
+  await expect(page.getByText(LEFT_OUT_ALL)).toBeVisible();
 });
 
 test('TS-138: Insights with no ready demos but some re-analysing', async ({ page, api }) => {

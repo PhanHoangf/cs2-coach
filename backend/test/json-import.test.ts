@@ -98,6 +98,7 @@ test('import: a full import copies every row and moves the files (TS-71)', async
   assert.equal(await db.repo(DemoRow).count(), 3);
   const parsed = await db.repo(ParsedMatchRow).find({ order: { demoId: 'ASC' } });
   assert.deepEqual(parsed.map((p) => [p.demoId, p.version, p.rankType]), [[A, 2, 11], [B, 2, null]]);
+  assert.deepEqual(parsed.map((p) => p.geometryId), [null, null]); // TS-195
   assert.equal(await db.repo(CoachStateRow).count(), 1);
   assert.equal((await db.repo(SettingsRow).findOneByOrFail({ id: 1 })).steamId, '76561198000000001');
 

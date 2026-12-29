@@ -545,7 +545,9 @@ Sources checked:
 - **R-5 Parse time.** The FOV prefilter, shared head segment and early exit keep the cost down. If V-9 is over
   budget: workers, then coarse-to-fine, then (with the user) native code.
 - **R-12 Decimation artefacts** (8-unit clustering: lifted floors, pinholes). Feet points sit at 12 units. V-4 (LOS at
-  the kill ≥ 95 %) and V-5 (flag overlap ≥ 85 %) catch a broken mesh. V-7 reports the feet at 12 vs 4.
+  the kill ≥ 90 %) and V-5 (flag overlap ≥ 85 %) catch a broken mesh. V-7 reports the feet at 12 vs 4.
+  (V-4 bar lowered from 95 % to 90 % by the user: anubis gave 92.6 % with smoke vs 97.5 % geometry-only, the gap is
+  smoke over-blocking (ADR-7), not the mesh, and the aim stats barely move.)
 - **R-3 Stale geometry after a map update.** `maps:status` compares the install's `ClientVersion` and the vpk stat.
   Until a newer release exists, the old geometry stays in use with a warning (ADR-12). Re-running setup changes the
   ids, and the demos re-parse. Old demos then use new geometry, which is accepted.

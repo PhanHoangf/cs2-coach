@@ -127,6 +127,14 @@ export class InsightsComponent {
     (this.data()?.reanalysing ?? []).map((r) => (r.map ? prettyMap(r.map) : r.id)).join(', '),
   );
 
+  /** Demos on maps without map data: the sight-based aim stats leave them out. */
+  noMapData = computed(() => {
+    const list = this.data()?.noMapData ?? [];
+    if (!list.length) return null;
+    const maps = [...new Set(list.map((r) => (r.map ? prettyMap(r.map) : 'unknown')))].join(', ');
+    return `Sight-based aim stats leave out ${list.length} ${list.length === 1 ? 'demo' : 'demos'} on maps without map data: ${maps}`;
+  });
+
   constructor() {
     effect(() => {
       const sid = this.api.me();

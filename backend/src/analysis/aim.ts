@@ -10,7 +10,7 @@ import type {
   Sighting,
   WeaponClass,
 } from '../types';
-import { MATCH_DATA_VERSION, SIGHTING_GAP_SEC } from '../parser/constants';
+import { MATCH_DATA_VERSION } from '../parser/constants';
 
 const classes: Record<WeaponClass, string[]> = {
   rifle: ['ak47', 'm4a1', 'm4a1_silencer', 'famas', 'galilar', 'aug', 'sg556'],
@@ -145,9 +145,14 @@ export const MAX_PLAUSIBLE_SPEED_FACTOR = 1.5;
 
 export const AIM = {
   engagementGapSec: 3,
+  /** A sighting span still counts as running this many seconds after it ends. */
+  spanGapSec: 3,
   hitWindowTicks: 2,
-  strafeBurstGapMs: 300,
-  openingBurstGapMs: 500,
+  /** A sighting window runs this many seconds past the end of the sighting. */
+  recentSec: 1,
+  /** Largest gap between two shots of one spray. */
+  sprayGapMs: 200,
+  ttdMaxMs: 1000,
   minSamples: 3,
 };
 
@@ -172,14 +177,19 @@ export function viewAngleDeg(a: ViewAngle, b: ViewAngle): number {
 
 export interface AimSamples {
   placement: { deg: number; cls: WeaponClass }[];
-  firstHit: { ms: number; cls: WeaponClass }[];
-  ttk: { ms: number; cls: WeaponClass }[];
+  /** Time from first sight to the first damage, only when under `ttdMaxMs`. */
+  ttd: { ms: number; cls: WeaponClass }[];
+  /** Firearm shots with an enemy in sight. */
   shots: { hit: boolean; cls: WeaponClass }[];
+  /** Spray shots (3 or more in a row) with an enemy in sight. */
+  spray: { hit: boolean; cls: WeaponClass }[];
+  /** Every hit shot except AWP, in sight or not. */
+  hits: { head: boolean; cls: WeaponClass }[];
   counted: { speed: number; strafed: boolean; cls: WeaponClass }[];
 }
 
 export function emptySamples(): AimSamples {
-  return { placement: [], firstHit: [], ttk: [], shots: [], counted: [] };
+  return { placement: [], ttd: [], shots: [], spray: [], hits: [], counted: [] };
 }
 
 export interface ShotPass {
@@ -188,6 +198,73 @@ export interface ShotPass {
   shots: Shot[];
   /** Enemy firearm hurt by P -> index into `shots` of the shot that caused it. */
   hurtShot: Map<Hurt, number>;
+  /** Index into `shots` -> the hurts that shot caused (a shotgun shot can have several). */
+  shotHurts: Map<number, Hurt[]>;
+}
+
+type Windows = Map<number, [number, number][]>;
+
+/** Per round, the spans in which P has an enemy in sight, each extended by `recentSec`, merged. */
+export function sightWindows(m: MatchData, steamId: string): Windows {
+  const out: Windows = new Map();
+  if (m.geometryId === null) return out;
+  const tail = AIM.recentSec * m.tickRate;
+  for (const s of m.sightings ?? []) {
+    if (s.player !== steamId) continue;
+    const list = out.get(s.round);
+    if (list) list.push([s.start, s.end + tail]);
+    else out.set(s.round, [[s.start, s.end + tail]]);
+  }
+  for (const [round, list] of out) {
+    list.sort((a, b) => a[0] - b[0]);
+    const merged: [number, number][] = [];
+    for (const w of list) {
+      const last = merged[merged.length - 1];
+      if (last && w[0] <= last[1]) last[1] = Math.max(last[1], w[1]);
+      else merged.push([w[0], w[1]]);
+    }
+    out.set(round, merged);
+  }
+  return out;
+}
+
+/** True when the tick lies inside a window of that round (ends included). */
+export function inSight(windows: Windows, round: number, tick: number): boolean {
+  const list = windows.get(round);
+  if (!list) return false;
+  let lo = 0;
+  let hi = list.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (list[mid][0] > tick) hi = mid - 1;
+    else if (list[mid][1] < tick) lo = mid + 1;
+    else return true;
+  }
+  return false;
+}
+
+/** Marks shots that belong to a run of 3 or more rifle shots of one weapon, each gap within the limit. */
+export function sprayFlags(shots: Shot[], tickRate: number): boolean[] {
+  const gap = (AIM.sprayGapMs / 1000) * tickRate;
+  const flags = new Array<boolean>(shots.length).fill(false);
+  let start = 0;
+  const close = (end: number) => {
+    if (end - start >= 3 && weaponClass(shots[start].weapon) === 'rifle') {
+      for (let i = start; i < end; i++) flags[i] = true;
+    }
+  };
+  for (let i = 1; i <= shots.length; i++) {
+    const continues =
+      i < shots.length &&
+      shots[i].round === shots[i - 1].round &&
+      shots[i].weapon === shots[i - 1].weapon &&
+      shots[i].tick - shots[i - 1].tick <= gap;
+    if (!continues) {
+      close(i);
+      start = i;
+    }
+  }
+  return flags;
 }
 
 function sideMap(m: MatchData): Map<number, Map<string, Side>> {
@@ -207,6 +284,7 @@ export function shotPass(m: MatchData, steamId: string): ShotPass {
     .sort((a, b) => a.tick - b.tick);
 
   const hurtShot = new Map<Hurt, number>();
+  const shotHurts = new Map<number, Hurt[]>();
   const hitShots = new Set<number>();
   for (const h of m.hurts) {
     if (h.attacker !== steamId || weaponClass(h.weapon) === null) continue;
@@ -229,23 +307,34 @@ export function shotPass(m: MatchData, steamId: string): ShotPass {
       if (names.includes(shots[i].weapon)) {
         hurtShot.set(h, i);
         hitShots.add(i);
+        const linked = shotHurts.get(i);
+        if (linked) linked.push(h);
+        else shotHurts.set(i, [h]);
         break;
       }
     }
   }
 
-  const gapTicks = (AIM.strafeBurstGapMs / 1000) * m.tickRate;
+  const windows = sightWindows(m, steamId);
+  const spray = sprayFlags(shots, m.tickRate);
   shots.forEach((s, i) => {
     const cls = weaponClass(s.weapon);
     if (cls === null) return;
-    samples.shots.push({ hit: hitShots.has(i), cls });
+    const hit = hitShots.has(i);
+    if (hit && s.weapon !== 'awp') {
+      const head = (shotHurts.get(i) ?? []).some((h) => h.hitgroup === 'head');
+      samples.hits.push({ head, cls });
+    }
+    if (!inSight(windows, s.round, s.tick)) return;
+    samples.shots.push({ hit, cls });
+    if (spray[i]) samples.spray.push({ hit, cls });
     const max = MAX_SPEED[s.weapon];
-    if (max === undefined || s.speed > MAX_PLAUSIBLE_SPEED_FACTOR * max) return;
-    if (i > 0 && s.tick - shots[i - 1].tick <= gapTicks) return;
+    if (cls !== 'rifle' || s.ducked || max === undefined) return;
+    if (s.speed > MAX_PLAUSIBLE_SPEED_FACTOR * max) return;
     samples.counted.push({ speed: s.speed, strafed: s.speed <= STRAFE_FRACTION * max, cls });
   });
 
-  return { samples, shots, hurtShot };
+  return { samples, shots, hurtShot, shotHurts };
 }
 
 /** One fight between P and one enemy E in one round, from damage and kills only (D-12). */
@@ -327,73 +416,62 @@ export function engagements(m: MatchData, steamId: string, pass: ShotPass): Enga
   return out;
 }
 
+/**
+ * First sight of an engagement, rule A: the latest sighting of (P, E, round) that started
+ * before the first hurt and whose end is within `spanGapSec` of it. The sight chain of rule B
+ * differs by 0-16 ms on real demos (GATE, DQ-1), so it is not used.
+ */
+export function pickFirstSight(
+  spans: Sighting[],
+  e: Engagement,
+  tickRate: number,
+): Sighting | undefined {
+  const { firstHurt } = e;
+  if (!firstHurt) return undefined;
+  const spanGap = AIM.spanGapSec * tickRate;
+  let span: Sighting | undefined;
+  for (const s of spans) {
+    if (
+      s.enemy === e.enemy &&
+      s.round === e.round &&
+      s.start < firstHurt.tick &&
+      s.end + spanGap >= firstHurt.tick &&
+      (!span || s.start > span.start)
+    ) {
+      span = s;
+    }
+  }
+  return span;
+}
+
 /** Samples for one player. */
 export function collectAimSamples(m: MatchData, steamId: string): AimSamples {
   const pass = shotPass(m, steamId);
   const samples = pass.samples;
-  const burstGap = (AIM.openingBurstGapMs / 1000) * m.tickRate;
-  const spanGap = SIGHTING_GAP_SEC * m.tickRate;
+  if (m.geometryId === null) return samples;
   const mySpans = (m.sightings ?? []).filter((s) => s.player === steamId);
   const myBlinds = (m.blinds ?? []).filter((b) => b.victim === steamId);
   for (const e of engagements(m, steamId, pass)) {
     const { firstHurt, firstShot, kill } = e;
-    if (firstHurt && firstShot) {
-      let i = pass.shots.indexOf(firstShot);
-      while (
-        i > 0 &&
-        pass.shots[i - 1].round === firstShot.round &&
-        pass.shots[i - 1].weapon === firstShot.weapon &&
-        pass.shots[i].tick - pass.shots[i - 1].tick <= burstGap
-      ) {
-        i--;
-      }
-      const cls = weaponClass(firstShot.weapon);
-      if (cls) {
-        samples.firstHit.push({
-          ms: ((firstHurt.tick - pass.shots[i].tick) / m.tickRate) * 1000,
-          cls,
-        });
-      }
-      // Placement runs from the original span start, even when an earlier fight with the
-      // same enemy happened inside the span (DQ-2 a), so there is no re-engagement check.
-      let span: Sighting | undefined;
-      for (const s of mySpans) {
-        if (
-          s.enemy === e.enemy &&
-          s.round === e.round &&
-          s.start < firstHurt.tick &&
-          s.end + spanGap >= firstHurt.tick &&
-          (!span || s.start > span.start)
-        ) {
-          span = s;
-        }
-      }
-      if (
-        span &&
-        cls &&
-        weaponClassByLabel(span.weapon) !== null &&
-        !myBlinds.some(
-          (b) => b.tick <= span.start && span.start <= b.tick + b.duration * m.tickRate,
-        ) &&
-        !(kill && kill.attacker === steamId && (kill.wallbang || kill.throughSmoke))
-      ) {
-        samples.placement.push({ deg: viewAngleDeg(span, firstShot), cls });
-      }
-    }
+    if (!firstHurt) continue;
+    // Placement and time to damage run from the original span start, even when an earlier
+    // fight with the same enemy happened inside the span (DQ-2 a).
+    const span = pickFirstSight(mySpans, e, m.tickRate);
     if (
-      kill &&
-      kill.attacker === steamId &&
-      kill.attackerSide &&
-      kill.attackerSide !== kill.victimSide
+      !span ||
+      weaponClassByLabel(span.weapon) === null ||
+      myBlinds.some((b) => b.tick <= span.start && span.start <= b.tick + b.duration * m.tickRate) ||
+      (kill && kill.attacker === steamId && (kill.wallbang || kill.throughSmoke))
     ) {
-      const killCls = weaponClass(kill.weapon);
-      if (killCls && firstHurt) {
-        samples.ttk.push({
-          ms: ((kill.tick - firstHurt.tick) / m.tickRate) * 1000,
-          cls: killCls,
-        });
-      }
+      continue;
     }
+    const shotCls = firstShot ? weaponClass(firstShot.weapon) : null;
+    if (firstShot && shotCls) {
+      samples.placement.push({ deg: viewAngleDeg(span, firstShot), cls: shotCls });
+    }
+    const hurtCls = weaponClass(firstHurt.weapon);
+    const ms = ((firstHurt.tick - span.start) / m.tickRate) * 1000;
+    if (hurtCls && ms < AIM.ttdMaxMs) samples.ttd.push({ ms, cls: hurtCls });
   }
   return samples;
 }
@@ -409,16 +487,21 @@ function pooled(samples: AimSamples[], cls?: WeaponClass): AimSamples {
     cls ? xs.filter((x) => x.cls === cls) : xs;
   return {
     placement: keep(samples.flatMap((s) => s.placement)),
-    firstHit: keep(samples.flatMap((s) => s.firstHit)),
-    ttk: keep(samples.flatMap((s) => s.ttk)),
+    ttd: keep(samples.flatMap((s) => s.ttd)),
     shots: keep(samples.flatMap((s) => s.shots)),
+    spray: keep(samples.flatMap((s) => s.spray)),
+    hits: keep(samples.flatMap((s) => s.hits)),
     counted: keep(samples.flatMap((s) => s.counted)),
   };
 }
 
 function metrics(s: AimSamples): AimMetrics {
   const enough = (n: number) => n >= AIM.minSamples;
+  const whole = (part: number, total: number) =>
+    enough(total) ? Math.round((part / total) * 100) : null;
   const hits = s.shots.filter((x) => x.hit).length;
+  const sprayHits = s.spray.filter((x) => x.hit).length;
+  const head = s.hits.filter((x) => x.head).length;
   return {
     placement: {
       deg: enough(s.placement.length)
@@ -426,23 +509,15 @@ function metrics(s: AimSamples): AimMetrics {
         : null,
       n: s.placement.length,
     },
-    firstHit: {
-      ms: enough(s.firstHit.length) ? Math.round(median(s.firstHit.map((x) => x.ms))) : null,
-      n: s.firstHit.length,
+    ttd: {
+      ms: enough(s.ttd.length) ? Math.round(median(s.ttd.map((x) => x.ms))) : null,
+      n: s.ttd.length,
     },
-    ttk: {
-      ms: enough(s.ttk.length) ? Math.round(median(s.ttk.map((x) => x.ms))) : null,
-      n: s.ttk.length,
-    },
-    accuracy: {
-      pct: enough(s.shots.length) ? Math.round((hits / s.shots.length) * 100) : null,
-      hits,
-      shots: s.shots.length,
-    },
+    accuracy: { pct: whole(hits, s.shots.length), hits, shots: s.shots.length },
+    sprayAccuracy: { pct: whole(sprayHits, s.spray.length), hits: sprayHits, shots: s.spray.length },
+    headAccuracy: { pct: whole(head, s.hits.length), head, hits: s.hits.length },
     counterStrafe: {
-      pct: enough(s.counted.length)
-        ? Math.round((s.counted.filter((x) => x.strafed).length / s.counted.length) * 100)
-        : null,
+      pct: whole(s.counted.filter((x) => x.strafed).length, s.counted.length),
       medianSpeed: enough(s.counted.length)
         ? Math.round(median(s.counted.map((x) => x.speed)))
         : null,
@@ -457,7 +532,12 @@ export function summarizeAim(samples: AimSamples[]): AimBreakdown {
   for (const cls of Object.keys(classes) as WeaponClass[]) {
     const p = pooled(samples, cls);
     if (
-      p.placement.length + p.firstHit.length + p.ttk.length + p.shots.length + p.counted.length >
+      p.placement.length +
+        p.ttd.length +
+        p.shots.length +
+        p.spray.length +
+        p.hits.length +
+        p.counted.length >
       0
     ) {
       byClass[cls] = metrics(p);
@@ -474,13 +554,21 @@ export function hasAimData(m: MatchData): boolean {
 /** Aim stats for one match: every player, the pooled match, and the viewed player's breakdown. */
 export function matchAim(m: MatchData, steamId: string): AimResponse {
   if (!hasAimData(m)) {
-    return { steamId, status: 'reanalysing', viewed: null, players: [], match: null };
+    return {
+      steamId,
+      status: 'reanalysing',
+      mapData: true,
+      viewed: null,
+      players: [],
+      match: null,
+    };
   }
   const bySteam = new Map(m.players.map((p) => [p.steamId, collectAimSamples(m, p.steamId)]));
   const own = bySteam.get(steamId);
   return {
     steamId,
     status: 'ready',
+    mapData: m.geometryId !== null,
     viewed: own ? summarizeAim([own]) : null,
     players: m.players.map((p) => ({
       steamId: p.steamId,

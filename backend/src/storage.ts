@@ -6,6 +6,7 @@ export const DIRS = {
   demos: path.join(DATA_DIR, 'demos'),
   reports: path.join(DATA_DIR, 'reports'),
   tmp: path.join(DATA_DIR, 'tmp'),
+  maps: path.join(DATA_DIR, 'maps'),
 };
 for (const d of Object.values(DIRS)) fs.mkdirSync(d, { recursive: true });
 

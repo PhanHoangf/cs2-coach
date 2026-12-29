@@ -87,32 +87,48 @@ export function valveStatus(over: Partial<ValveStatus> = {}): ValveStatus {
 export function emptyMetrics(): AimMetrics {
   return {
     placement: { deg: null, n: 0 },
-    firstHit: { ms: null, n: 0 },
-    ttk: { ms: null, n: 0 },
+    ttd: { ms: null, n: 0 },
     accuracy: { pct: null, hits: 0, shots: 0 },
+    sprayAccuracy: { pct: null, hits: 0, shots: 0 },
+    headAccuracy: { pct: null, head: 0, hits: 0 },
     counterStrafe: { pct: null, medianSpeed: null, n: 0 },
   };
 }
 
-/** The spec example values; `over` replaces whole metric blocks. */
+/** The TS-207 values; `over` replaces whole metric blocks. */
 export function aimMetrics(over: Partial<AimMetrics> = {}): AimMetrics {
   return {
-    placement: { deg: 6.4, n: 11 },
-    firstHit: { ms: 94, n: 14 },
-    ttk: { ms: 180, n: 9 },
-    accuracy: { pct: 21, hits: 87, shots: 412 },
-    counterStrafe: { pct: 64, medianSpeed: 52, n: 140 },
+    placement: { deg: 8.1, n: 24 },
+    ttd: { ms: 560, n: 21 },
+    accuracy: { pct: 31, hits: 70, shots: 226 },
+    sprayAccuracy: { pct: 24, hits: 30, shots: 125 },
+    headAccuracy: { pct: 18, head: 13, hits: 71 },
+    counterStrafe: { pct: 78, medianSpeed: 21, n: 180 },
     ...over,
   };
+}
+
+/** A demo on a map without map data: the five sight-based stats are null, headshot accuracy stays. */
+export function noMapMetrics(): AimMetrics {
+  return { ...emptyMetrics(), headAccuracy: { pct: 18, head: 13, hits: 71 } };
+}
+
+/** The pistol row: no spray or counter-strafe values (rifle-only stats). */
+function pistolMetrics(): AimMetrics {
+  return aimMetrics({
+    sprayAccuracy: { pct: null, hits: 0, shots: 0 },
+    counterStrafe: { pct: null, medianSpeed: null, n: 0 },
+  });
 }
 
 export function aim(steamId: string, over: Partial<AimResponse> = {}): AimResponse {
   return {
     steamId,
     status: 'ready',
+    mapData: true,
     viewed: {
       overall: aimMetrics(),
-      byClass: { rifle: aimMetrics(), pistol: aimMetrics({ firstHit: { ms: null, n: 2 } }) },
+      byClass: { rifle: aimMetrics(), pistol: pistolMetrics() },
     },
     players: players.map((p) => ({ steamId: p.steamId, name: p.name, team: p.team, aim: aimMetrics() })),
     match: aimMetrics({ placement: { deg: 7.9, n: 60 } }),
@@ -120,12 +136,22 @@ export function aim(steamId: string, over: Partial<AimResponse> = {}): AimRespon
   };
 }
 
+/** A demo on a map without map data. */
+export function aimNoMapData(steamId: string): AimResponse {
+  return aim(steamId, {
+    mapData: false,
+    viewed: { overall: noMapMetrics(), byClass: { rifle: noMapMetrics(), pistol: noMapMetrics() } },
+    players: players.map((p) => ({ steamId: p.steamId, name: p.name, team: p.team, aim: noMapMetrics() })),
+    match: noMapMetrics(),
+  });
+}
+
 export function insights(matches: number): InsightsResponse {
   const demos = Array.from({ length: matches }, (_, i) => ({
     id: `demo${i}`, map: 'de_mirage', playedAt: '2026-12-01T10:00:00.000Z', deaths: 13, kills: 10, adr: 80, summary: summary(13),
-    aim: emptyMetrics(),
+    aim: emptyMetrics(), mapData: true,
   }));
-  return { steamId: ME, demos, summary: summary(13 * matches), aim: null, reanalysing: [] };
+  return { steamId: ME, demos, summary: summary(13 * matches), aim: null, reanalysing: [], noMapData: [] };
 }
 
 export function insightsWithAim(): InsightsResponse {
@@ -139,9 +165,35 @@ export function insightsWithAim(): InsightsResponse {
     ...base,
     aim: {
       overall: aimMetrics(),
-      byClass: { rifle: aimMetrics(), pistol: aimMetrics({ firstHit: { ms: null, n: 2 } }) },
+      byClass: { rifle: aimMetrics(), pistol: pistolMetrics() },
     },
     reanalysing: [{ id: 'q', map: 'de_nuke' }],
+    noMapData: [],
+  };
+}
+
+/** Two demos, the second on de_nuke without map data. The pooled values come from the first only. */
+export function insightsSomeNoMapData(): InsightsResponse {
+  const base = insightsWithAim();
+  base.demos[1].map = 'de_nuke';
+  base.demos[1].aim = noMapMetrics();
+  base.demos[1].mapData = false;
+  return { ...base, reanalysing: [], noMapData: [{ id: base.demos[1].id, map: 'de_nuke' }] };
+}
+
+/** Every demo is on a map without map data: the five sight values are null, headshot accuracy shows. */
+export function insightsAllNoMapData(): InsightsResponse {
+  const base = insights(2);
+  base.demos[0].map = 'de_nuke';
+  base.demos[1].map = 'de_overpass';
+  base.demos.forEach((d) => {
+    d.aim = noMapMetrics();
+    d.mapData = false;
+  });
+  return {
+    ...base,
+    aim: { overall: noMapMetrics(), byClass: { rifle: noMapMetrics() } },
+    noMapData: base.demos.map((d) => ({ id: d.id, map: d.map })),
   };
 }
 
@@ -170,7 +222,7 @@ export function richInsights(): InsightsResponse {
     ];
     return {
       id: `demo${i}`, map, playedAt: `2026-12-${String(i + 1).padStart(2, '0')}T10:00:00.000Z`,
-      deaths: 10, kills: 8 + (i % 5), adr: 70 + i, summary: s, aim: aimMetrics(),
+      deaths: 10, kills: 8 + (i % 5), adr: 70 + i, summary: s, aim: aimMetrics(), mapData: true,
     };
   });
   const total = emptySummary();
@@ -188,7 +240,7 @@ export function richInsights(): InsightsResponse {
   }
   total.byPlace.sort((a, b) => b.deaths - a.deaths);
   return {
-    steamId: ME, demos, summary: total, aim: { overall: aimMetrics(), byClass: { rifle: aimMetrics() } }, reanalysing: [],
+    steamId: ME, demos, summary: total, aim: { overall: aimMetrics(), byClass: { rifle: aimMetrics() } }, reanalysing: [], noMapData: [],
   };
 }
 

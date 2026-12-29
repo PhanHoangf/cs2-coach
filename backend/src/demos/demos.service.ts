@@ -6,6 +6,7 @@ import { DIRS } from '../storage';
 import { Database, UnreadableRowError, isDbFailure, toDbError } from '../db/database';
 import { DemoRow, ParsedMatchRow } from '../db/entities';
 import { MATCH_DATA_VERSION } from '../parser/parse-demo';
+import { geometryId, geometryPath } from '../parser/los/map-geometry';
 import { startParse } from '../parser/parse-runner';
 import { MatchData } from '../types';
 
@@ -85,19 +86,34 @@ export class DemosService {
       rows = await this.db.repo(DemoRow).find();
       parsed = await this.db
         .repo(ParsedMatchRow)
-        .find({ select: { demoId: true, version: true, rankType: true } });
+        .find({ select: { demoId: true, version: true, rankType: true, geometryId: true } });
     } catch (e) {
       throw isDbFailure(e) ? toDbError(e, 'reading the demos') : e;
     }
     for (const r of rows) this.index[r.id] = r.meta;
     const stored = new Map(parsed.map((p) => [p.demoId, p]));
+    // The geometry on disk now, per map, read once for this load.
+    const onDisk = new Map<string, string | null>();
+    const currentGeometry = (map: string | undefined): string | null => {
+      if (!map) return null;
+      if (!onDisk.has(map)) {
+        const file = geometryPath(DIRS.maps, map);
+        onDisk.set(map, file ? geometryId(file) : null);
+      }
+      return onDisk.get(map)!;
+    };
     // Re-queue anything interrupted by a restart, and re-parse old cache versions.
     // A ready demo whose meta lost its rank type gets it back from the parsed row (no re-parse).
     for (const m of Object.values(this.index)) {
       if (m.status !== 'ready' && m.status !== 'error') this.enqueue(m.id);
       else if (m.status === 'ready') {
         const p = stored.get(m.id);
-        if (!p || p.version !== MATCH_DATA_VERSION) this.enqueue(m.id);
+        if (
+          !p ||
+          p.version !== MATCH_DATA_VERSION ||
+          (p.geometryId ?? null) !== currentGeometry(m.map)
+        )
+          this.enqueue(m.id);
         else if (typeof p.rankType === 'number' && m.rankType !== p.rankType) {
           m.rankType = p.rankType;
           this.markDirty(m.id);
@@ -214,7 +230,7 @@ export class DemosService {
     let data: MatchData | null = null;
     let error: any = null;
     try {
-      const run = this.startParse(path.join(DIRS.demos, `${id}.dem`), id);
+      const run = this.startParse(path.join(DIRS.demos, `${id}.dem`), id, { mapsDir: DIRS.maps });
       this.current = { id, kill: run.kill };
       data = await run.result;
     } catch (e: any) {
@@ -262,7 +278,7 @@ export class DemosService {
         await demos.upsert({ id, meta: next } as any, ['id']);
         await t.em
           .getRepository(ParsedMatchRow)
-          .upsert({ demoId: id, version: data.version, rankType: rankType ?? null, data } as any, ['demoId']);
+          .upsert({ demoId: id, version: data.version, rankType: rankType ?? null, geometryId: data.geometryId ?? null, data } as any, ['demoId']);
         t.afterCommit(() => {
           Object.assign(m, fields);
           if (rankType !== undefined) m.rankType = rankType;

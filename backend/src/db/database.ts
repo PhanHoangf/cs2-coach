@@ -3,6 +3,7 @@ import type { Logger } from 'typeorm';
 import type { PostgresDriver } from 'typeorm/driver/postgres/PostgresDriver';
 import { ALL_ENTITIES } from './entities';
 import { InitialSchema1766400000000 } from './migrations/1766400000000-initial-schema';
+import { ParsedGeometryId1766500000000 } from './migrations/1766500000000-parsed-geometry-id';
 import * as env from '../config/env';
 import { migrate } from './migrate';
 import { importJson } from './json-import';
@@ -113,7 +114,7 @@ function newDataSource(url: string, schema: string, connectTimeoutMS: number): D
     url,
     schema,
     entities: ALL_ENTITIES,
-    migrations: [InitialSchema1766400000000],
+    migrations: [InitialSchema1766400000000, ParsedGeometryId1766500000000],
     migrationsTableName: 'schema_migrations',
     migrationsTransactionMode: 'all',
     synchronize: false,

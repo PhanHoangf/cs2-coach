@@ -27,6 +27,7 @@
           </div>
         }
       </dl>
+      <p class="m-0 -mt-2 text-xs text-muted">Approximate values from the demo.</p>
 
       <section [class]="panel" aria-labelledby="by-weapon">
         <div [class]="panelHead">
@@ -65,7 +66,7 @@
           </div>
           <div class="overflow-x-auto">
             <table class="min-w-[640px] text-sm">
-              <thead><tr><th scope="col">Player</th><th scope="col" class="num">Opening won</th><th scope="col" class="num">Opening lost</th><th scope="col" class="num">Deaths traded</th><th scope="col" class="num">Aim: first hit</th></tr></thead>
+              <thead><tr><th scope="col">Player</th><th scope="col" class="num">Opening won</th><th scope="col" class="num">Opening lost</th><th scope="col" class="num">Deaths traded</th><th scope="col" class="num">Aim: time to damage</th></tr></thead>
               <tbody>
                 @for (r of duelRows(); track r.name) {
                   <tr [class.me]="r.me" [class]="r.me ? '[&>td]:bg-sunk [&>td]:font-semibold [&>td]:text-accent' : ''">
@@ -73,7 +74,7 @@
                     <td class="num">{{ r.won }}</td>
                     <td class="num">{{ r.lost }}</td>
                     <td class="num">{{ r.traded }}%</td>
-                    <td class="num">{{ r.firstHit === null ? '–' : (r.firstHit | number: '1.0-0') + ' ms' }}</td>
+                    <td class="num">{{ r.ttd === null ? '–' : (r.ttd | number: '1.0-0') + ' ms' }}</td>
                   </tr>
                 }
               </tbody>

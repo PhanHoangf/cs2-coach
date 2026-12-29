@@ -1,0 +1,223 @@
+## V-0 meshes (prototype readMesh + BVH)
+map | mesh bytes | triangles | BVH nodes | load ms | BVH build ms | RSS delta MB (load+build)
+de_inferno | 10005244 | 547971 | 387407 | 10 | 203 | 55.2
+de_anubis | 6853012 | 378619 | 263391 | 9 | 130 | -0.3
+de_dust2 | 4344292 | 239917 | 159519 | 6 | 76 | -5.9
+
+## V-0 CS2 install
+not available: no CS2 install on this machine (steam.inf and vpk sizes skipped)
+
+## T-15 demo b613b969282fd665.dem
+map de_anubis, rounds 24, kills 175, players 10
+pose read 2510 ms, grid ticks 62740, rows 627400
+smoke clouds 122: paired by entityid 118, by position 0, fallback 22 s 4
+eligible kills 162, wallbang kills 3
+FOV 45 body merge 0.25     | V1 93.8% ok (n 162, me 95.8%) | V2 A 477 B 477 ms rule A ok (n 114/96; >=1s A 22% B 32%; me A 500 B 578) | V3 6.1 deg ok (n 146) | V4 92.0% FAIL (wallbang no-LOS 0.0% of 3) | V5 94.8% ok (flag spans 387; lag med 313 p90 2656 ms) | los 7.0 s | seg tests 2559674
+FOV 45 body+gun merge 0.25 | V1 93.8% ok (n 162, me 95.8%) | V2 A 484 B 484 ms rule A ok (n 112/94; >=1s A 23% B 34%; me A 586 B 594) | V3 6.5 deg ok (n 146) | V4 92.6% FAIL (wallbang no-LOS 0.0% of 3) | V5 95.1% ok (flag spans 387; lag med 328 p90 2656 ms) | los 8.6 s | seg tests 3044448
+FOV 53 body merge 0.25     | V1 93.8% ok (n 162, me 95.8%) | V2 A 484 B 484 ms rule A ok (n 114/96; >=1s A 22% B 32%; me A 500 B 578) | V3 6.3 deg ok (n 147) | V4 92.0% FAIL (wallbang no-LOS 0.0% of 3) | V5 94.8% ok (flag spans 387; lag med 313 p90 2719 ms) | los 8.4 s | seg tests 2969103
+FOV 53 body+gun merge 0.25 | V1 93.8% ok (n 162, me 95.8%) | V2 A 484 B 484 ms rule A ok (n 112/94; >=1s A 24% B 33%; me A 586 B 594) | V3 6.6 deg ok (n 147) | V4 92.6% FAIL (wallbang no-LOS 0.0% of 3) | V5 95.1% ok (flag spans 387; lag med 344 p90 2719 ms) | los 10.1 s | seg tests 3531736
+FOV 53 body+gun merge 0.5  | V1 93.8% ok (n 162, me 95.8%) | V2 A 484 B 484 ms rule A ok (n 108/94; >=1s A 26% B 33%; me A 586 B 594) | V3 6.9 deg ok (n 146) | V4 92.6% FAIL (wallbang no-LOS 0.0% of 3) | V5 95.1% ok (flag spans 387; lag med 344 p90 2906 ms)  [reported, not gated]
+FOV 53 body+gun feet 4     | V1 93.8% ok (n 162, me 95.8%) | V2 A 484 B 484 ms rule A ok (n 112/94; >=1s A 24% B 33%; me A 594 B 609) | V3 6.6 deg ok (n 147) | V4 92.6% FAIL (wallbang no-LOS 0.0% of 3) | V5 95.1% ok (flag spans 387; lag med 344 p90 2719 ms) | los 10.2 s  [reported, not gated]
+V-4 diagnostic (kills with no LOS at kill grid tick or the 2 before)
+  round 22 5781->4531 kill 150233: t-0: dist 1609 pts[head,chest,gun,pelvis,lf,rf]=SSSSSS | t-2: dist 1609 pts[head,chest,gun,pelvis,lf,rf]=SSSSSS | t-4: dist 1609 pts[head,chest,gun,pelvis,lf,rf]=SSSSSS | t-8: dist 1609 pts[head,chest,gun,pelvis,lf,rf]=SSSSSS
+  round 10 2219->8122 kill 62933: t-0: dist 474 pts[head,chest,gun,pelvis,lf,rf]=SSSSSS | t-2: dist 474 pts[head,chest,gun,pelvis,lf,rf]=SSSSSS | t-4: dist 474 pts[head,chest,gun,pelvis,lf,rf]=SSSSSS | t-8: dist 473 pts[head,chest,gun,pelvis,lf,rf]=SSSSSS
+  round 6 1881->7322 kill 37071: t-0: dist 1108 pts[head,chest,gun,pelvis,lf,rf]=BBBBBB | t-2: dist 1105 pts[head,chest,gun,pelvis,lf,rf]=BBBBBB | t-4: dist 1103 pts[head,chest,gun,pelvis,lf,rf]=BBBBBB | t-8: dist 1099 pts[head,chest,gun,pelvis,lf,rf]=BBBBBB
+  round 8 4531->7213 kill 49868: t-0: dead k=true v=false | t-2: dist 835 pts[head,chest,gun,pelvis,lf,rf]=SSSSSS | t-4: dist 835 pts[head,chest,gun,pelvis,lf,rf]=SSSSSS | t-8: dist 835 pts[head,chest,gun,pelvis,lf,rf]=SSSSSS
+  round 11 4531->2219 kill 71928: t-0: dead k=true v=false | t-2: dist 425 pts[head,chest,gun,pelvis,lf,rf]=SSSSSS | t-4: dist 426 pts[head,chest,gun,pelvis,lf,rf]=SSSSSS | t-8: dist 427 pts[head,chest,gun,pelvis,lf,rf]=SSSSSS
+  round 11 4531->7213 kill 75849: t-0: dist 466 pts[head,chest,gun,pelvis,lf,rf]=SSSSSS | t-2: dist 471 pts[head,chest,gun,pelvis,lf,rf]=SSSSSS | t-4: dist 475 pts[head,chest,gun,pelvis,lf,rf]=SSSSSS | t-8: dist 487 pts[head,chest,gun,pelvis,lf,rf]=SSSSSS
+  round 16 7213->1881 kill 112026: t-0: no row | t-2: no row | t-4: no row | t-8: no row
+  round 8 8122->2219 kill 49593: t-0: dist 456 pts[head,chest,gun,pelvis,lf,rf]=SSSSSS | t-2: dist 456 pts[head,chest,gun,pelvis,lf,rf]=SSSSSS | t-4: dist 456 pts[head,chest,gun,pelvis,lf,rf]=SSSSSS | t-8: dist 456 pts[head,chest,gun,pelvis,lf,rf]=SSSSSS
+  round 1 7322->0622 kill 3561: t-0: dist 793 pts[head,chest,gun,pelvis,lf,rf]=BBBBBB | t-2: dist 794 pts[head,chest,gun,pelvis,lf,rf]=BBBBBB | t-4: dist 794 pts[head,chest,gun,pelvis,lf,rf]=BBBBBB | t-8: dist 794 pts[head,chest,gun,pelvis,lf,rf]=.BBBBB
+  round 19 7322->1881 kill 135655: t-0: no row | t-2: no row | t-4: no row | t-8: no row
+  round 4 5101->1881 kill 23651: t-0: dist 1229 pts[head,chest,gun,pelvis,lf,rf]=SSSSSS | t-2: dist 1231 pts[head,chest,gun,pelvis,lf,rf]=SSSSSS | t-4: dist 1233 pts[head,chest,gun,pelvis,lf,rf]=SSSSSS | t-8: dist 1237 pts[head,chest,gun,pelvis,lf,rf]=...BBB
+  round 11 5101->8122 kill 71677: t-0: dist 703 pts[head,chest,gun,pelvis,lf,rf]=SSSSSS | t-2: dist 703 pts[head,chest,gun,pelvis,lf,rf]=SSSSSS | t-4: dist 703 pts[head,chest,gun,pelvis,lf,rf]=SSSSSS | t-8: dist 703 pts[head,chest,gun,pelvis,lf,rf]=SSSSSS
+
+## extra runs (smoke radius diagnostic, FOV 53 body+gun, same demo; separate runs with --smoke-r)
+smoke-r 0 (off): V1 98.8% (me 100.0%) | V2 A 484 B 492 ms | V3 6.3 deg | V4 97.5% | V5 99.7%
+smoke-r 100: V1 96.9% (me 100.0%) | V2 A 484 B 484 ms | V3 6.4 deg | V4 94.4% | V5 97.7%
+
+## T-16 run (V-6, V-9; anubis only)
+
+## T-16 demo b613b969282fd665.dem
+map de_anubis, rounds 24, kills 175, players 10, shots 3352, hurts 812
+
+### V-6 (cell FOV 53 body+gun, merge 0.25, feet 12; reference marks only, not gated)
+smoke on (los loop 9.2 s, 3531736 segment tests)
+  MATCH pooled | in-sight acc 21.7% in (644/2974) | spray 21.1% in (388/1842) | head H 13.9% in (94/675; in-sight hits only 14.1%) | strafe 65.2% in (489/750) | all-shots 20.3% in (682/3352) | shots kept 88.7%
+  ME           | in-sight acc 25.9% in (71/274) | spray 26.5% in (62/234) | head H 23.9% in (17/71; in-sight hits only 23.9%) | strafe 70.0% in (70/100) | all-shots 24.6% in (71/289) | shots kept 94.8%
+smoke off (los loop 11.1 s, 4190262 segment tests)
+  MATCH pooled | in-sight acc 21.6% in (678/3133) | spray 21.2% in (419/1977) | head H 13.9% in (94/675; in-sight hits only 13.9%) | strafe 64.2% OUT (514/801) | all-shots 20.3% in (682/3352) | shots kept 93.5%
+  ME           | in-sight acc 25.3% in (71/281) | spray 25.7% in (62/241) | head H 23.9% in (17/71; in-sight hits only 23.9%) | strafe 70.0% in (70/100) | all-shots 24.6% in (71/289) | shots kept 97.2%
+
+### V-9
+pose read delta (3 -> 9 props, median of 3) 377 ms (3 props 1964, 9 props 2341)
+mesh load 7 ms, BVH build 160 ms, LOS loop single-thread 9247 ms (smoke on)
+detail call delta (5 -> 8 props, median of 3) 45 ms (5 props 483, 8 props 528); the hitgroup events call is an extra parseEvents and is not in this delta
+extra parse time = 9.8 s (budget +30 s; v3 median 2900 ms)
+spans 1802, span JSON 173949 B, ducked/hitgroup (shots 3352 x 15 + hurts 812 x 20) 66520 B, total 240469 B, scaled to 30 rounds 0.29 MB (budget 1 MB); v3 JSON 965994 B
+geometry de_anubis.mesh 6.54 MB (limit 100 MB per map)
+child peak RSS (whole fresh process, includes v3 parseDemo and the spike prototypes): 2082 MB (limit 2048 MB)
+
+## T-16 lean run (--lean: no timing repeats, smoke on only; for the peak RSS figure)
+map de_anubis, rounds 24, kills 175, players 10, shots 3352, hurts 812
+--
+smoke on (los loop 9.2 s, 3531736 segment tests)
+  MATCH pooled | in-sight acc 21.7% in (644/2974) | spray 21.1% in (388/1842) | head H 13.9% in (94/675; in-sight hits only 14.1%) | strafe 65.2% in (489/750) | all-shots 20.3% in (682/3352) | shots kept 88.7%
+  ME           | in-sight acc 25.9% in (71/274) | spray 26.5% in (62/234) | head H 23.9% in (17/71; in-sight hits only 23.9%) | strafe 70.0% in (70/100) | all-shots 24.6% in (71/289) | shots kept 94.8%
+--
+mesh load 8 ms, BVH build 143 ms, LOS loop single-thread 9183 ms (smoke on)
+--
+child peak RSS (whole fresh process, includes v3 parseDemo and the spike prototypes): 1409 MB (limit 2048 MB)
+
+# T-16b re-run 2026-12-23 (cell fixed: --fov 53 --points body+gun)
+## V-0 (inferno, dust2, nuke, cache)
+## V-0 meshes (prototype readMesh + BVH)
+map | mesh bytes | triangles | BVH nodes | load ms | BVH build ms | RSS delta MB (load+build)
+de_inferno | 10005244 | 547971 | 387407 | 12 | 203 | 59.9
+de_anubis | 6853012 | 378619 | 263391 | 8 | 133 | -2.7
+de_dust2 | 4344292 | 239917 | 159519 | 7 | 67 | 17.5
+
+## V-0 CS2 install
+not available: no CS2 install on this machine (steam.inf and vpk sizes skipped)
+
+## V-0 demo 3a064b52e02dbaab.dem
+parseHeader: {"addons":"","allow_clientside_entities":"true","allow_clientside_particles":"true","client_name":"SourceTV Demo","demo_file_stamp":"PBDEMS2\u0000","demo_version_guid":"8e9d71ab-04a1-4c01-bb61-acfede27c046","demo_version_name":"valve_demo_2","fullpackets_version":"2","game_directory":"/opt/srcds/cs2/csgo_v2000952/csgo","map_name":"de_inferno","patch_version":"14201","server_name":"Valve Counter-Strike 2 seoul Server (srcds120-seo1.349.44)"}
+smokegrenade_detonate fields: entityid, event_name, is_warmup_period, tick, user_name, user_steamid, x, y, z
+smokegrenade_expired fields: entityid, event_name, is_warmup_period, tick, user_name, user_steamid, x, y, z
+detonate sample: {"entityid":468,"event_name":"smokegrenade_detonate","is_warmup_period":false,"tick":3903,"user_name":"LoremIpsum","user_steamid":"76561198409905781","x":1021.4688110351562,"y":2650.78369140625,"z":136.44308471679688}
+expired sample: {"entityid":1020,"event_name":"smokegrenade_expired","is_warmup_period":false,"tick":8517,"user_name":"El Diablo","user_steamid":"76561199799472421","x":1051.34765625,"y":571.67822265625,"z":105.3368911743164}
+detonations (warmup excluded): 111, expiries: 102, x/y/z present: true, entityid present: true
+detonations with matched expiry (by entityid): 102/111 = 91.9%
+
+## V-0 demo 2d12d40e8645e03a.dem
+parseHeader: {"addons":"","allow_clientside_entities":"true","allow_clientside_particles":"true","client_name":"SourceTV Demo","demo_file_stamp":"PBDEMS2\u0000","demo_version_guid":"8e9d71ab-04a1-4c01-bb61-acfede27c046","demo_version_name":"valve_demo_2","fullpackets_version":"2","game_directory":"/opt/srcds/cs2/csgo_v2000954/csgo","map_name":"de_dust2","patch_version":"14202","server_name":"Valve Counter-Strike 2 asia Server (srcds4001-sgp2.154.50)"}
+smokegrenade_detonate fields: entityid, event_name, is_warmup_period, tick, user_name, user_steamid, x, y, z
+smokegrenade_expired fields: entityid, event_name, is_warmup_period, tick, user_name, user_steamid, x, y, z
+detonate sample: {"entityid":458,"event_name":"smokegrenade_detonate","is_warmup_period":false,"tick":2757,"user_name":"DK:\">","user_steamid":"76561198390557213","x":-1441.0538330078125,"y":2140.07958984375,"z":2.199949264526367}
+expired sample: {"entityid":458,"event_name":"smokegrenade_expired","is_warmup_period":false,"tick":4169,"user_name":"DK:\">","user_steamid":"76561198390557213","x":-1441.0538330078125,"y":2140.07958984375,"z":2.199949264526367}
+detonations (warmup excluded): 90, expiries: 86, x/y/z present: true, entityid present: true
+detonations with matched expiry (by entityid): 88/90 = 97.8%
+
+## V-0 demo f37dd29a1591af6f.dem
+parseHeader: {"addons":"","allow_clientside_entities":"true","allow_clientside_particles":"true","client_name":"SourceTV Demo","demo_file_stamp":"PBDEMS2\u0000","demo_version_guid":"8e9d71ab-04a1-4c01-bb61-acfede27c046","demo_version_name":"valve_demo_2","fullpackets_version":"2","game_directory":"/opt/srcds/cs2/csgo_v2000952/csgo","map_name":"de_nuke","patch_version":"14201","server_name":"Valve Counter-Strike 2 asia Server (srcds4001-sgp2.154.51)"}
+smokegrenade_detonate fields: entityid, event_name, is_warmup_period, tick, user_name, user_steamid, x, y, z
+smokegrenade_expired fields: entityid, event_name, is_warmup_period, tick, user_name, user_steamid, x, y, z
+detonate sample: {"entityid":336,"event_name":"smokegrenade_detonate","is_warmup_period":false,"tick":2446,"user_name":"luna x","user_steamid":"76561199198645357","x":279.52545166015625,"y":-1275.4710693359375,"z":-413.96875}
+expired sample: {"entityid":336,"event_name":"smokegrenade_expired","is_warmup_period":false,"tick":3858,"user_name":"luna x","user_steamid":"76561199198645357","x":279.52545166015625,"y":-1275.4710693359375,"z":-413.96875}
+detonations (warmup excluded): 76, expiries: 70, x/y/z present: true, entityid present: true
+detonations with matched expiry (by entityid): 74/76 = 97.4%
+
+## V-0 demo f76022830c1ae451.dem
+parseHeader: {"addons":"","allow_clientside_entities":"true","allow_clientside_particles":"true","client_name":"SourceTV Demo","demo_file_stamp":"PBDEMS2\u0000","demo_version_guid":"8e9d71ab-04a1-4c01-bb61-acfede27c046","demo_version_name":"valve_demo_2","fullpackets_version":"2","game_directory":"/opt/srcds/cs2/csgo_v2000954/csgo","map_name":"de_cache","patch_version":"14202","server_name":"Valve Counter-Strike 2 asia Server (srcds4002-sgp2.154.170)"}
+smokegrenade_detonate fields: entityid, event_name, is_warmup_period, tick, user_name, user_steamid, x, y, z
+smokegrenade_expired fields: entityid, event_name, is_warmup_period, tick, user_name, user_steamid, x, y, z
+detonate sample: {"entityid":242,"event_name":"smokegrenade_detonate","is_warmup_period":false,"tick":2594,"user_name":"Nigkao","user_steamid":"76561199496197322","x":416.914306640625,"y":-706.99951171875,"z":1614.03125}
+expired sample: {"entityid":242,"event_name":"smokegrenade_expired","is_warmup_period":false,"tick":4006,"user_name":"Nigkao","user_steamid":"76561199496197322","x":416.914306640625,"y":-706.99951171875,"z":1614.03125}
+detonations (warmup excluded): 91, expiries: 81, x/y/z present: true, entityid present: true
+detonations with matched expiry (by entityid): 83/91 = 91.2%
+## V-1..V-5 (inferno, anubis, dust2)
+
+## T-15 demo 3a064b52e02dbaab.dem
+map de_inferno, rounds 21, kills 149, players 10
+pose read 2131 ms, grid ticks 53653, rows 536530
+smoke clouds 111: paired by entityid 101, by position 1, fallback 22 s 9
+eligible kills 137, wallbang kills 4
+FOV 53 body+gun merge 0.25 | V1 96.4% ok (n 137, me 94.1%) | V2 A 438 B 438 ms rule A FAIL (n 111/94; >=1s A 10% B 23%; me A 500 B 477) | V3 4.9 deg FAIL (n 124) | V4 96.4% ok (wallbang no-LOS 50.0% of 4) | V5 95.3% ok (flag spans 316; lag med 250 p90 594 ms) | los 11.9 s | seg tests 3961559
+FOV 53 body+gun merge 0.5  | V1 96.4% ok (n 137, me 94.1%) | V2 A 438 B 438 ms rule A FAIL (n 108/94; >=1s A 13% B 23%; me A 500 B 477) | V3 5.0 deg FAIL (n 124) | V4 96.4% ok (wallbang no-LOS 50.0% of 4) | V5 95.3% ok (flag spans 316; lag med 281 p90 656 ms)  [reported, not gated]
+FOV 53 body+gun feet 4     | V1 96.4% ok (n 137, me 94.1%) | V2 A 438 B 438 ms rule A FAIL (n 110/93; >=1s A 11% B 24%; me A 500 B 477) | V3 5.0 deg FAIL (n 124) | V4 96.4% ok (wallbang no-LOS 50.0% of 4) | V5 95.3% ok (flag spans 316; lag med 250 p90 594 ms) | los 13.1 s  [reported, not gated]
+
+## T-15 demo b613b969282fd665.dem
+map de_anubis, rounds 24, kills 175, players 10
+pose read 2534 ms, grid ticks 62740, rows 627400
+smoke clouds 122: paired by entityid 118, by position 0, fallback 22 s 4
+eligible kills 162, wallbang kills 3
+FOV 53 body+gun merge 0.25 | V1 93.8% ok (n 162, me 95.8%) | V2 A 484 B 484 ms rule A ok (n 112/94; >=1s A 24% B 33%; me A 586 B 594) | V3 6.6 deg ok (n 147) | V4 92.6% FAIL (wallbang no-LOS 0.0% of 3) | V5 95.1% ok (flag spans 387; lag med 344 p90 2719 ms) | los 11.7 s | seg tests 3531736
+FOV 53 body+gun merge 0.5  | V1 93.8% ok (n 162, me 95.8%) | V2 A 484 B 484 ms rule A ok (n 108/94; >=1s A 26% B 33%; me A 586 B 594) | V3 6.9 deg ok (n 146) | V4 92.6% FAIL (wallbang no-LOS 0.0% of 3) | V5 95.1% ok (flag spans 387; lag med 344 p90 2906 ms)  [reported, not gated]
+FOV 53 body+gun feet 4     | V1 93.8% ok (n 162, me 95.8%) | V2 A 484 B 484 ms rule A ok (n 112/94; >=1s A 24% B 33%; me A 594 B 609) | V3 6.6 deg ok (n 147) | V4 92.6% FAIL (wallbang no-LOS 0.0% of 3) | V5 95.1% ok (flag spans 387; lag med 344 p90 2719 ms) | los 11.1 s  [reported, not gated]
+
+## T-15 demo 2d12d40e8645e03a.dem
+map de_dust2, rounds 22, kills 156, players 10
+pose read 2053 ms, grid ticks 50296, rows 502960
+smoke clouds 90: paired by entityid 85, by position 1, fallback 22 s 4
+eligible kills 137, wallbang kills 7
+FOV 53 body+gun merge 0.25 | V1 94.2% ok (n 137, me 94.7%) | V2 A 484 B 484 ms rule A ok (n 102/77; >=1s A 14% B 34%; me A 484 B 453) | V3 4.9 deg FAIL (n 118) | V4 92.7% FAIL (wallbang no-LOS 42.9% of 7) | V5 95.0% ok (flag spans 339; lag med 313 p90 719 ms) | los 11.9 s | seg tests 3765922
+FOV 53 body+gun merge 0.5  | V1 94.2% ok (n 137, me 94.7%) | V2 A 484 B 484 ms rule A ok (n 99/77; >=1s A 16% B 34%; me A 484 B 453) | V3 5.8 deg ok (n 118) | V4 92.7% FAIL (wallbang no-LOS 42.9% of 7) | V5 95.0% ok (flag spans 339; lag med 313 p90 875 ms)  [reported, not gated]
+FOV 53 body+gun feet 4     | V1 93.4% ok (n 137, me 89.5%) | V2 A 477 B 469 ms rule A ok (n 102/77; >=1s A 13% B 33%; me A 484 B 469) | V3 5.0 deg FAIL (n 117) | V4 92.7% FAIL (wallbang no-LOS 42.9% of 7) | V5 95.0% ok (flag spans 339; lag med 313 p90 719 ms) | los 10.6 s  [reported, not gated]
+## --t16 3a064b52e02dbaab
+
+## T-16 demo 3a064b52e02dbaab.dem
+map de_inferno, rounds 21, kills 149, players 10, shots 2867, hurts 670
+
+### V-6 (cell FOV 53 body+gun, merge 0.25, feet 12; reference marks only, not gated)
+smoke on (los loop 14.5 s, 3961559 segment tests)
+  MATCH pooled | in-sight acc 24.5% in (483/1968) | spray 25.6% in (327/1277) | head H 16.1% in (79/492; in-sight hits only 15.5%) | strafe 67.1% in (324/483) | all-shots 17.5% in (503/2867) | shots kept 68.6%
+  ME           | in-sight acc 23.9% in (47/197) | spray 27.1% in (42/155) | head H 12.2% in (6/49; in-sight hits only 8.5%) | strafe 76.1% in (70/92) | all-shots 18.1% in (49/270) | shots kept 73.0%
+smoke off (los loop 16.7 s, 4759418 segment tests)
+  MATCH pooled | in-sight acc 22.6% in (502/2224) | spray 23.9% in (341/1429) | head H 16.1% in (79/492; in-sight hits only 16.1%) | strafe 66.0% in (367/556) | all-shots 17.5% in (503/2867) | shots kept 77.6%
+  ME           | in-sight acc 21.3% in (49/230) | spray 23.4% in (44/188) | head H 12.2% in (6/49; in-sight hits only 12.2%) | strafe 73.8% in (79/107) | all-shots 18.1% in (49/270) | shots kept 85.2%
+
+### V-9
+pose read delta (3 -> 9 props, median of 3) 215 ms (3 props 1960, 9 props 2175)
+mesh load 12 ms, BVH build 284 ms, LOS loop single-thread 14515 ms (smoke on)
+detail call delta (5 -> 8 props, median of 3) 10 ms (5 props 522, 8 props 532); the hitgroup events call is an extra parseEvents and is not in this delta
+extra parse time = 15.0 s (budget +30 s; v3 median 2900 ms)
+spans 618, span JSON 59241 B, ducked/hitgroup (shots 2867 x 15 + hurts 670 x 20) 56405 B, total 115646 B, scaled to 30 rounds 0.16 MB (budget 1 MB); v3 JSON 830801 B
+geometry de_inferno.mesh 9.54 MB (limit 100 MB per map)
+child peak RSS (whole fresh process, includes v3 parseDemo and the spike prototypes): 1711 MB (limit 2048 MB)
+## --t16 --lean 3a064b52e02dbaab
+
+## T-16 demo 3a064b52e02dbaab.dem
+map de_inferno, rounds 21, kills 149, players 10, shots 2867, hurts 670
+
+### V-6 (cell FOV 53 body+gun, merge 0.25, feet 12; reference marks only, not gated)
+smoke on (los loop 14.0 s, 3961559 segment tests)
+  MATCH pooled | in-sight acc 24.5% in (483/1968) | spray 25.6% in (327/1277) | head H 16.1% in (79/492; in-sight hits only 15.5%) | strafe 67.1% in (324/483) | all-shots 17.5% in (503/2867) | shots kept 68.6%
+  ME           | in-sight acc 23.9% in (47/197) | spray 27.1% in (42/155) | head H 12.2% in (6/49; in-sight hits only 8.5%) | strafe 76.1% in (70/92) | all-shots 18.1% in (49/270) | shots kept 73.0%
+
+### V-9
+pose read delta (3 -> 9 props, median of 3) NaN ms (3 props NaN, 9 props NaN)
+mesh load 11 ms, BVH build 326 ms, LOS loop single-thread 13977 ms (smoke on)
+detail call delta (5 -> 8 props, median of 3) NaN ms (5 props NaN, 8 props 692); the hitgroup events call is an extra parseEvents and is not in this delta
+extra parse time = NaN s (budget +30 s; v3 median 2900 ms)
+spans 618, span JSON 59241 B, ducked/hitgroup (shots 2867 x 15 + hurts 670 x 20) 56405 B, total 115646 B, scaled to 30 rounds 0.16 MB (budget 1 MB); v3 JSON 830801 B
+geometry de_inferno.mesh 9.54 MB (limit 100 MB per map)
+child peak RSS (whole fresh process, includes v3 parseDemo and the spike prototypes): 1286 MB (limit 2048 MB)
+## --t16 2d12d40e8645e03a
+
+## T-16 demo 2d12d40e8645e03a.dem
+map de_dust2, rounds 22, kills 156, players 10, shots 3222, hurts 584
+
+### V-6 (cell FOV 53 body+gun, merge 0.25, feet 12; reference marks only, not gated)
+smoke on (los loop 10.1 s, 3765922 segment tests)
+  MATCH pooled | in-sight acc 21.2% in (452/2134) | spray 22.4% in (242/1082) | head H 17.4% in (80/459; in-sight hits only 18.0%) | strafe 61.9% OUT (380/614) | all-shots 15.3% in (493/3222) | shots kept 66.2%
+  ME           | in-sight acc 19.9% OUT (40/201) | spray 21.6% in (35/162) | head H 28.3% OUT (13/46; in-sight hits only 32.5%) | strafe 62.9% OUT (44/70) | all-shots 15.4% in (46/299) | shots kept 67.2%
+smoke off (los loop 12.6 s, 4507700 segment tests)
+  MATCH pooled | in-sight acc 19.2% OUT (484/2519) | spray 20.9% in (260/1247) | head H 17.4% in (80/459; in-sight hits only 17.3%) | strafe 62.1% OUT (432/696) | all-shots 15.3% in (493/3222) | shots kept 78.2%
+  ME           | in-sight acc 17.4% OUT (44/253) | spray 18.6% in (39/210) | head H 28.3% OUT (13/46; in-sight hits only 29.5%) | strafe 63.6% OUT (56/88) | all-shots 15.4% in (46/299) | shots kept 84.6%
+
+### V-9
+pose read delta (3 -> 9 props, median of 3) 352 ms (3 props 1454, 9 props 1806)
+mesh load 5 ms, BVH build 128 ms, LOS loop single-thread 10089 ms (smoke on)
+detail call delta (5 -> 8 props, median of 3) 41 ms (5 props 500, 8 props 541); the hitgroup events call is an extra parseEvents and is not in this delta
+extra parse time = 10.6 s (budget +30 s; v3 median 2900 ms)
+spans 733, span JSON 70404 B, ducked/hitgroup (shots 3222 x 15 + hurts 584 x 20) 60010 B, total 130414 B, scaled to 30 rounds 0.17 MB (budget 1 MB); v3 JSON 889931 B
+geometry de_dust2.mesh 4.14 MB (limit 100 MB per map)
+child peak RSS (whole fresh process, includes v3 parseDemo and the spike prototypes): 1773 MB (limit 2048 MB)
+## --t16 --lean 2d12d40e8645e03a
+
+## T-16 demo 2d12d40e8645e03a.dem
+map de_dust2, rounds 22, kills 156, players 10, shots 3222, hurts 584
+
+### V-6 (cell FOV 53 body+gun, merge 0.25, feet 12; reference marks only, not gated)
+smoke on (los loop 10.2 s, 3765922 segment tests)
+  MATCH pooled | in-sight acc 21.2% in (452/2134) | spray 22.4% in (242/1082) | head H 17.4% in (80/459; in-sight hits only 18.0%) | strafe 61.9% OUT (380/614) | all-shots 15.3% in (493/3222) | shots kept 66.2%
+  ME           | in-sight acc 19.9% OUT (40/201) | spray 21.6% in (35/162) | head H 28.3% OUT (13/46; in-sight hits only 32.5%) | strafe 62.9% OUT (44/70) | all-shots 15.4% in (46/299) | shots kept 67.2%
+
+### V-9
+pose read delta (3 -> 9 props, median of 3) NaN ms (3 props NaN, 9 props NaN)
+mesh load 8 ms, BVH build 141 ms, LOS loop single-thread 10199 ms (smoke on)
+detail call delta (5 -> 8 props, median of 3) NaN ms (5 props NaN, 8 props 521); the hitgroup events call is an extra parseEvents and is not in this delta
+extra parse time = NaN s (budget +30 s; v3 median 2900 ms)
+spans 733, span JSON 70404 B, ducked/hitgroup (shots 3222 x 15 + hurts 584 x 20) 60010 B, total 130414 B, scaled to 30 rounds 0.17 MB (budget 1 MB); v3 JSON 889931 B
+geometry de_dust2.mesh 4.14 MB (limit 100 MB per map)
+child peak RSS (whole fresh process, includes v3 parseDemo and the spike prototypes): 1247 MB (limit 2048 MB)

@@ -3,12 +3,14 @@ process.on('SIGINT', () => {});
 
 import * as fs from 'fs';
 import { parseDemo } from './parse-demo';
+import { loadWorld } from './los/map-geometry';
 
-const [file, demoId] = process.argv.slice(2);
+const [file, demoId, mapsDir] = process.argv.slice(2);
 
 let msg: { ok: true; data: unknown } | { ok: false; error: string };
 try {
-  msg = { ok: true, data: parseDemo(fs.readFileSync(file), demoId) };
+  const world = mapsDir ? (map: string) => loadWorld(mapsDir, map) : undefined;
+  msg = { ok: true, data: parseDemo(fs.readFileSync(file), demoId, { world }) };
 } catch (e: any) {
   msg = { ok: false, error: String(e?.message ?? e) };
 }

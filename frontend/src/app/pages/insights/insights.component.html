@@ -170,6 +170,9 @@
       @if (reanalysing()) {
         <p class="muted m-0">Re-analysing: {{ reanalysing() }}</p>
       }
+      @if (noMapData(); as note) {
+        <p class="muted m-0">{{ note }}</p>
+      }
     </div>
   }
 } @else {

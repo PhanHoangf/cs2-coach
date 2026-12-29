@@ -75,6 +75,17 @@ export interface Kill {
   snapshot: PlayerSnapshot[];
 }
 
+export type HitGroup =
+  | 'head'
+  | 'neck'
+  | 'chest'
+  | 'stomach'
+  | 'left_arm'
+  | 'right_arm'
+  | 'left_leg'
+  | 'right_leg'
+  | 'generic';
+
 export interface Hurt {
   tick: number;
   round: number;
@@ -82,6 +93,7 @@ export interface Hurt {
   victim: string;
   damage: number;
   weapon: string;
+  hitgroup: HitGroup;
 }
 
 export interface Blind {
@@ -103,7 +115,7 @@ export interface UtilityEvent {
   y: number;
 }
 
-/** A span in which `enemy` is flagged as spotted by `player` (approximate_spotted_by), samples < 3 s apart merged. */
+/** A line-of-sight span: `enemy` is visible to `player` (map geometry and smoke), `start` = first sight (FS), gaps shorter than the merge window joined. */
 export interface Sighting {
   round: number;
   player: string; // P (viewer)
@@ -124,15 +136,17 @@ export interface Shot {
   speed: number; // horizontal u/s at the shot, rounded
   pitch: number; // shooter's view at the shot, 0.1°
   yaw: number;
+  ducked: boolean; // shooter was crouching (duck_amount >= DUCK_THRESHOLD)
 }
 
 export type WeaponClass = 'rifle' | 'sniper' | 'pistol' | 'smg' | 'other'; // 'sniper' = AWP/Scout
 
 export interface AimMetrics {
   placement: { deg: number | null; n: number }; // crosshair placement, approximate (D-12)
-  firstHit: { ms: number | null; n: number }; // "Time to first hit" (D-13)
-  ttk: { ms: number | null; n: number };
+  ttd: { ms: number | null; n: number }; // time to damage (D-12)
   accuracy: { pct: number | null; hits: number; shots: number };
+  sprayAccuracy: { pct: number | null; hits: number; shots: number };
+  headAccuracy: { pct: number | null; head: number; hits: number };
   counterStrafe: { pct: number | null; medianSpeed: number | null; n: number }; // n = counted shots
 }
 
@@ -145,6 +159,7 @@ export interface AimBreakdown {
 export interface AimResponse {
   steamId: string;
   status: 'ready' | 'reanalysing';
+  mapData: boolean; // false when the demo's map has no geometry (D-12)
   viewed: AimBreakdown | null; // null when the player is not in the match
   players: { steamId: string; name: string; team: 'A' | 'B'; aim: AimMetrics }[];
   match: AimMetrics | null; // pooled raw samples of all players (A-7)
@@ -157,6 +172,8 @@ export interface MatchData {
   /** Raw CS2 rank type shared by the players (11 Premier, 12 Competitive, 7 Wingman), or null if missing or mixed. Not used by the analysis, the digest or the match endpoints. */
   rankType: number | null;
   tickRate: number;
+  /** Id of the map geometry used for the line-of-sight spans, or null when none was available. */
+  geometryId: string | null;
   players: PlayerInfo[];
   rounds: Round[];
   kills: Kill[];
@@ -250,6 +267,17 @@ export interface DemoMeta {
   rankType?: number; // raw CS2 rank type from MatchData (ADR-7)
 }
 
+/** How to place world coordinates on a map's radar image (1024 px): `x`, `y` is the world position of its top-left corner. */
+export interface RadarView {
+  x: number;
+  y: number;
+  /** World units per image pixel. */
+  scale: number;
+  /** Below this height the lower-level image applies (maps with two levels). */
+  lowerBelow?: number;
+  hasLower: boolean;
+}
+
 export interface MatchOverview {
   meta: DemoMeta;
   map: string;
@@ -259,6 +287,10 @@ export interface MatchOverview {
   kills: Omit<Kill, 'snapshot'>[];
   walkable: [number, number][];
   bounds: { minX: number; maxX: number; minY: number; maxY: number };
+  /** Top-down wall segments `[x1, y1, x2, y2, ...]` from the map mesh, or null when the map has no mesh data. */
+  walls?: number[] | null;
+  /** Radar image placement, or null when the images are not installed (run npm run maps:setup). */
+  radar?: RadarView | null;
 }
 
 export interface DeathsResponse {
@@ -278,10 +310,12 @@ export interface InsightsResponse {
     adr: number;
     summary: DeathSummary;
     aim: AimMetrics;
+    mapData: boolean;
   }[];
   summary: DeathSummary;
   aim: AimBreakdown | null; // pooled raw samples over the listed demos
   reanalysing: { id: string; map: string | null }[];
+  noMapData: { id: string; map: string | null }[];
 }
 
 export interface CoachView {
