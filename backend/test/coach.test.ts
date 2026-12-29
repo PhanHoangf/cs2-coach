@@ -1,13 +1,15 @@
 import './helpers/temp-data-dir';
 import { resetDb, testDb } from './helpers/temp-database';
 import { failWrites } from './helpers/fail-writes';
+import { insertDemo } from './helpers/rows';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as path from 'path';
 import { CoachService, StreamSink } from '../src/coach/coach.service';
+import * as coachStore from '../src/coach/coach-store';
 import { DbError } from '../src/db/database';
-import { CoachStateRow, DemoRow } from '../src/db/entities';
+import { CoachBlockRow, CoachReviewRow, CoachTurnRow, DemoRow } from '../src/db/entities';
 import { DIRS } from '../src/storage';
 
 const ME = '76561198000000001';
@@ -19,7 +21,7 @@ const SAVE_ERROR = 'The answer could not be saved. The database is not reachable
 async function setup(...demoIds: string[]) {
   await resetDb();
   const db = await testDb();
-  for (const id of demoIds) await db.repo(DemoRow).insert({ id, meta: { id } } as any);
+  for (const id of demoIds) await insertDemo(db, { id });
   const coach = new CoachService({ match: async () => ({ players: [{ steamId: ME }] }) } as any, db);
   const fake = {
     content: [] as unknown[],
@@ -63,7 +65,7 @@ async function setup(...demoIds: string[]) {
   };
   const report = (id: string, a: string | unknown[]) => (answer(a), coach.report(id, ME, sink(id)));
   const chat = (id: string, question: string, a: string) => (answer(a), coach.chat(id, question, sink(id)));
-  const row = async (id: string) => (await db.repo(CoachStateRow).findOneBy({ demoId: id }))?.state;
+  const row = async (id: string) => (await coachStore.readReview(db.ds.manager, id)) ?? undefined;
   return { coach, db, fake, events, atDone, report, chat, row, sink };
 }
 
@@ -129,8 +131,21 @@ test('BUG-5: a review whose .md copy cannot be written is still stored', async (
 
 test('BUG-7: a stored review that cannot be read is reported, and never replaced [TS-68]', async () => {
   const { coach, db, fake, events, report, chat, row } = await setup('busy');
-  for (const broken of ['broken', { steamId: ME }]) {
-    await db.repo(CoachStateRow).upsert({ demoId: 'busy', state: broken as any }, ['demoId']);
+  const stored = async () => [
+    await db.repo(CoachReviewRow).find(),
+    await db.repo(CoachTurnRow).find(),
+    await db.repo(CoachBlockRow).find(),
+  ];
+  // A review without turn 0, then one whose turn 0 is a chat turn.
+  const breakIt = [
+    async () => {},
+    () =>
+      db.repo(CoachTurnRow).insert({ demoId: 'busy', ordinal: 0, kind: 'chat', role: 'user' }),
+  ];
+  await db.repo(CoachReviewRow).insert({ demoId: 'busy', steamId: ME, report: 'r' });
+  for (const damage of breakIt) {
+    await damage();
+    const broken = await stored();
     events.length = 0;
     await assert.rejects(coach.view('busy'), /damaged/);
     await report('busy', 'New review');
@@ -138,16 +153,14 @@ test('BUG-7: a stored review that cannot be read is reported, and never replaced
     assert.equal(events.length, 2);
     for (const e of events) assert.match(e, /^error .*review.*damaged/);
     assert.equal(fake.calls, 0);
-    assert.deepEqual(await row('busy'), broken);
+    assert.deepEqual(await stored(), broken);
   }
 });
 
 test('a connection error is never "no data" [TS-63]', async (t) => {
   const { coach, db, fake, events, report } = await setup('conn');
-  const original = db.repo.bind(db) as (...a: any[]) => any;
   const refused = Object.assign(new Error('x'), { code: 'ECONNREFUSED' });
-  t.mock.method(db, 'repo', ((entity: unknown) =>
-    entity === CoachStateRow ? { findOneBy: async () => Promise.reject(refused) } : original(entity)) as any);
+  t.mock.method(coachStore, 'readReview', () => Promise.reject(refused));
   await assert.rejects(coach.state('conn'), (e) => e instanceof DbError);
   await report('conn', 'Review');
   assert.equal(events.length, 1);

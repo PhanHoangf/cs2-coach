@@ -2,21 +2,25 @@ import './helpers/temp-data-dir';
 import './helpers/temp-database';
 import { dbForSchema, freshSchemaEnv } from './helpers/temp-database';
 import { lockReads } from './helpers/lock-file';
+import { insertDemo, readDemo, readSteamRow } from './helpers/rows';
 import { after, test, TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as path from 'path';
+import { readReview } from '../src/coach/coach-store';
 import { Database, openDatabase } from '../src/db/database';
 import {
-  CoachStateRow,
+  CoachReviewRow,
   DemoRow,
   JsonImportRow,
   ParsedMatchRow,
   SettingsRow,
   SteamStateRow,
+  ValveMatchRow,
 } from '../src/db/entities';
 import { DemosService } from '../src/demos/demos.service';
 import { decryptSecret, SecretKeyError } from '../src/steam/secret-crypto';
+import { SteamStore } from '../src/steam/steam-store';
 import { UnreadableFileError } from '../src/storage';
 import { MATCH_DATA_VERSION } from '../src/parser/constants';
 
@@ -65,7 +69,15 @@ const has = (dir: string, rel: string) => fs.existsSync(path.join(dir, rel));
 
 async function tableCounts(db: Database) {
   const out: Record<string, number> = {};
-  for (const e of [DemoRow, ParsedMatchRow, CoachStateRow, SettingsRow, SteamStateRow, JsonImportRow]) {
+  for (const e of [
+    DemoRow,
+    ParsedMatchRow,
+    CoachReviewRow,
+    SettingsRow,
+    SteamStateRow,
+    ValveMatchRow,
+    JsonImportRow,
+  ]) {
     out[e.name] = await db.repo(e).count();
   }
   return out;
@@ -74,9 +86,10 @@ async function tableCounts(db: Database) {
 const EMPTY = {
   DemoRow: 0,
   ParsedMatchRow: 0,
-  CoachStateRow: 0,
+  CoachReviewRow: 0,
   SettingsRow: 0,
   SteamStateRow: 0,
+  ValveMatchRow: 0,
   JsonImportRow: 0,
 };
 
@@ -96,21 +109,29 @@ test('import: a full import copies every row and moves the files (TS-71)', async
   const db = await start(dir, schema);
 
   assert.equal(await db.repo(DemoRow).count(), 3);
+  const index = JSON.parse(fs.readFileSync(path.join(FIXTURE, 'index.json'), 'utf8'));
+  for (const [id, entry] of Object.entries(index)) {
+    assert.deepStrictEqual(await readDemo(db, id), entry, id);
+  }
   const parsed = await db.repo(ParsedMatchRow).find({ order: { demoId: 'ASC' } });
   assert.deepEqual(parsed.map((p) => [p.demoId, p.version, p.rankType]), [[A, 2, 11], [B, 2, null]]);
   assert.deepEqual(parsed.map((p) => p.geometryId), [null, null]); // TS-195
-  assert.equal(await db.repo(CoachStateRow).count(), 1);
+  assert.equal(await db.repo(CoachReviewRow).count(), 1);
+  const chatFile = fs.readFileSync(path.join(FIXTURE, `reports/${A}.chat.json`), 'utf8');
+  assert.deepStrictEqual(await readReview(db.ds.manager, A), JSON.parse(chatFile));
   assert.equal((await db.repo(SettingsRow).findOneByOrFail({ id: 1 })).steamId, '76561198000000001');
 
-  const steam = await db.repo(SteamStateRow).findOneByOrFail({ id: 1 });
+  const steam = (await readSteamRow(db))!;
   assert.equal(decryptSecret(steam.refreshTokenEnc!, 'gc.refreshToken'), 'fixture-refresh-token-123');
   assert.equal(decryptSecret(steam.authCodeEnc!, 'fetch.authCode'), 'ABCD-EFGHJ-KLMN');
-  const raw = JSON.stringify(steam.state);
-  assert.doesNotMatch(raw, /fixture-refresh-token-123|ABCD-EFGHJ-KLMN/);
+  assert.doesNotMatch(JSON.stringify(steam), /fixture-refresh-token-123|ABCD-EFGHJ-KLMN/);
+  const steamFile = JSON.parse(fs.readFileSync(path.join(FIXTURE, 'steam.json'), 'utf8'));
+  assert.deepStrictEqual((await SteamStore.open(db)).get().matches, steamFile.matches);
 
   const imp = await db.repo(JsonImportRow).findOneByOrFail({ id: 1 });
-  assert.deepEqual(imp.counts, { demos: 3, parsed: 2, reviews: 1, steam: 1, settings: 1, skipped: 0 });
-  assert.ok(imp.filesMovedAt);
+  const { id, importedAt, filesMovedAt, ...counts } = imp;
+  assert.deepEqual(counts, { demos: 3, parsed: 2, reviews: 1, steam: 1, settings: 1, skipped: 0 });
+  assert.ok(filesMovedAt);
 
   for (const rel of FIXTURE_FILES) {
     assert.deepEqual(read(dir, `legacy-json/${rel}`), fs.readFileSync(path.join(FIXTURE, rel)), rel);
@@ -132,7 +153,8 @@ test('import: a second start does not import again (TS-72)', async (t) => {
   assert.deepEqual(out.log(), []);
   assert.deepEqual(out.warn(), []);
   assert.deepEqual(await tableCounts(db), {
-    DemoRow: 3, ParsedMatchRow: 2, CoachStateRow: 1, SettingsRow: 1, SteamStateRow: 1, JsonImportRow: 1,
+    DemoRow: 3, ParsedMatchRow: 2, CoachReviewRow: 1, SettingsRow: 1, SteamStateRow: 1, ValveMatchRow: 2,
+    JsonImportRow: 1,
   });
   assert.deepEqual(fs.readdirSync(path.join(dir, 'legacy-json'), { recursive: true }).sort(), before);
 });
@@ -155,16 +177,71 @@ test('import: a damaged store file aborts and changes nothing (TS-73)', async (t
   }
 });
 
+test('import: an index entry with a wrong value aborts and changes nothing [RDM-TS-21]', async (t) => {
+  logs(t);
+  const dir = folder();
+  const schema = schemaName();
+  const index = JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8'));
+  index[B].status = 'done';
+  fs.writeFileSync(path.join(dir, 'index.json'), JSON.stringify(index));
+
+  await assert.rejects(start(dir, schema), (e: any) => {
+    assert.ok(e instanceof UnreadableFileError);
+    assert.ok(e.message.includes('index.json'), e.message);
+    return true;
+  });
+  assert.deepEqual(await tableCounts(await dbForSchema(schema)), EMPTY);
+  for (const f of FIXTURE_FILES) assert.equal(has(dir, f), true, f);
+  assert.equal(has(dir, 'legacy-json'), false);
+});
+
+test('import: a chat file with a wrong value aborts and changes nothing [RDM-TS-21]', async (t) => {
+  logs(t);
+  const dir = folder();
+  const schema = schemaName();
+  const rel = `reports/${A}.chat.json`;
+  const chat = JSON.parse(fs.readFileSync(path.join(dir, rel), 'utf8'));
+  chat.chat[0].role = 'system';
+  fs.writeFileSync(path.join(dir, rel), JSON.stringify(chat));
+
+  await assert.rejects(start(dir, schema), (e: any) => {
+    assert.ok(e instanceof UnreadableFileError);
+    assert.ok(e.message.includes(path.basename(rel)), e.message);
+    return true;
+  });
+  assert.deepEqual(await tableCounts(await dbForSchema(schema)), EMPTY);
+  for (const f of FIXTURE_FILES) assert.equal(has(dir, f), true, f);
+  assert.equal(has(dir, 'legacy-json'), false);
+});
+
+test('import: a Steam file with a wrong value aborts and changes nothing [RDM-TS-21]', async (t) => {
+  logs(t);
+  const dir = folder();
+  const schema = schemaName();
+  const steam = JSON.parse(fs.readFileSync(path.join(dir, 'steam.json'), 'utf8'));
+  steam.matches[CODE].status = 'lost';
+  fs.writeFileSync(path.join(dir, 'steam.json'), JSON.stringify(steam));
+
+  await assert.rejects(start(dir, schema), (e: any) => {
+    assert.ok(e instanceof UnreadableFileError);
+    assert.ok(e.message.includes('steam.json'), e.message);
+    return true;
+  });
+  assert.deepEqual(await tableCounts(await dbForSchema(schema)), EMPTY);
+  for (const f of FIXTURE_FILES) assert.equal(has(dir, f), true, f);
+  assert.equal(has(dir, 'legacy-json'), false);
+});
+
 test('import: a damaged parsed file is skipped and parsed again (TS-74)', async (t) => {
   const out = logs(t);
   const dir = folder();
   fs.writeFileSync(path.join(dir, `parsed/${B}.json`), '{"version":');
   const db = await start(dir, schemaName());
 
-  assert.equal((await db.repo(DemoRow).findOneByOrFail({ id: B })).meta.id, B);
+  assert.equal((await readDemo(db, B))?.id, B);
   assert.equal(await db.repo(ParsedMatchRow).countBy({ demoId: B }), 0);
   assert.equal(await db.repo(ParsedMatchRow).countBy({ demoId: A }), 1);
-  assert.equal((await db.repo(JsonImportRow).findOneByOrFail({ id: 1 })).counts.skipped, 1);
+  assert.equal((await db.repo(JsonImportRow).findOneByOrFail({ id: 1 })).skipped, 1);
   assert.ok(out.log().some((l) => l.startsWith(`Skipped parsed/${B}.json`)));
 
   await db.repo(ParsedMatchRow).update({ demoId: A }, { version: MATCH_DATA_VERSION });
@@ -191,8 +268,8 @@ test('import: orphan parsed and review files are skipped and moved (TS-75)', asy
   const db = await start(dir, schemaName());
 
   assert.equal(await db.repo(ParsedMatchRow).countBy({ demoId: orphan }), 0);
-  assert.equal(await db.repo(CoachStateRow).countBy({ demoId: orphan }), 0);
-  assert.equal((await db.repo(JsonImportRow).findOneByOrFail({ id: 1 })).counts.skipped, 2);
+  assert.equal(await db.repo(CoachReviewRow).countBy({ demoId: orphan }), 0);
+  assert.equal((await db.repo(JsonImportRow).findOneByOrFail({ id: 1 })).skipped, 2);
   assert.ok(out.log().includes(`Skipped parsed/${orphan}.json: no demo with that id`));
   assert.ok(has(dir, `legacy-json/parsed/${orphan}.json`));
   assert.ok(has(dir, `legacy-json/reports/${orphan}.chat.json`));
@@ -218,9 +295,10 @@ test('import: partial old data (TS-77)', async (t) => {
 
   assert.equal(await db.repo(SteamStateRow).count(), 1);
   assert.equal(await db.repo(DemoRow).count(), 0);
-  assert.deepEqual((await db.repo(JsonImportRow).findOneByOrFail({ id: 1 })).counts, {
-    demos: 0, parsed: 0, reviews: 0, steam: 1, settings: 0, skipped: 0,
-  });
+  const { id, importedAt, filesMovedAt, ...counts } = await db
+    .repo(JsonImportRow)
+    .findOneByOrFail({ id: 1 });
+  assert.deepEqual(counts, { demos: 0, parsed: 0, reviews: 0, steam: 1, settings: 0, skipped: 0 });
   assert.deepEqual(out.log(), [
     'Imported 0 demos, 0 parsed matches, 0 reviews, Steam state from JSON; old files moved to data/legacy-json/',
   ]);
@@ -286,7 +364,7 @@ test('import: existing data blocks the import (TS-80)', async (t) => {
   const dirA = folder();
   const schemaA = schemaName();
   const dbA = await dbForSchema(schemaA);
-  await dbA.repo(DemoRow).insert({ id: 'x', meta: { id: 'x' } as any });
+  await insertDemo(dbA, { id: 'x' });
   const startedA = await start(dirA, schemaA);
   assert.ok(out.warn().some((w) => w.includes('left in place')));
   for (const f of FIXTURE_FILES) assert.equal(has(dirA, f), true, f);
@@ -338,12 +416,12 @@ test('import: stored values keep their content (TS-83)', async (t) => {
   const db = await start(dir, schemaName());
 
   const chat = JSON.parse(fs.readFileSync(path.join(FIXTURE, `reports/${A}.chat.json`), 'utf8'));
-  const review = await db.repo(CoachStateRow).findOneByOrFail({ demoId: A });
-  assert.deepEqual(review.state.reportContent, chat.reportContent);
-  assert.ok(JSON.stringify(review.state.reportContent).includes('sig-fixture-1'));
+  const review = (await readReview(db.ds.manager, A))!;
+  assert.deepEqual(review.reportContent, chat.reportContent);
+  assert.ok(JSON.stringify(review.reportContent).includes('sig-fixture-1'));
 
   const steamFile = JSON.parse(fs.readFileSync(path.join(FIXTURE, 'steam.json'), 'utf8'));
-  const state = (await db.repo(SteamStateRow).findOneByOrFail({ id: 1 })).state;
+  const state = (await SteamStore.open(db)).get();
   assert.equal(state.matches[CODE].demoUrl, steamFile.matches[CODE].demoUrl);
   assert.equal(state.listOwner, steamFile.listOwner);
 

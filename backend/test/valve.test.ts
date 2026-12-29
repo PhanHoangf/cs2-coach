@@ -1,6 +1,7 @@
 import './helpers/temp-data-dir';
 import './helpers/temp-database';
 import { failWrites } from './helpers/fail-writes';
+import { readSteamRow } from './helpers/rows';
 import { resetDb, testDb as rawTestDb, TEST_STEAM_SECRET_KEY } from './helpers/temp-database';
 import { ConflictException } from '@nestjs/common';
 import { SettingsRow, SteamStateRow } from '../src/db/entities';
@@ -64,7 +65,7 @@ function setSecretKey(t: TestContext, key: string) {
   });
 }
 
-const IDENTITY = { steamId: ME, name: 'N', signedInAt: '2026-12-21T00:00:00Z' };
+const IDENTITY = { steamId: ME, name: 'N', signedInAt: '2026-12-21T00:00:00.000Z' };
 
 /** A store with both secrets and one match, written through update(). */
 async function storeWithSecrets() {
@@ -73,7 +74,7 @@ async function storeWithSecrets() {
   const store = await SteamStore.open(db);
   await store.update((s) => {
     s.identity = IDENTITY;
-    s.gc = { refreshToken: TOKEN, connectedAt: '2026-12-21T00:00:00Z', logonId: 7 };
+    s.gc = { refreshToken: TOKEN, connectedAt: '2026-12-21T00:00:00.000Z', logonId: 7 };
     s.fetch.authCode = 'ABCD-EFGHJ-KLMN';
     s.matches[CODE] = valveMatch(CODE, {
       matchId: '3230642215713767580',
@@ -84,10 +85,9 @@ async function storeWithSecrets() {
   return { db, store };
 }
 
-const rawRow = async (db: Awaited<ReturnType<typeof testDb>>) => {
-  const row = await db.repo(SteamStateRow).findOneBy({ id: 1 });
-  return row && { state: row.state, refreshTokenEnc: row.refreshTokenEnc, authCodeEnc: row.authCodeEnc };
-};
+const rawRow = (db: Awaited<ReturnType<typeof testDb>>) => readSteamRow(db);
+const rawMatch = async (db: Awaited<ReturnType<typeof testDb>>, code: string) =>
+  (await rawRow(db))!.matches.find((m) => m.shareCode === code)!;
 
 test('store: persists, restarts, clears and keeps the owner [TS-21]', async () => {
   const { db, store } = await storeWithSecrets();
@@ -105,16 +105,13 @@ test('store: persists, restarts, clears and keeps the owner [TS-21]', async () =
   await store.update(signedOut);
   assert.equal((await SteamStore.open(db)).get().listOwner, ME);
 
-  const { listOwner: _owner, ...older } = emptyState();
-  await db.repo(SteamStateRow).update({ id: 1 }, { state: older as any });
+  await db.repo(SteamStateRow).update({ id: 1 }, { listOwner: null });
   assert.equal((await SteamStore.open(db)).get().listOwner, null);
 });
 
 test('store: no plaintext in the raw row and no JSON file [TS-22]', async () => {
   const { db } = await storeWithSecrets();
-  const row = (await db.repo(SteamStateRow).findOneBy({ id: 1 }))!;
-  assert.equal(row.state.gc?.refreshToken, undefined);
-  assert.equal(row.state.fetch.authCode, undefined);
+  const row = (await rawRow(db))!;
   assert.ok(row.refreshTokenEnc?.startsWith('v1:'));
   assert.ok(row.authCodeEnc?.startsWith('v1:'));
   const text = JSON.stringify(row);
@@ -123,20 +120,6 @@ test('store: no plaintext in the raw row and no JSON file [TS-22]', async () => 
   }
   const jsonFiles = fs.readdirSync(DATA_DIR, { recursive: true }).filter((f) => String(f).endsWith('.json'));
   assert.deepEqual(jsonFiles, []);
-});
-
-test('store: the CHECK constraint blocks plaintext [TS-23]', async () => {
-  await resetDb();
-  const db = await testDb();
-  await assert.rejects(
-    db.tx((t) =>
-      t.em.getRepository(SteamStateRow).insert({
-        id: 1,
-        state: { ...emptyState(), gc: { refreshToken: 'plain', connectedAt: 'x', logonId: 1 } },
-      }),
-    ),
-    (e: any) => e instanceof DbError && e.code === '23514',
-  );
 });
 
 test('store: a failed update changes nothing [TS-24]', async (t) => {
@@ -160,14 +143,17 @@ test('store: updates are serialized [TS-25]', async () => {
   });
   await Promise.all([p1, p2]);
   assert.deepEqual(Object.keys(store.get().matches).sort(), ['A', 'B']);
-  assert.deepEqual(Object.keys((await rawRow(db))!.state.matches).sort(), ['A', 'B']);
+  assert.deepEqual(
+    (await rawRow(db))!.matches.map((m) => m.shareCode),
+    ['A', 'B'],
+  );
 
   const p3 = store.update(() => { throw new ConflictException('x'); });
   const p4 = store.update((s) => { s.lastError = 'after'; });
   await assert.rejects(p3, ConflictException);
   await p4;
   assert.equal(store.get().lastError, 'after');
-  assert.equal((await rawRow(db))!.state.lastError, 'after');
+  assert.equal((await rawRow(db))!.lastError, 'after');
 });
 
 test('store: unchanged ciphertext is not rewritten [TS-26]', async () => {
@@ -208,7 +194,7 @@ test('store: no secrets and no key [TS-28]', async (t) => {
   const memory = structuredClone(store.get());
   const raw = await rawRow(db);
   await assert.rejects(
-    store.update((s) => { s.gc = { refreshToken: 'new', connectedAt: 'x', logonId: 1 }; }),
+    store.update((s) => { s.gc = { refreshToken: 'new', connectedAt: '2026-12-01T00:00:00.000Z', logonId: 1 }; }),
     SecretKeyError,
   );
   assert.deepEqual(store.get(), memory);
@@ -230,17 +216,18 @@ test('store: a damaged row is refused and left alone [TS-29]', async () => {
   await resetDb();
   const db = await testDb();
   const repo = db.repo(SteamStateRow);
-  const damaged = { ...emptyState(), gc: { connectedAt: 'x', logonId: 1 } } as any;
-  await repo.insert({ id: 1, state: damaged, refreshTokenEnc: null, authCodeEnc: null });
-  const raw = await rawRow(db);
-  await assert.rejects(SteamStore.open(db), (e: any) => e instanceof UnreadableRowError && /Steam state/.test(e.message));
-  assert.deepEqual(await rawRow(db), raw);
-
-  await repo.update({ id: 1 }, { state: 'x' as any });
-  const raw2 = await rawRow(db);
-  assert.equal(raw2!.state as any, 'x');
-  await assert.rejects(SteamStore.open(db), (e: any) => e instanceof UnreadableRowError && /Steam state/.test(e.message));
-  assert.deepEqual(await rawRow(db), raw2);
+  // A partial identity group, then a login without its token.
+  const damaged = [
+    { identitySteamId: ME },
+    { identitySteamId: null, gcConnectedAt: '2026-12-21T00:00:00.000Z', gcLogonId: 1 },
+  ];
+  await repo.insert({ id: 1 });
+  for (const columns of damaged) {
+    await repo.update({ id: 1 }, columns);
+    const raw = await rawRow(db);
+    await assert.rejects(SteamStore.open(db), (e: any) => e instanceof UnreadableRowError && /Steam state/.test(e.message));
+    assert.deepEqual(await rawRow(db), raw);
+  }
 });
 
 test('store: also(t) is atomic with the update [TS-30]', async () => {
@@ -294,8 +281,8 @@ test('store: signedOut keeps the list and its owner, and isInterrupted is true f
   for (const status of statuses) assert.equal(isInterrupted(valveMatch('c', { status })), status === 'downloading' || status === 'queued', status);
 
   const s = emptyState();
-  s.identity = { steamId: ME, name: 'N', signedInAt: '2026-12-21T00:00:00Z' };
-  s.gc = { refreshToken: 'tok', connectedAt: 'x', logonId: 7 };
+  s.identity = { steamId: ME, name: 'N', signedInAt: '2026-12-21T00:00:00.000Z' };
+  s.gc = { refreshToken: 'tok', connectedAt: '2026-12-01T00:00:00.000Z', logonId: 7 };
   s.fetch = { authCode: AUTH_CODE, latestShareCode: CODE };
   s.lastError = 'x';
   s.lastCheckAt = '2026-12-20T10:00:00.000Z';
@@ -365,7 +352,7 @@ function fakeDemos(maps: Record<string, string> = {}): any {
 }
 
 function valveMatch(shareCode: string, fields: Partial<StoredValveMatch>): StoredValveMatch {
-  return { shareCode, matchId: '1', foundAt: '2026-12-01T00:00:00Z', status: 'pending', ...fields };
+  return { shareCode, matchId: '1', foundAt: '2026-12-01T00:00:00.000Z', status: 'pending', ...fields };
 }
 
 type SessionCallback = (requestGame: (shareCode: string) => Promise<any>) => Promise<void>;
@@ -407,13 +394,13 @@ test('valve status: masks the auth code, leaves out secrets and sorts newest fir
   const store = await signedInStore();
   await store.update((s) => {
     s.fetch = { authCode: AUTH_CODE, latestShareCode: CODE };
-    s.gc = { refreshToken: 'tok-secret-xyz', connectedAt: '2026-12-21T00:00:00Z', logonId: 7 };
+    s.gc = { refreshToken: 'tok-secret-xyz', connectedAt: '2026-12-21T00:00:00.000Z', logonId: 7 };
     s.matches[CODE] = valveMatch(CODE, {
       status: 'available',
-      playedAt: '2026-12-01T20:00:00Z',
+      playedAt: '2026-12-01T20:00:00.000Z',
       demoUrl: 'http://replay185.valve.net/730/0032_0.dem.bz2',
     });
-    s.matches[CODE_2] = valveMatch(CODE_2, { foundAt: '2026-12-10T10:00:00Z' });
+    s.matches[CODE_2] = valveMatch(CODE_2, { foundAt: '2026-12-10T10:00:00.000Z' });
   });
   const valve = new TestValve(store);
 
@@ -642,7 +629,7 @@ async function readyToCheck(t: TestContext, answer?: () => NextShareCode | Promi
 async function completeSetup(store: SteamStore, refreshToken: string) {
   return await store.update((s) => {
     s.fetch = { authCode: AUTH_CODE, latestShareCode: CODE };
-    s.gc = { refreshToken, connectedAt: '2026-12-01T00:00:00Z', logonId: 7 };
+    s.gc = { refreshToken, connectedAt: '2026-12-01T00:00:00.000Z', logonId: 7 };
   });
 }
 
@@ -942,14 +929,14 @@ for (const [title, error, lastError, connected, warnings] of [
 
 test('valve check: never writes the token', async (t) => {
   const { db, store, valve } = await readyToCheck(t);
-  const gc = { refreshToken: 'tok-secret-xyz', connectedAt: '2026-12-01T00:00:00Z', logonId: 7 };
+  const gc = { refreshToken: 'tok-secret-xyz', connectedAt: '2026-12-01T00:00:00.000Z', logonId: 7 };
   valve.session = (fn) => fn(async () => GAME);
   await valve.startCheck();
   await flush();
   assert.equal(store.get().matches[CODE].status, 'available');
   assert.deepEqual(store.get().gc, gc);
   const row = (await rawRow(db))!;
-  assert.equal(row.state.gc?.logonId, gc.logonId);
+  assert.equal(row.gcLogonId, gc.logonId);
   assert.ok(row.refreshTokenEnc?.startsWith('v1:'));
   assert.deepEqual(Object.keys(valve.sessions[0]).sort(), ['logonId', 'refreshToken', 'signal']);
 });
@@ -1014,8 +1001,8 @@ test('qr: a key that became invalid fails the approval [TS-42]', async (t) => {
   assert.match(status.error!, /STEAM_SECRET_KEY/);
   assert.equal(store.get().gc, null);
   const row = (await rawRow(db))!;
-  assert.equal(row.state.gc, null);
-  assert.equal(row.refreshTokenEnc, null);
+  assert.equal(row?.gcConnectedAt ?? null, null);
+  assert.equal(row?.refreshTokenEnc ?? null, null);
 });
 
 test('qr: a database failure at approval fails the login [TS-43]', async (t) => {
@@ -1801,7 +1788,7 @@ test('valve download: one at a time, and each demo is added to the library', asy
 test('valve download: a replay that is gone expires, another error can be retried', async () => {
   const { store, valve, transfers, statusOf } = await readyToDownload();
   await store.update((s) => {
-    s.gc = { refreshToken: 'tok-secret-xyz', connectedAt: 'x', logonId: 7 };
+    s.gc = { refreshToken: 'tok-secret-xyz', connectedAt: '2026-12-01T00:00:00.000Z', logonId: 7 };
   });
   await valve.requestDownload(CODE);
   await valve.requestDownload(CODE_2);
@@ -2047,7 +2034,7 @@ test('valve lock: a finished download is saved once the lock ends [TS-48]', asyn
   await flush();
   assert.equal(statusOf(CODE), 'added');
   assert.equal(store.get().matches[CODE].demoId, DEMO_ID);
-  const row = (await rawRow(db))!.state.matches[CODE];
+  const row = await rawMatch(db, CODE);
   assert.deepEqual([row.status, row.demoId], ['added', DEMO_ID]);
   assert.equal(demos.added.length, 1);
   assert.equal((await valve.status()).download, null);
@@ -2133,14 +2120,18 @@ test('valve status: a deleted demo is skipped in the same answer [TS-46]', async
   });
   const valve = new TestValve(store);
   assert.equal((await valve.status()).matches[0].status, 'skipped');
-  assert.equal((await rawRow(db))!.state.matches[CODE].status, 'skipped');
+  assert.equal((await rawMatch(db, CODE)).status, 'skipped');
 });
 
 test('valve config: the running check is looked at inside the update [TS-47]', async (t) => {
   const { db, store, valve } = await readyToCheck(t, answers({ kind: 'next', code: CODE_2 }, { kind: 'none' }));
   const session = held<void>();
   valve.session = () => session.promise;
-  const before = { fetch: structuredClone(store.get().fetch), row: (await rawRow(db))!.state.fetch };
+  const rawFetch = async () => {
+    const { authCodeEnc, latestShareCode } = (await rawRow(db))!;
+    return { authCodeEnc, latestShareCode };
+  };
+  const before = { fetch: structuredClone(store.get().fetch), row: await rawFetch() };
 
   const gate = held<void>();
   const blocker = store.update(() => {}, () => gate.promise);
@@ -2152,7 +2143,7 @@ test('valve config: the running check is looked at inside the update [TS-47]', a
   await settled;
   await blocker;
   assert.deepEqual(store.get().fetch, before.fetch);
-  assert.deepEqual((await rawRow(db))!.state.fetch, before.row);
+  assert.deepEqual(await rawFetch(), before.row);
   session.release();
   await flush();
 });
@@ -2181,7 +2172,7 @@ test('valve startup: a loaded store resets interrupted downloads in memory and i
   await flush();
   for (const code of [CODE, CODE_2]) {
     assert.equal(reopened.get().matches[code].status, 'available', code);
-    assert.equal((await rawRow(db))!.state.matches[code].status, 'available', code);
+    assert.equal((await rawMatch(db, code)).status, 'available', code);
   }
 });
 
@@ -2229,7 +2220,7 @@ test('BUG-13: a malformed replay URL fails without quoting the URL', async () =>
 test('BUG-11: a refused old token keeps a login that was approved during the check', async (t) => {
   const { store, valve } = await readyToCheck(t);
   t.mock.method(console, 'warn', () => {});
-  const newGc = { refreshToken: 'tok-new', connectedAt: '2026-12-22T00:00:00Z', logonId: 8 };
+  const newGc = { refreshToken: 'tok-new', connectedAt: '2026-12-22T00:00:00.000Z', logonId: 8 };
   valve.session = async () => {
     await store.update((s) => { s.gc = newGc; }); // the QR login is approved while the check logs on
     throw new TokenError(); // Steam refuses the token the check started with
@@ -2342,8 +2333,7 @@ test('sign-out: an older steam.json without an owner counts as a different accou
   await first.update((s) => {
     s.matches[CODE] = valveMatch(CODE, { status: 'available', demoUrl: 'http://replay.test/1' });
   });
-  const { listOwner: _owner, ...older } = (await rawRow(db))!.state;
-  await db.repo(SteamStateRow).update({ id: 1 }, { state: older as any });
+  await db.repo(SteamStateRow).update({ id: 1 }, { listOwner: null });
   const store = await SteamStore.open(db);
   const demos = fakeDemos();
   const qr = new TestQr(store);

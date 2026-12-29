@@ -13,6 +13,13 @@ export class DbError extends Error {
   }
 }
 
+/** A value that doesn't have the expected shape. Carries the field name, never the value. */
+export class ShapeError extends Error {
+  constructor(readonly field: string) {
+    super(`unexpected value in field ${field}`);
+  }
+}
+
 /** A stored row that doesn't have the expected shape. */
 export class UnreadableRowError extends Error {
   constructor(what: string) {

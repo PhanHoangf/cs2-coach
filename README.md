@@ -39,11 +39,57 @@ The tables are created when the backend starts. Without `DATABASE_URL` or `STEAM
 
 **First start with old data.** If `data/` holds files from an older version (`index.json`, `parsed/`, `steam.json`, `settings.json`, `reports/*.chat.json`), the first start imports them into the database and moves them to `data/legacy-json/`. That folder holds plaintext Steam secrets, so keep it private, and delete it once you have checked that everything is in the new database.
 
-**Lost `STEAM_SECRET_KEY`.** The stored Valve login can no longer be read. With a database tool, set `refresh_token_enc` and `auth_code_enc` to NULL and remove `gc` from `state` in the `steam_state` table. Then reconnect the Valve account by QR and enter the authentication code again. Your library, reviews and sign-in are not affected.
+**Lost `STEAM_SECRET_KEY`.** The stored Valve login can no longer be read. With a database tool, set `refresh_token_enc`, `auth_code_enc`, `gc_connected_at` and `gc_logon_id` to NULL in the `steam_state` table. Then reconnect the Valve account by QR and enter the authentication code again. Your library, reviews and sign-in are not affected.
 
 **Failed parse.** Re-upload a demo whose parse failed to retry it.
 
 Two backends on one database are not supported. Stop `npm run dev` before starting another backend on the same `DATABASE_URL`.
+
+### Upgrading
+
+A new version may change the database on its first start, and there is no automatic way back. **Take the dump before the new version is started.** `npm run dev` restarts the backend when files change, so stop the app before you even update the code.
+
+The commands below are for PowerShell, run from the repo root. `DATABASE_URL` lives in `backend/.env` and is not a shell variable, so the first line reads it from there. (In Git Bash or another POSIX shell, write `url=$(node -e "...")` with the same `node` command, and use `"$url"`.) If `pg_dump` is not found, call it by its full path, for example `& "C:\Program Files\PostgreSQL\17\bin\pg_dump.exe"`.
+
+1. Stop the app (Ctrl+C).
+2. Take the dump. It is saved in your home folder, outside the repo:
+   ```powershell
+   $url = node -e "process.loadEnvFile('backend/.env'); process.stdout.write(process.env.DATABASE_URL)"
+   pg_dump -Fc -f "$HOME/cs2coach-before-relational.dump" "$url"
+   ```
+3. Update the code and start the app.
+
+The dump holds your Steam account data and the encrypted Steam login, so keep it private. With PostgreSQL in Docker and no local client tools:
+```powershell
+docker exec cs2coach-db pg_dump -U postgres -Fc -f /tmp/cs2coach-before-relational.dump cs2coach
+docker cp cs2coach-db:/tmp/cs2coach-before-relational.dump "$HOME/"
+```
+
+**Restore** (to go back to the old version). Stop the app and check out the old code first. Then recreate the database **empty** and load the dump into it. This removes everything in that database, including all changes made since the dump. Use the host, user and database name from your `DATABASE_URL`:
+```powershell
+dropdb -h 127.0.0.1 -U postgres cs2coach
+createdb -h 127.0.0.1 -U postgres cs2coach
+$url = node -e "process.loadEnvFile('backend/.env'); process.stdout.write(process.env.DATABASE_URL)"
+pg_restore -d "$url" "$HOME/cs2coach-before-relational.dump"
+```
+Do not restore over the upgraded database with `pg_restore --clean`: it drops only what is in the dump, so the tables added by the upgrade stay behind and block both the restore and the next upgrade. With Docker, `docker cp` the dump into the container and run the same three tools with `docker exec cs2coach-db ... -U postgres`.
+
+**Disk size.** Typed rows are not compressed like the JSON used before, so expect the database to grow, up to about 2 to 4 times.
+
+**"Could not convert the stored data: table …, row …, field …".** The upgrade found a stored value it does not understand, and stopped without changing anything, so the tables still have their old layout. Look at that row in psql (`psql "$url"`), fix or delete it, and start again. Take the dump first.
+
+| Table in the message | Look at the value | Delete it |
+|---|---|---|
+| `demos` | `SELECT jsonb_pretty(meta) FROM demos WHERE id = '<row>';` | `DELETE FROM demos WHERE id = '<row>';` (also deletes its parsed data and review; upload the file again) |
+| `coach_states` | `SELECT jsonb_pretty(state) FROM coach_states WHERE demo_id = '<row>';` | `DELETE FROM coach_states WHERE demo_id = '<row>';` |
+| `steam_state` | `SELECT jsonb_pretty(state) FROM steam_state;` | `DELETE FROM steam_state;` (sign in and set up Valve matches again) |
+| `valve_matches` (the row is a share code; the data is still in `steam_state`) | `SELECT jsonb_pretty(state #> '{matches,<row>}') FROM steam_state;` | `UPDATE steam_state SET state = state #- '{matches,<row>}';` |
+| `json_import` | `SELECT counts FROM json_import;` | Do not delete it, or old JSON files may be imported again. Fix the field as below. |
+
+`field` is the key inside that value; dots mean nesting (`chat.0.role`). To change one value instead of deleting the row, for example a demo status:
+```sql
+UPDATE demos SET meta = jsonb_set(meta, '{status}', '"error"') WHERE id = '<row>';
+```
 
 ## Map data setup
 The aim stats that depend on line of sight (all but headshot accuracy) need map geometry. Without it a map shows "–" for those five stats and the page says why.
