@@ -148,10 +148,12 @@ export class CoachService {
       const stream = this.client.beta.messages.stream({
         model: MODEL,
         max_tokens: 32000,
-        thinking: { type: 'adaptive' },
+        // A thinking block is only valid under the system prompt it was written with, and the digest
+        // is rebuilt on each request. The API drops the blocks that no longer match.
+        thinking: { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } },
         output_config: { effort },
         // Server-side fallback if the primary model declines.
-        betas: ['server-side-fallback-2026-07-01'],
+        betas: ['server-side-fallback-2026-07-01', 'thinking-binding-controls-2026-08-01'],
         fallbacks: 'default',
         system,
         messages,

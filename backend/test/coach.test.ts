@@ -105,6 +105,26 @@ test('chat appends and leaves reportContent unchanged [TS-66]', async () => {
   assert.equal(second[second.length - 1].content, 'why?');
 });
 
+test('chat on a review whose digest changed asks the API to drop the stale thinking', async () => {
+  const { coach, fake, events, report, chat } = await setup('old');
+  let digest = 'old digest';
+  Object.assign(coach, { system: async () => [{ type: 'text', text: digest }] });
+  const content = [{ type: 'thinking', thinking: 't', signature: 'sig-1' }, { type: 'text', text: 'Review' }];
+  await report('old', content);
+  digest = 'new digest';
+  await chat('old', 'why?', 'Because');
+  const request = fake.requests[1];
+  assert.deepEqual(request.system, [{ type: 'text', text: 'new digest' }]);
+  // The stored blocks go out unchanged: the API decides which ones still match.
+  assert.deepEqual(request.messages[1], { role: 'assistant', content });
+  assert.deepEqual(request.thinking, {
+    type: 'adaptive',
+    block_binding: { prefix_mismatch_behavior: 'drop_block' },
+  });
+  assert.ok(request.betas.includes('thinking-binding-controls-2026-08-01'));
+  assert.equal(events.at(-1), 'done');
+});
+
 test('BUG-5: a review or chat answer that cannot be stored ends with an error, not done [TS-67]', async (t) => {
   const { coach, db, events, report, chat, row } = await setup('locked');
   await report('locked', 'Review');
