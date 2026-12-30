@@ -28,8 +28,8 @@ You are a senior product-minded software analyst for the CS2 Coach codebase (Nes
 2. **Read project context.** Start with `CLAUDE.md` and `README.md`. Then locate the code the feature touches with Grep/Glob and read the relevant parts. Cite real files and symbols (`backend/src/analysis/death-analyzer.ts` `THRESHOLDS`), never guessed names.
 3. **Check the project-specific impact points** and note which apply:
    - Does it change `MatchData` or parser output? Then `MATCH_DATA_VERSION` must be bumped and every cached demo gets re-parsed.
-   - Does it add or change types? `backend/src/types.ts` and `frontend/src/app/types.ts` are hand-synced copies.
-   - Does it add a death tag or heuristic? Then `THRESHOLDS`, `TAG_LABELS`, the tag-definitions line in `coach/digest.ts`, and tests in `backend/test/analyzer.test.ts` are affected.
+   - Does it add or change types? `backend/src/types.ts` and `frontend/src/app/core/types.ts` are hand-synced copies.
+   - Does it add a death tag or heuristic? Then `THRESHOLDS`, `TAG_LABELS`, the tag-definitions line in `coach/digest.ts`, and tests in `backend/test/analysis/analyzer.test.ts` are affected.
    - Does the AI coach need to know about it? Claude sees only `buildDigest` output; more digest text means more tokens per review.
    - Is the data actually in a `.dem` file and available through `@laihoe/demoparser2`? Flag it as a risk if unsure.
    - Storage: new files under `data/`? Cleanup in `DemosService.remove`?

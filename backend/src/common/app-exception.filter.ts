@@ -2,8 +2,8 @@ import { ArgumentsHost, Catch } from '@nestjs/common';
 import { BaseExceptionFilter } from '@nestjs/core';
 import type { Response } from 'express';
 import { DbError, UnreadableRowError } from '../db/errors';
-import { SecretKeyError } from '../steam/secret-crypto';
-import { UnreadableFileError } from '../storage';
+import { SecretKeyError } from '../steam/state/secret-crypto';
+import { UnreadableFileError } from './storage';
 
 /**
  * Everything goes to Nest's default handling, so statuses and bodies stay as they are. The four

@@ -11,8 +11,8 @@ import * as path from 'path';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from '../src/app.module';
 import { ValveMatchRow } from '../src/db/entities';
-import { SteamAuthGuard } from '../src/steam/auth.guard';
-import { emptyState, SteamStore } from '../src/steam/steam-store';
+import { SteamAuthGuard } from '../src/steam/auth/auth.guard';
+import { emptyState, SteamStore } from '../src/steam/state/steam-store';
 import { insertSteam, readSteamRow } from './helpers/rows';
 
 const ME = '76561198000000001';

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import type { ConnectStatus, ValveMatchStatus, ValveMatchView, ValveStatus } from '../src/app/types';
+import type { ConnectStatus, ValveMatchStatus, ValveMatchView, ValveStatus } from '../src/app/core/types';
 import { signedIn, valveStatus } from './support/data';
 import { expect, test, type FakeApi } from './support/fixtures';
 

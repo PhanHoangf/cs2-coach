@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import Anthropic from '@anthropic-ai/sdk';
 import * as fs from 'fs';
 import * as path from 'path';
-import { DIRS } from '../storage';
+import { DIRS } from '../common/storage';
 import { Database, DbError, isDbFailure, toDbError } from '../db/database';
 import { anthropicConfigured } from '../config/env';
 import { DemosService } from '../demos/demos.service';

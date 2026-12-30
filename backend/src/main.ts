@@ -4,10 +4,10 @@ import * as path from 'path';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
-import { useBodyParsers } from './body-parsers';
+import { useBodyParsers } from './common/body-parsers';
 import { DbError, StartupError, UnreadableRowError } from './db/errors';
-import { SecretKeyError } from './steam/secret-crypto';
-import { UnreadableFileError } from './storage';
+import { SecretKeyError } from './steam/state/secret-crypto';
+import { UnreadableFileError } from './common/storage';
 
 // Optional backend/.env (e.g. ANTHROPIC_API_KEY=...)
 const envFile = path.resolve(__dirname, '..', '.env');

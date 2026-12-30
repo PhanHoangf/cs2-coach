@@ -1,9 +1,9 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { ApiService } from '../../api.service';
-import { InsightsResponse, TAG_HELP, TAG_LABELS } from '../../types';
-import { verdict } from '../../verdict';
+import { ApiService } from '../../core/api.service';
+import { InsightsResponse, TAG_HELP, TAG_LABELS } from '../../core/types';
+import { verdict } from '../../shared/verdict';
 
 const prettyMap = (m: string) => m.replace(/^de_/, '').replace(/^\w/, (c) => c.toUpperCase());
 

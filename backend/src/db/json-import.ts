@@ -7,12 +7,12 @@ import { checkDemoMeta, toDemoRow } from '../demos/demo-codec';
 import { checkCoachState, CoachState, writeReview } from '../coach/coach-store';
 import { ShapeError } from './errors';
 import { CoachReviewRow, DemoRow, JsonImportRow, SettingsRow, SteamStateRow } from './entities';
-import { saveMatch } from './match-store';
+import { saveMatch } from '../match-data/match-store';
 import { MATCH_DATA_VERSION } from '../parser/constants';
 import type { MatchData } from '../types';
-import { DATA_DIR, readJson, START_ATTEMPTS, UnreadableFileError } from '../storage';
-import { checkSteamState, emptyState, SteamState, writeSteamState } from '../steam/steam-store';
-import { SECRET_KEY_SETUP_MESSAGE, SecretKeyError, secretKeyState } from '../steam/secret-crypto';
+import { DATA_DIR, readJson, START_ATTEMPTS, UnreadableFileError } from '../common/storage';
+import { checkSteamState, emptyState, SteamState, writeSteamState } from '../steam/state/steam-store';
+import { SECRET_KEY_SETUP_MESSAGE, SecretKeyError, secretKeyState } from '../steam/state/secret-crypto';
 
 const LEGACY_DIR = 'legacy-json';
 

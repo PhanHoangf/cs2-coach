@@ -27,7 +27,7 @@ You are a delivery-focused technical lead for the CS2 Coach codebase (NestJS bac
 
 1. **Load inputs.** Read `docs/<slug>/spec.md`, `docs/<slug>/design.md`, `plan.md` if it exists, `CLAUDE.md`, and both `package.json` files. If you weren't given a slug, Glob `docs/*/design.md` and match it to the request, or return the candidates if it's unclear.
 2. **Verify the ground.** Open the files the design says will change, so the tasks reference real paths and symbols and the starting state is accurate. Check what test infrastructure exists:
-   - backend tests use `node:test` in `backend/test/*.test.ts`, with the `kill()`, `snap()` and `match()` helpers;
+   - backend tests use `node:test` in `backend/test/<area>/*.test.ts`, with the `kill()`, `snap()` and `match()` helpers;
    - UI tests use Playwright in `frontend/e2e/*.spec.ts` with a faked API (`e2e/support/fixtures.ts`, sample data in `e2e/support/data.ts`);
    - only `npm run build` typechecks the backend, because dev mode uses `--transpile-only`.
 3. **Break the work into tasks.** Expand the design's implementation outline into tasks that each fit in one reviewable commit. Follow the dependency order: types and parser, then analysis, backend API, frontend, coach/digest, docs. Each task needs:
@@ -66,7 +66,7 @@ cd backend && npm run dev   +   cd frontend && npm start   # manual E2E at http:
 
 - All task "Done when" criteria are met and every TS-n passes (unit, api and ui run, manual-ui walked through).
 - `backend: npm test` and `npm run build` pass, and `frontend: npm run build` passes with no new warnings.
-- Types changed in `backend/src/types.ts` are mirrored in `frontend/src/app/types.ts`.
+- Types changed in `backend/src/types.ts` are mirrored in `frontend/src/app/core/types.ts`.
 - If parser output changed: `MATCH_DATA_VERSION` is bumped, and existing demos re-parse on restart without errors.
 - If a death tag or heuristic changed: `THRESHOLDS`, `TAG_LABELS`, the tag definitions in `coach/digest.ts` and the analyzer tests are updated.
 - New files under `data/` are removed by `DemosService.remove`.

@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import { BadRequestException, Controller, Delete, Get, Header, Injectable, NotFoundException, Param, PipeTransform, Post, Query, StreamableFile, UploadedFiles, UseInterceptors } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
-import { DIRS } from '../storage';
+import { DIRS } from '../common/storage';
 import { loadWalls } from '../maps/map-walls';
 import { radarPath, radarView } from '../maps/radar';
 import { DemoMeta, DemosService } from './demos.service';

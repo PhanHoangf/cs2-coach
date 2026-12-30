@@ -1,6 +1,6 @@
 import { Database, Tx } from '../db/database';
 import { DemoRow } from '../db/entities';
-import { saveMatch } from '../db/match-store';
+import { saveMatch } from '../match-data/match-store';
 import { MatchData } from '../types';
 import { toDemoRow } from './demo-codec';
 import type { DemoMeta } from './demos.service';

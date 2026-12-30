@@ -1,5 +1,5 @@
 import { test as base, expect, type Page, type Route } from '@playwright/test';
-import type { AuthStatus } from '../../src/app/types';
+import type { AuthStatus } from '../../src/app/core/types';
 import { valveStatus } from './data';
 
 type Reply = { status?: number; json?: unknown };

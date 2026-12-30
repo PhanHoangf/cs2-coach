@@ -1,7 +1,7 @@
 import type {
   AimMetrics, AimResponse, AuthStatus, DeathsResponse, DeathSummary, DeathTag, DemoMeta, InsightsResponse, MatchOverview, PlayerInfo, PlayerSnapshot, PlayerStats, ValveStatus,
-} from '../../src/app/types';
-import { TAG_LABELS } from '../../src/app/types';
+} from '../../src/app/core/types';
+import { TAG_LABELS } from '../../src/app/core/types';
 
 export const DEMO_ID = '3a064b52e02dbaab';
 export const ME = '76561198000000001';

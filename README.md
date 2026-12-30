@@ -164,5 +164,5 @@ No API key? In the AI coach tab, click **Copy prompt for Claude.ai** and paste i
 - `data/` holds the uploaded demos (`demos/`), temporary files (`tmp/`), the report texts (`reports/*.md`) and `legacy-json/`. It is gitignored. Everything else is in the database.
 
 ## Tests
-- `cd backend && npm test` runs all backend tests (`test/*.test.ts`). Each test file imports `test/helpers/temp-data-dir` first, so `DATA_DIR` points to a temp folder and your real `data/` is never touched. They also need `TEST_DATABASE_URL` (see "Database"): each test process creates its own throwaway schema there and drops it afterwards. Tests never connect with `DATABASE_URL`, and refuse to run if both point to the same database.
+- `cd backend && npm test` runs all backend tests (`test/*.test.ts` and `test/<area>/*.test.ts`). Each test file imports `test/helpers/temp-data-dir` first, so `DATA_DIR` points to a temp folder and your real `data/` is never touched. They also need `TEST_DATABASE_URL` (see "Database"): each test process creates its own throwaway schema there and drops it afterwards. Tests never connect with `DATABASE_URL`, and refuse to run if both point to the same database.
 - `cd frontend && npm run e2e` runs the Playwright UI tests. They fake every `/api` call in the browser, so no backend runs. `npm run e2e:typecheck` typechecks them.
