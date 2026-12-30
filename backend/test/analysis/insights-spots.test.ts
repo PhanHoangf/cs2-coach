@@ -41,7 +41,7 @@ test('insights leaves out a death whose snapshot misses the victim, and still co
   assert.equal(demos[0].deaths, 1);
 });
 
-test('the match overview and insights carry the trades, clutches and places of a player', async () => {
+test('the match overview and insights carry the trades, clutches, places and rounds of a player', async () => {
   const kills = [
     kill({ tick: sec(30), victim: MATE, attacker: E1 }),
     kill({ tick: sec(31), victim: E1, attacker: ME, victimSide: 'CT', attackerSide: 'T' }),
@@ -49,25 +49,24 @@ test('the match overview and insights carry the trades, clutches and places of a
   ];
   const trades = { chances: 1, traded: 1, tradedByMates: 0, closeChances: 1, closeTraded: 1, closeUntraded: 0 };
   const clutches = [{ round: 1, side: 'T', versus: 2, kills: 1, won: false }];
+  const places = [
+    { place: 'Mid', side: 'T', kills: 1, deaths: 0 },
+    { place: 'Palace', side: 'T', kills: 0, deaths: 1 },
+  ];
+  const rounds = [{ side: 'T', won: false, buy: 'full', plant: null }];
   const m = aimMatch({ kills });
 
   const [demo] = (await insights({ a: m })).demos;
   assert.deepEqual(demo.trades, trades);
   assert.deepEqual(demo.clutches, clutches);
-  assert.deepEqual(demo.places, [
-    { place: 'Mid', side: 'T', kills: 1, deaths: 0 },
-    { place: 'Palace', side: 'T', kills: 0, deaths: 1 },
-  ]);
+  assert.deepEqual(demo.places, places);
+  assert.deepEqual(demo.rounds, rounds);
 
   const mine = playerStats(m).find((p) => p.steamId === ME)!;
   assert.deepEqual(mine.trades, trades);
   assert.deepEqual(mine.clutches, clutches);
-});
-
-test('insights carries the result of every round of the player', async () => {
-  const { demos } = await insights({ a: aimMatch({}, 2) });
-  const round = { side: 'T', won: false, buy: 'full', plant: null };
-  assert.deepEqual(demos[0].rounds, [round, round]);
+  assert.deepEqual(mine.places, places);
+  assert.deepEqual(mine.rounds, rounds);
 });
 
 test('insights lists where the player\'s own grenades went off, with their side that round', async () => {

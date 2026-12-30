@@ -143,6 +143,8 @@ const stats = (p: PlayerInfo): PlayerStats => ({
   utility: utility(),
   trades: trades(),
   clutches: [],
+  places: [],
+  rounds: [],
   landings: [],
 });
 

@@ -286,6 +286,8 @@ export interface PlayerStats {
   utility: UtilityStats;
   trades: TradeStats;
   clutches: Clutch[];
+  places: PlaceStats[];
+  rounds: RoundResult[];
   landings: UtilityLanding[];
 }
 
