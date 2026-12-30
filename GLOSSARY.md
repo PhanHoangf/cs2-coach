@@ -67,5 +67,9 @@ A round on T side in which the bomb was planted. The same round is a **Retake** 
 Where a grenade went off, not where it was thrown from. A molotov that never burned has none.
 _Avoid_: Throw, detonation (that is the parser's record of it)
 
+**Heat Map**:
+Where the **Viewed Player** spent their time alive in one match, brighter where they stayed longer.
+_Avoid_: Death map (that shows one death)
+
 **Callout**:
 A named place on a map, as the demo gives it.

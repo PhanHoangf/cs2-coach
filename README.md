@@ -9,6 +9,7 @@ Review your CS2 demos without starting the game:
 - **Callout report** (match page, Team play tab): your kills and deaths per place in the match, for both sides or one.
 - **Team play**: how often you trade a teammate's death, how often a close one goes untraded, and your clutches, on the match page (Team play tab, with every player) and over all matches on the Player overview page.
 - **Map briefing** (Today page): what to read before you queue a map you have played: rounds won there, your weaker side, the callouts where you die and kill most, and your most common mistake.
+- **Heat map** (match page, Heat map tab): where you spent your time alive in the match, on the map's radar image, with filters for side and level.
 - **Utility map** (match page, Utility tab): where your grenades landed in the match, on the map's radar image, with filters for side, grenade type and level.
 - **AI coach**: Claude reads the match from your point of view and writes a game-sense review that cites round numbers. You can ask follow-up questions.
 - **Insights**: your death patterns across every demo you've added.
@@ -67,7 +68,7 @@ The commands below are for PowerShell, run from the repo root. `DATABASE_URL` li
 
 Take a new dump before every upgrade, under a new file name so that an earlier dump is kept. This also applies if you already upgraded to the first version of the relational tables.
 
-**First start after the parsed matches moved into tables.** The upgrade drops the old parsed data, so every ready demo is parsed again, once, from its `.dem` file. The demos show as queued or parsing and become ready one at a time. Insights counts only ready demos, so it fills up gradually. A demo whose `.dem` file is no longer in `data/demos/` ends as `error` ("The demo file is missing"); upload the file again. The update that added the utility map parses every demo again in the same way. Your demos, reviews, chats, Valve matches and sign-in are kept.
+**First start after the parsed matches moved into tables.** The upgrade drops the old parsed data, so every ready demo is parsed again, once, from its `.dem` file. The demos show as queued or parsing and become ready one at a time. Insights counts only ready demos, so it fills up gradually. A demo whose `.dem` file is no longer in `data/demos/` ends as `error` ("The demo file is missing"); upload the file again. The updates that added the utility map and the heat map parse every demo again in the same way. Your demos, reviews, chats, Valve matches and sign-in are kept.
 
 The dump holds your Steam account data and the encrypted Steam login, so keep it private. With PostgreSQL in Docker and no local client tools:
 ```powershell
@@ -110,7 +111,7 @@ npm run maps:setup
 ```
 This downloads the geometry once (about 1 minute, 47 MB, needs the network) from awpy-data, checks its sha256 and stores it in `data/maps/`. Then restart the backend: demos parsed without geometry, or with older geometry, are re-parsed on start.
 
-- Radar images: the same command also downloads `images.zip` (3 MB) into `data/maps/radars/`. The Deaths tab then draws each death on the real radar image, like Leetify's 2D replay, and the utility map draws the grenades on it. Without the images the Deaths tab draws a plain outline of the map instead, and the utility map shows only its filters and table.
+- Radar images: the same command also downloads `images.zip` (3 MB) into `data/maps/radars/`. The Deaths tab then draws each death on the real radar image, like Leetify's 2D replay, and the heat map and the utility map draw on it too. Without the images the Deaths tab draws a plain outline of the map instead, and the heat map and utility map show only their filters and figures.
 - Offline: `npm run maps:setup -- --zip <geometry.zip> --manifest <manifest.json> [--images <images.zip>]` installs from files you downloaded yourself. `--manifest <manifest.json> --images <images.zip>` installs only the radar images. All files are on the awpy-data release page.
 - Optional: set `CS2_DIR` in `backend/.env` to your CS2 install folder (read only). Setup then records the game version, and `npm run maps:status` can tell when a CS2 update makes the data stale.
 - `npm run maps:status` prints the installed data and warns when it may be stale. `npm run maps:status -- --online` also checks for a newer awpy-data release. It only warns and never changes anything.

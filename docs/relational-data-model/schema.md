@@ -30,6 +30,7 @@ erDiagram
   parsed_matches ||--o{ detonations : ""
   parsed_matches ||--o{ sightings : ""
   parsed_matches ||--o{ shots : ""
+  parsed_matches ||--o{ positions : ""
 ```
 
 ## Enum types
@@ -223,6 +224,9 @@ Every child table has `demo_id text` and an FK → `parsed_matches.demo_id`. Tic
 ### `shots` (`shots[]`), PK (`demo_id`, `ordinal`)
 `tick integer NN`, `round integer NN`, `shooter text NN`, `weapon text NN`, `speed integer NN`, `pitch double precision NN`, `yaw double precision NN` (0.1°), `ducked boolean NN`.
 
+### `positions` (`ParsedDemo.positions[]`), PK (`demo_id`, `ordinal`)
+`round integer NN`, `player text NN`, `x integer NN`, `y integer NN`, `z integer NN`. One row per living player per second, from freeze end until they die or the round ends, about 7,500 to 13,000 rows per match. Not part of `MatchData`: `loadPositions` reads one player's rows on demand. Added by the migration `1766900000000-positions`.
+
 ## Example queries
 
 Replace `:demo` with a demo id and `:me` with a SteamID64. In psql: `\set demo '''0123456789abcdef'''`.
@@ -286,5 +290,6 @@ SELECT 'kills' AS t, count(*) FROM kills WHERE demo_id = :demo
 UNION ALL SELECT 'kill_snapshots', count(*) FROM kill_snapshots WHERE demo_id = :demo
 UNION ALL SELECT 'hurts', count(*) FROM hurts WHERE demo_id = :demo
 UNION ALL SELECT 'shots', count(*) FROM shots WHERE demo_id = :demo
-UNION ALL SELECT 'sightings', count(*) FROM sightings WHERE demo_id = :demo;
+UNION ALL SELECT 'sightings', count(*) FROM sightings WHERE demo_id = :demo
+UNION ALL SELECT 'positions', count(*) FROM positions WHERE demo_id = :demo;
 ```
