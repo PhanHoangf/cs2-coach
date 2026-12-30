@@ -8,7 +8,8 @@ import { radarPath, radarView } from '../maps/radar';
 import { DemoMeta, DemosService } from './demos.service';
 import { analyzeDeaths } from '../analysis/death-analyzer';
 import { playerStats, summarizeDeaths } from '../analysis/aggregate';
-import { AimSamples, collectAimSamples, hasAimData, matchAim, summarizeAim } from '../analysis/aim';
+import { hasAimData, matchAim } from '../analysis/aim';
+import { PlayerReport, playerReport, pooledReport } from '../analysis/player-report';
 import { InsightsResponse, MatchData } from '../types';
 import { ResolvePlayerPipe } from '../settings/resolve-player.pipe';
 
@@ -96,9 +97,8 @@ export class DemosController {
   /** Death patterns across every parsed demo you appear in. */
   @Get('insights')
   async insights(@Query('steamId', ResolvePlayerPipe) sid: string): Promise<InsightsResponse> {
-    const all = [];
+    const reports: PlayerReport[] = [];
     const perDemo: InsightsResponse['demos'] = [];
-    const pool: AimSamples[] = [];
     const reanalysing: InsightsResponse['reanalysing'] = [];
     const noMapData: InsightsResponse['noMapData'] = [];
     for (const id of this.demos.readyIds()) {
@@ -116,17 +116,14 @@ export class DemosController {
         reanalysing.push({ id, map: m.map ?? null });
         continue;
       }
-      const d = analyzeDeaths(m, sid);
-      all.push(...d);
-      const me = playerStats(m).find((p) => p.steamId === sid);
-      const samples = collectAimSamples(m, sid);
-      pool.push(samples);
+      const report = playerReport(m, sid);
+      reports.push(report);
       const mapData = m.geometryId !== null;
       if (!mapData) noMapData.push({ id, map: m.map ?? null });
       perDemo.push({
         mapData,
-        id, map: m.map, playedAt: meta.playedAt ?? meta.uploadedAt, deaths: d.length, kills: me?.kills ?? 0, adr: me?.adr ?? 0,
-        summary: summarizeDeaths(d), aim: summarizeAim([samples]).overall,
+        id, map: m.map, playedAt: meta.playedAt ?? meta.uploadedAt, deaths: report.deaths.length,
+        kills: report.stats?.kills ?? 0, adr: report.stats?.adr ?? 0, summary: report.summary, aim: report.aim!.overall,
       });
     }
     for (const meta of this.demos.list()) {
@@ -134,6 +131,6 @@ export class DemosController {
         reanalysing.push({ id: meta.id, map: meta.map ?? null });
       }
     }
-    return { steamId: sid, demos: perDemo, summary: summarizeDeaths(all), aim: pool.length ? summarizeAim(pool) : null, reanalysing, noMapData };
+    return { steamId: sid, demos: perDemo, ...pooledReport(reports), reanalysing, noMapData };
   }
 }

@@ -11,35 +11,9 @@ import type {
   WeaponClass,
 } from '../types';
 import { MATCH_DATA_VERSION } from '../parser/constants';
+import { WEAPON_CLASSES, weaponClass } from '../parser/weapons';
 
-const classes: Record<WeaponClass, string[]> = {
-  rifle: ['ak47', 'm4a1', 'm4a1_silencer', 'famas', 'galilar', 'aug', 'sg556'],
-  sniper: ['awp', 'ssg08'],
-  pistol: [
-    'glock',
-    'hkp2000',
-    'usp_silencer',
-    'p250',
-    'fiveseven',
-    'tec9',
-    'cz75a',
-    'deagle',
-    'revolver',
-    'elite',
-  ],
-  smg: ['mac10', 'mp9', 'mp7', 'mp5sd', 'ump45', 'p90', 'bizon'],
-  other: ['nova', 'xm1014', 'sawedoff', 'mag7', 'negev', 'm249', 'g3sg1', 'scar20'],
-};
-
-/** Weapon class by name. Fire names and hurt names are both keys. */
-export const WEAPON_CLASS: Record<string, WeaponClass> = Object.fromEntries(
-  Object.entries(classes).flatMap(([cls, names]) => names.map((n) => [n, cls as WeaponClass])),
-);
-
-/** Plain lookup. Knives, grenades, inferno, c4, taser, world and unknown return null. */
-export function weaponClass(w: string): WeaponClass | null {
-  return Object.prototype.hasOwnProperty.call(WEAPON_CLASS, w) ? WEAPON_CLASS[w] : null;
-}
+export { WEAPON_CLASS, weaponClass } from '../parser/weapons';
 
 /** In-game display name (`active_weapon_name`) with case and punctuation removed -> fire name. */
 const LABEL_TO_FIRE: Record<string, string> = {
@@ -529,7 +503,7 @@ function metrics(s: AimSamples): AimMetrics {
 /** Pools raw samples (never medians of medians) and summarizes overall and per weapon class. */
 export function summarizeAim(samples: AimSamples[]): AimBreakdown {
   const byClass: Partial<Record<WeaponClass, AimMetrics>> = {};
-  for (const cls of Object.keys(classes) as WeaponClass[]) {
+  for (const cls of Object.keys(WEAPON_CLASSES) as WeaponClass[]) {
     const p = pooled(samples, cls);
     if (
       p.placement.length +

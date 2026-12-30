@@ -16,3 +16,16 @@ One stored message of a **Coach Review**: the report, a question or an answer.
 **Coach Exchange**:
 One request to the coach and its answer, from asking to a stored result or a failure. A report exchange stores one **Coach Turn**, and a chat exchange stores two.
 _Avoid_: Coach turn, round (that is a round of the match)
+
+### Deaths
+
+**Death Tag**:
+A heuristic reason attached to one death of a player, such as untraded or isolated. It is evidence, not proof.
+
+**Trade**:
+A kill of the killer by the victim's side soon enough to count as an answer to the death.
+_Avoid_: Refrag
+
+**Opening Death**:
+The first death of a round. Its kill is the opening kill.
+_Avoid_: First blood, entry death

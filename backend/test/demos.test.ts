@@ -675,7 +675,7 @@ test('demos: uploading the same file twice gives one demo [TS-61]', async () => 
 });
 
 test('demos: the parser does not open the database [TS-62]', () => {
-  for (const f of ['parse-child.ts', 'parse-runner.ts', 'parse-demo.ts']) {
+  for (const f of ['parse-child.ts', 'parse-runner.ts', 'parse-demo.ts', 'demo-source.ts']) {
     const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'parser', f), 'utf8');
     assert.doesNotMatch(src, /typeorm|\/db\/|from 'pg'|require\('pg'\)|DATABASE_URL/, f);
   }

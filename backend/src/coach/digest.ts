@@ -1,7 +1,8 @@
 import { AnalyzedDeath, MatchData, Side } from '../types';
-import { analyzeDeaths, TAG_LABELS, THRESHOLDS } from '../analysis/death-analyzer';
-import { playerStats, summarizeDeaths } from '../analysis/aggregate';
-import { collectAimSamples, hasAimData, summarizeAim } from '../analysis/aim';
+import { ALL_TAGS, DEATH_TAGS } from '../analysis/death-tags';
+import { playerStats } from '../analysis/aggregate';
+import { collectAimSamples, summarizeAim } from '../analysis/aim';
+import { playerReport } from '../analysis/player-report';
 
 const mmss = (sec: number) => {
   const s = Math.max(0, Math.round(sec));
@@ -23,9 +24,8 @@ export function buildDigest(m: MatchData, steamId: string): string {
   if (!me) throw new Error('Player not in this match');
   const name = (s: string | null) => (s ? m.players.find((p) => p.steamId === s)?.name ?? '?' : 'world');
   const stats = playerStats(m);
-  const deaths = analyzeDeaths(m, steamId);
+  const { deaths, summary, aim } = playerReport(m, steamId);
   const deathByRound = new Map<number, AnalyzedDeath>(deaths.map((d) => [d.round, d]));
-  const summary = summarizeDeaths(deaths);
   const last = m.rounds[m.rounds.length - 1];
   const myScore = me.team === 'A' ? last.scoreA : last.scoreB;
   const theirScore = me.team === 'A' ? last.scoreB : last.scoreA;
@@ -42,8 +42,8 @@ export function buildDigest(m: MatchData, steamId: string): string {
     lines.push(`| ${s.name}${s.steamId === steamId ? ' (YOU)' : ''} | ${s.team === me.team ? 'mine' : 'enemy'} | ${s.kills} | ${s.deaths} | ${s.assists} | ${s.adr} | ${s.hsPct} | ${s.openingKills}/${s.openingDeaths} | ${s.tradedDeathPct} | ${s.utilityThrown} |`);
   }
   lines.push('');
-  if (hasAimData(m)) {
-    const own = summarizeAim([collectAimSamples(m, steamId)]).overall;
+  if (aim) {
+    const own = aim.overall;
     const all = summarizeAim(m.players.map((p) => collectAimSamples(m, p.steamId))).overall;
     const val = (v: number | null, fmt: (n: number) => string) => (v == null ? 'n/a' : fmt(v));
     const deg = (n: number) => `${n.toFixed(1)}°`;
@@ -63,13 +63,13 @@ export function buildDigest(m: MatchData, steamId: string): string {
     Object.entries(summary.tagCounts)
       .filter(([, n]) => n > 0)
       .sort((a, b) => b[1] - a[1])
-      .map(([t, n]) => `${TAG_LABELS[t as keyof typeof TAG_LABELS]}: ${n}`)
+      .map(([t, n]) => `${DEATH_TAGS[t as keyof typeof DEATH_TAGS].label}: ${n}`)
       .join('; ') || 'none',
   );
   lines.push(`Deadliest places: ${summary.byPlace.slice(0, 6).map((p) => `${p.place} (${p.deaths})`).join(', ') || 'n/a'}.`);
   lines.push(`Deaths by time into round: ${summary.byTime.map((b) => `${b.bucket}: ${b.deaths}`).join(', ')}.`);
   lines.push('');
-  lines.push(`Tag definitions: untraded = no teammate killed the killer within 5s; isolated = nearest living teammate >900 units away; crossfire = damaged by 2+ enemies in last 3s; flashed = blinded by an enemy flash in the 2s before death; team_flashed = blinded by a teammate\'s or own flash in the 2s before death; opening = first death of the round; early = <20s into round; late = CT death in last 15s with no plant; moving = running >110u/s while killer was still; unused_util = died holding 2+ grenades with none thrown that round; eco_loss = had equipment worth at least $${THRESHOLDS.ecoMinValue} and >2x the killer\'s equipment value.`);
+  lines.push(`Tag definitions: ${ALL_TAGS.map((t) => `${t} = ${DEATH_TAGS[t].definition}`).join('; ')}.`);
   lines.push('');
   lines.push('## Round by round');
 

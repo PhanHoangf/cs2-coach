@@ -5,12 +5,13 @@ import * as path from 'path';
 import { DIRS } from '../storage';
 import { Database, isDbFailure, toDbError } from '../db/database';
 import { DemoRow } from '../db/entities';
-import { loadMatch, readParsedIndex, saveMatch } from '../db/match-store';
-import { MATCH_DATA_VERSION } from '../parser/parse-demo';
+import { loadMatch, readParsedIndex } from '../db/match-store';
+import { MATCH_DATA_VERSION } from '../parser/constants';
 import { geometryId, geometryPath } from '../parser/los/map-geometry';
 import { startParse } from '../parser/parse-runner';
 import { MatchData } from '../types';
-import { fromDemoRow, toDemoRow } from './demo-codec';
+import { fromDemoRow } from './demo-codec';
+import { DemoWriter } from './demo-writer';
 
 export interface DemoMeta {
   id: string;
@@ -63,16 +64,11 @@ export class DemosService {
   /** Replaced in tests. */
   protected startParse = startParse;
 
-  // The demo writer (ADR-5): memory is the truth, the database follows.
-  private dirty = new Set<string>();
-  private purge = new Set<string>();
-  private gen = new Map<string, number>();
-  private writer: Promise<void> = Promise.resolve();
-  private flushQueued = false;
-  /** Set while a failed save waits for its next try. */
-  private saveTimer?: NodeJS.Timeout;
+  private readonly writer: DemoWriter;
 
-  constructor(private readonly db: Database) {}
+  constructor(private readonly db: Database) {
+    this.writer = new DemoWriter(db, (id) => this.index[id]);
+  }
 
   /** Loads the index and re-queues interrupted or outdated parses. Loads no MatchData (FR-19). */
   static async open<T extends DemosService>(this: new (db: Database) => T, db: Database): Promise<T> {
@@ -116,7 +112,7 @@ export class DemosService {
           this.enqueue(m.id);
         else if (typeof p.rankType === 'number' && m.rankType !== p.rankType) {
           m.rankType = p.rankType;
-          this.markDirty(m.id);
+          this.writer.changed(m.id);
         }
       }
     }
@@ -142,7 +138,7 @@ export class DemosService {
     const dest = path.join(DIRS.demos, `${id}.dem`);
     if (this.index[id] && fs.existsSync(dest)) {
       fs.rmSync(tmpPath, { force: true });
-      if (mergeExtra(this.index[id], extra, false)) this.markDirty(id);
+      if (mergeExtra(this.index[id], extra, false)) this.writer.changed(id);
       if (this.index[id].status === 'error') this.enqueue(id);
       return this.index[id];
     }
@@ -167,8 +163,7 @@ export class DemosService {
       fs.rmSync(f, { force: true });
     delete this.index[id];
     this.cache.delete(id);
-    this.purge.add(id);
-    this.markDirty(id);
+    this.writer.deleted(id);
   }
 
   async match(id: string): Promise<MatchData> {
@@ -196,20 +191,16 @@ export class DemosService {
     return this.list().filter((m) => m.status === 'ready').map((m) => m.id);
   }
 
-  /** Resolves when the writer is idle. A pending retry timer doesn't count. */
-  async whenWritten(): Promise<void> {
-    let w: Promise<void>;
-    do {
-      w = this.writer;
-      await w;
-    } while (w !== this.writer);
+  /** Resolves when everything written so far is stored or waiting for a retry. */
+  whenWritten(): Promise<void> {
+    return this.writer.idle();
   }
 
   private enqueue(id: string) {
     const m = this.index[id];
     m.status = 'queued';
     delete m.error;
-    this.markDirty(id);
+    this.writer.changed(id);
     // The catch keeps one failure from stopping the queue.
     this.queue = this.queue.then(() => this.parse(id)).catch((e) => console.error(`Could not save the result of ${id}:`, e));
   }
@@ -219,12 +210,12 @@ export class DemosService {
     // A demo that was deleted and uploaded again while queued has two entries in the queue.
     if (m?.status !== 'queued') return;
     m.status = 'parsing';
-    this.markDirty(id);
+    this.writer.changed(id);
     const file = path.join(DIRS.demos, `${id}.dem`);
     if (!fs.existsSync(file)) {
       m.status = 'error';
       m.error = `The demo file is missing (data/demos/${id}.dem). Upload it again.`;
-      this.markDirty(id);
+      this.writer.changed(id);
       return;
     }
     const started = Date.now();
@@ -244,112 +235,50 @@ export class DemosService {
       m.status = 'error';
       m.error = String(error?.message ?? error);
       console.error(`Parse failed for ${id}:`, error);
-      this.markDirty(id);
+      this.writer.changed(id);
       return;
     }
-    const result = data;
-    // On the writer chain, so the next parse waits and only one MatchData is pending.
-    await this.onWriter(() => this.saveResult(id, m, result, Date.now() - started));
+    // Awaited, so the next parse waits and only one MatchData is pending.
+    await this.saveResult(id, m, data, Date.now() - started);
   }
 
-  /** Never throws: a failed save turns the demo into an error, which the writer then stores. */
-  private async saveResult(id: string, m: DemoMeta, data: MatchData, parseMs: number) {
-    if (this.index[id] !== m) return;
-    try {
-      const last = data.rounds[data.rounds.length - 1];
-      const fields: Partial<DemoMeta> = {
-        status: 'ready',
-        parseMs,
-        map: data.map,
-        rounds: data.rounds.length,
-        scoreA: last.scoreA,
-        scoreB: last.scoreB,
-        teamA: data.players.filter((p) => p.team === 'A').map((p) => p.steamId),
-        teamB: data.players.filter((p) => p.team === 'B').map((p) => p.steamId),
-      };
-      const rankType = typeof data.rankType === 'number' ? data.rankType : undefined;
-      const purged = this.purge.has(id);
-      const g = this.gen.get(id);
-      const next: DemoMeta = { ...m, ...fields };
-      if (rankType !== undefined) next.rankType = rankType;
-      else delete next.rankType;
-      await this.db.tx(async (t) => {
-        const demos = t.em.getRepository(DemoRow);
-        if (purged) await demos.delete({ id });
-        await demos.upsert(toDemoRow(next), ['id']);
-        await saveMatch(t.em, data);
-        t.afterCommit(() => {
-          Object.assign(m, fields);
-          if (rankType !== undefined) m.rankType = rankType;
-          else delete m.rankType;
+  /** Never rejects: a failed save turns the demo into an error, which the writer then stores. */
+  private saveResult(id: string, m: DemoMeta, data: MatchData, parseMs: number): Promise<void> {
+    return this.writer.saveParsed(
+      id,
+      () => {
+        if (this.index[id] !== m) return null;
+        const last = data.rounds[data.rounds.length - 1];
+        const fields: Partial<DemoMeta> = {
+          status: 'ready',
+          parseMs,
+          map: data.map,
+          rounds: data.rounds.length,
+          scoreA: last.scoreA,
+          scoreB: last.scoreB,
+          teamA: data.players.filter((p) => p.team === 'A').map((p) => p.steamId),
+          teamB: data.players.filter((p) => p.team === 'B').map((p) => p.steamId),
+        };
+        const rankType = typeof data.rankType === 'number' ? data.rankType : undefined;
+        const apply = (meta: DemoMeta) => {
+          Object.assign(meta, fields);
+          if (rankType !== undefined) meta.rankType = rankType;
+          else delete meta.rankType;
+          return meta;
+        };
+        const committed = () => {
+          apply(m);
           this.cache.delete(id);
-          // A remove() during the transaction keeps its purge.
-          if (purged && this.index[id] === m) this.purge.delete(id);
-          if (this.gen.get(id) === g) this.dirty.delete(id);
-        });
-      });
-    } catch (e: any) {
-      m.status = 'error';
-      m.error = 'Could not save the parsed match: ' + String(e?.message ?? e);
-      console.error(`Could not save the parsed match of ${id}: ${e?.message}`);
-      this.markDirty(id);
-    }
-  }
-
-  private markDirty(id: string) {
-    this.gen.set(id, (this.gen.get(id) ?? 0) + 1);
-    this.dirty.add(id);
-    this.scheduleFlush();
-  }
-
-  /** Runs `fn` after everything that is on the writer chain. */
-  private onWriter<T>(fn: () => Promise<T>): Promise<T> {
-    const p = this.writer.then(fn);
-    this.writer = p.then(
-      () => {},
-      () => {},
+        };
+        return { next: apply({ ...m }), data, committed };
+      },
+      (e) => {
+        m.status = 'error';
+        m.error = 'Could not save the parsed match: ' + e.message;
+        console.error(`Could not save the parsed match of ${id}: ${e.message}`);
+        this.writer.changed(id);
+      },
     );
-    return p;
-  }
-
-  private scheduleFlush() {
-    clearTimeout(this.saveTimer);
-    if (this.flushQueued) return;
-    this.flushQueued = true;
-    void this.onWriter(() => {
-      this.flushQueued = false;
-      return this.flush();
-    });
-  }
-
-  /** Never throws: the index in memory is what counts, so a failed save only delays the write. */
-  private async flush() {
-    const ids = new Set([...this.purge, ...this.dirty]);
-    let failed = false;
-    for (const id of ids) {
-      const g = this.gen.get(id);
-      try {
-        await this.db.tx(async (t) => {
-          const demos = t.em.getRepository(DemoRow);
-          const purge = this.purge.has(id);
-          if (purge) await demos.delete({ id });
-          const meta = this.index[id];
-          if (meta) await demos.upsert(toDemoRow(meta), ['id']);
-          t.afterCommit(() => {
-            if (this.gen.get(id) !== g) return;
-            if (purge) this.purge.delete(id);
-            this.dirty.delete(id);
-          });
-        });
-      } catch (e: any) {
-        console.error(`Could not save demo ${id}, trying again in a second: ${e?.message}`);
-        failed = true;
-      }
-    }
-    if (failed) {
-      this.saveTimer = setTimeout(() => this.scheduleFlush(), 1000);
-      this.saveTimer.unref();
-    }
   }
 }
 

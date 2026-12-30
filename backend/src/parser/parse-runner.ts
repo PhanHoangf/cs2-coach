@@ -1,7 +1,7 @@
 import { spawn } from 'child_process';
 import * as path from 'path';
 import { MatchData } from '../types';
-import { MATCH_DATA_VERSION } from './parse-demo';
+import { MATCH_DATA_VERSION } from './constants';
 
 export const PARSE_TIMEOUT_MS = 5 * 60_000;
 
