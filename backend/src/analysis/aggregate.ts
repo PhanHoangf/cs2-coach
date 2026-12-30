@@ -1,4 +1,4 @@
-import { AnalyzedDeath, DeathSummary, DeathTag, MatchData, PlayerStats } from '../types';
+import { AnalyzedDeath, DeathSpot, DeathSummary, DeathTag, MatchData, PlayerStats } from '../types';
 import { ALL_TAGS } from './death-tags';
 import { cappedDamage, openingKills, sideInRound, tradeOf } from './match-facts';
 import { utilityStats } from './utility';
@@ -27,6 +27,14 @@ export function summarizeDeaths(deaths: AnalyzedDeath[]): DeathSummary {
     bySide,
     byTime: buckets.map(({ bucket, deaths }) => ({ bucket, deaths })),
   };
+}
+
+/** Where each death happened. A death whose snapshot misses the victim has no position and is left out. */
+export function deathSpots(deaths: AnalyzedDeath[]): DeathSpot[] {
+  return deaths.flatMap(({ snapshot, victimSteamId, side, place, tags }) => {
+    const victim = snapshot.find((p) => p.steamId === victimSteamId);
+    return victim ? [{ x: victim.x, y: victim.y, z: victim.z, side, place, tags }] : [];
+  });
 }
 
 export function playerStats(match: MatchData): PlayerStats[] {

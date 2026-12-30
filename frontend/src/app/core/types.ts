@@ -223,6 +223,13 @@ export interface AnalyzedDeath {
   victimSteamId: string;
 }
 
+/** Where one death of the player happened. `place` is empty when the demo names none. */
+export interface DeathSpot extends Pos {
+  side: Side;
+  place: string;
+  tags: DeathTag[];
+}
+
 export interface PlayerStats {
   steamId: string;
   name: string;
@@ -352,7 +359,10 @@ export interface InsightsResponse {
     aim: AimMetrics;
     mapData: boolean;
     utility: UtilityStats;
+    spots: DeathSpot[];
   }[];
+  /** Radar placement of every map in `demos`, or null when the map has no radar image installed. */
+  radars: Record<string, RadarView | null>;
   summary: DeathSummary;
   aim: AimBreakdown | null; // pooled raw samples over the listed demos
   reanalysing: { id: string; map: string | null }[];

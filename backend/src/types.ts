@@ -1,4 +1,5 @@
 // Shared data model. The frontend keeps a copy in frontend/src/app/core/types.ts.
+import type { RadarView } from './maps/radar';
 
 export type Side = 'T' | 'CT';
 
@@ -179,7 +180,10 @@ export interface InsightsResponse {
     aim: AimMetrics;
     mapData: boolean;
     utility: UtilityStats;
+    spots: DeathSpot[];
   }[];
+  /** Radar placement of every map in `demos`, or null when the map has no radar image installed. */
+  radars: Record<string, RadarView | null>;
   summary: DeathSummary;
   aim: AimBreakdown | null; // pooled raw samples over the listed demos
   reanalysing: { id: string; map: string | null }[];
@@ -242,6 +246,13 @@ export interface AnalyzedDeath {
   tradedBy: string | null;
   snapshot: PlayerSnapshot[];
   victimSteamId: string;
+}
+
+/** Where one death of the player happened. `place` is empty when the demo names none. */
+export interface DeathSpot extends Pos {
+  side: Side;
+  place: string;
+  tags: DeathTag[];
 }
 
 export interface PlayerStats {

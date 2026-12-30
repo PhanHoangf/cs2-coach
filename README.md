@@ -4,6 +4,7 @@ Review your CS2 demos without starting the game:
 
 - **My deaths**: every death tagged with why it likely happened (untraded, isolated, crossfired, flashed by enemy or by your own team, opening, early/late, moving, unused utility, lost to a cheaper buy, never saw the killer), shown with a top-down freeze frame of everyone's position.
 - **Aim stats**: crosshair placement, time to damage, accuracy (enemy in sight), spray accuracy, headshot accuracy and counter-strafing, per weapon class and compared with the other players, on the match page (Aim tab) and pooled across demos in Insights.
+- **Death heatmap** (Leak map page): where you die on each map, drawn on the radar image, with filters for side and death tag and a table of the worst spots.
 - **Utility report**: enemies and teammates flashed, how long they were blind, flashes that led to kills, and HE and molotov damage, for every player on the match page (Utility tab) and per match and map on the Player overview page.
 - **AI coach**: Claude reads the match from your point of view and writes a game-sense review that cites round numbers. You can ask follow-up questions.
 - **Insights**: your death patterns across every demo you've added.
@@ -105,7 +106,7 @@ npm run maps:setup
 ```
 This downloads the geometry once (about 1 minute, 47 MB, needs the network) from awpy-data, checks its sha256 and stores it in `data/maps/`. Then restart the backend: demos parsed without geometry, or with older geometry, are re-parsed on start.
 
-- Radar images: the same command also downloads `images.zip` (3 MB) into `data/maps/radars/`. The Deaths tab then draws each death on the real radar image, like Leetify's 2D replay. Without the images it draws a plain outline of the map instead.
+- Radar images: the same command also downloads `images.zip` (3 MB) into `data/maps/radars/`. The Deaths tab then draws each death on the real radar image, like Leetify's 2D replay, and the Leak map draws its death heatmap on it. Without the images the Deaths tab draws a plain outline of the map instead, and the heatmap shows only its filters and table.
 - Offline: `npm run maps:setup -- --zip <geometry.zip> --manifest <manifest.json> [--images <images.zip>]` installs from files you downloaded yourself. `--manifest <manifest.json> --images <images.zip>` installs only the radar images. All files are on the awpy-data release page.
 - Optional: set `CS2_DIR` in `backend/.env` to your CS2 install folder (read only). Setup then records the game version, and `npm run maps:status` can tell when a CS2 update makes the data stale.
 - `npm run maps:status` prints the installed data and warns when it may be stale. `npm run maps:status -- --online` also checks for a newer awpy-data release. It only warns and never changes anything.

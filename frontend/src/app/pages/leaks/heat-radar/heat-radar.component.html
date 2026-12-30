@@ -1,0 +1,18 @@
+<canvas
+  #c
+  role="img"
+  [attr.aria-label]="label()"
+  class="block aspect-square w-full rounded-lg bg-[#0b0e11]"
+></canvas>
+<div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+  Fewer
+  <span
+    aria-hidden="true"
+    class="h-2 w-40 max-w-[35%] rounded-full"
+    [style.background]="legend"
+  ></span>
+  More deaths
+  <span class="ml-auto flex items-center gap-1.5">
+    <span aria-hidden="true" class="size-1.5 rounded-full bg-white"></span>one death
+  </span>
+</div>

@@ -3,10 +3,11 @@ import { RouterLink } from '@angular/router';
 import { byMap, deathsByTime, injectInsights, worstSpot } from '../../shared/insights';
 import { prettyMap } from '../../shared/map-format';
 import { weakerSide } from '../../shared/verdict';
+import { DeathHeatmapComponent } from './death-heatmap/death-heatmap.component';
 
 @Component({
   selector: 'app-leaks',
-  imports: [RouterLink],
+  imports: [DeathHeatmapComponent, RouterLink],
   templateUrl: './leaks.component.html',
 })
 export class LeaksComponent {

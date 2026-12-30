@@ -172,9 +172,9 @@ export function aimNoMapData(steamId: string): AimResponse {
 export function insights(matches: number): InsightsResponse {
   const demos = Array.from({ length: matches }, (_, i) => ({
     id: `demo${i}`, map: 'de_mirage', playedAt: '2026-12-01T10:00:00.000Z', deaths: 13, kills: 10, adr: 80, summary: summary(13),
-    aim: emptyMetrics(), mapData: true, utility: utility(),
+    aim: emptyMetrics(), mapData: true, utility: utility(), spots: [],
   }));
-  return { rules, steamId: ME, demos, summary: summary(13 * matches), aim: null, reanalysing: [], noMapData: [] };
+  return { rules, steamId: ME, demos, radars: {}, summary: summary(13 * matches), aim: null, reanalysing: [], noMapData: [] };
 }
 
 export function insightsWithAim(): InsightsResponse {
@@ -245,7 +245,7 @@ export function richInsights(): InsightsResponse {
     ];
     return {
       id: `demo${i}`, map, playedAt: `2026-12-${String(i + 1).padStart(2, '0')}T10:00:00.000Z`,
-      deaths: 10, kills: 8 + (i % 5), adr: 70 + i, summary: s, aim: aimMetrics(), mapData: true, utility: utility(),
+      deaths: 10, kills: 8 + (i % 5), adr: 70 + i, summary: s, aim: aimMetrics(), mapData: true, utility: utility(), spots: [],
     };
   });
   const total = emptySummary();
@@ -263,7 +263,7 @@ export function richInsights(): InsightsResponse {
   }
   total.byPlace.sort((a, b) => b.deaths - a.deaths);
   return {
-    rules, steamId: ME, demos, summary: total, aim: { overall: aimMetrics(), byClass: { rifle: aimMetrics() } }, reanalysing: [], noMapData: [],
+    rules, steamId: ME, demos, radars: {}, summary: total, aim: { overall: aimMetrics(), byClass: { rifle: aimMetrics() } }, reanalysing: [], noMapData: [],
   };
 }
 
