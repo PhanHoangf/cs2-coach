@@ -20,7 +20,8 @@ import {
   type CoachState,
   type StoredBlock,
 } from '../src/coach/coach-store';
-import { CoachService, type StreamSink } from '../src/coach/coach.service';
+import { CoachService } from '../src/coach/coach.service';
+import { FakeModel, coachMatch } from './helpers/fake-model';
 import { openDatabase, StartupError, UnreadableRowError, type Database } from '../src/db/database';
 import {
   bigintNumber,
@@ -407,40 +408,25 @@ async function withReview(review: CoachState | null = REVIEW) {
   return db;
 }
 
-/** A coach whose Claude answers with `fake.answers` in order, after `fake.gate`. */
+/** A coach whose model answers with `answers` in order, after `fake.gate`. */
 function fakeCoach(db: Database, answers: StoredBlock[][]) {
-  const coach = new CoachService(
-    { match: async () => ({ players: [{ steamId: ME }] }) } as any,
-    db,
-  );
-  const fake = { requests: [] as any[], gate: null as Promise<void> | null };
-  Object.assign(coach, {
-    system: async () => [],
-    client: {
-      beta: {
-        messages: {
-          stream: (req: any) => {
-            const content = answers[fake.requests.length];
-            fake.requests.push(JSON.parse(JSON.stringify(req)));
-            return {
-              on: () => {},
-              finalMessage: async () => {
-                await fake.gate;
-                return { stop_reason: 'end_turn', model: 'm', usage: {}, content };
-              },
-            };
-          },
-        },
-      },
-    },
-  });
+  const fake = new FakeModel();
+  fake.queue = [...answers];
+  const coach = new CoachService({ match: async () => coachMatch(ME) } as any, db, fake);
   const events: string[] = [];
-  const sink: StreamSink = {
-    text: () => {},
-    done: () => events.push('done'),
-    error: (message) => events.push(message),
+  /** Runs one exchange and records `done` or its error message. */
+  const record = (exchange: Promise<unknown>) =>
+    exchange.then(
+      () => void events.push('done'),
+      (e: Error) => void events.push(e.message),
+    );
+  return {
+    coach,
+    fake,
+    events,
+    report: (id: string) => record(coach.report(id, ME, () => {})),
+    chat: (id: string, question: string) => record(coach.chat(id, question, () => {})),
   };
-  return { coach, fake, events, sink };
 }
 
 const coachRows = async (db: Database) => ({
@@ -474,7 +460,7 @@ test('relational: a review reads back unchanged, unknown blocks through raw [RDM
 test('relational: a chat answer appends two turns and replays the stored content [RDM-TS-10]', async () => {
   const db = await withReview(null);
   const answer = (text: string) => [{ type: 'text', text }] as StoredBlock[];
-  const { coach, fake, events, sink } = fakeCoach(db, [
+  const { coach, fake, events, report, chat } = fakeCoach(db, [
     REVIEW.reportContent,
     answer('answer 1'),
     answer('answer 2'),
@@ -482,10 +468,10 @@ test('relational: a chat answer appends two turns and replays the stored content
   const turns = () =>
     db.repo(CoachTurnRow).find({ where: { demoId: META_MIN.id }, order: { ordinal: 'ASC' } });
 
-  await coach.report(META_MIN.id, ME, sink);
+  await report(META_MIN.id);
   const [reportTurn] = await turns();
-  await coach.chat(META_MIN.id, 'q1', sink);
-  await coach.chat(META_MIN.id, 'q2', sink);
+  await chat(META_MIN.id, 'q1');
+  await chat(META_MIN.id, 'q2');
 
   assert.deepEqual(events, ['done', 'done', 'done']);
   const after = await turns();
@@ -539,10 +525,10 @@ test('relational: an unreadable review is reported and never replaced [RDM-TS-11
     await damage(db);
     const stored = () => Promise.all(COACH_TABLES.map((t) => readTable(db.schema, t)));
     const before = await stored();
-    const { coach, fake, events, sink } = fakeCoach(db, []);
+    const { coach, fake, events, report } = fakeCoach(db, []);
 
     await assert.rejects(coach.view(demoId), UnreadableRowError, name);
-    await coach.report(demoId, ME, sink);
+    await report(demoId);
     assert.equal(events.length, 1, name);
     assert.match(events[0], /stored review.*damaged/, name);
     assert.equal(fake.requests.length, 0, name);
@@ -559,7 +545,7 @@ test('relational: concurrent chat saves do not lose a turn [RDM-TS-12]', async (
   const gate = new Promise<void>((r) => (open = r));
   for (const c of coaches) c.fake.gate = gate;
 
-  const chats = coaches.map((c, i) => c.coach.chat(META_MIN.id, `question ${i}`, c.sink));
+  const chats = coaches.map((c, i) => c.chat(META_MIN.id, `question ${i}`));
   const end = Date.now() + 5000;
   while (coaches.some((c) => !c.fake.requests.length) && Date.now() < end) {
     await new Promise((r) => setTimeout(r, 10));
@@ -579,17 +565,17 @@ test('relational: concurrent chat saves do not lose a turn [RDM-TS-12]', async (
 test('relational: a chat answer for a regenerated review is not saved [RDM-TS-12]', async () => {
   const db = await withReview();
   const content = [{ type: 'text', text: 'answer' }] as StoredBlock[];
-  const { coach, fake, events, sink } = fakeCoach(db, [content]);
+  const { fake, events, chat } = fakeCoach(db, [content]);
   let open!: () => void;
   fake.gate = new Promise<void>((r) => (open = r));
 
-  const chat = coach.chat(META_MIN.id, 'one', sink);
+  const running = chat(META_MIN.id, 'one');
   const end = Date.now() + 5000;
   while (fake.requests.length < 1 && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
   const regenerated: CoachState = { ...REVIEW, report: 'new report', chat: [] };
   await db.tx((t) => writeReview(t.em, META_MIN.id, regenerated));
   open();
-  await chat;
+  await running;
 
   assert.deepEqual(events, [CONFLICT_ERROR]);
   assert.deepStrictEqual(await readReview(db.ds.manager, META_MIN.id), regenerated);
@@ -1062,7 +1048,7 @@ test('relational: a whole old-format database is upgraded in one start [RDM-TS-2
   assert.ok(['queued', 'parsing'].includes(queued.status), queued.status);
   assert.deepStrictEqual({ ...queued, status: 'queued' }, META_MIN);
 
-  const coach = new CoachService(service, db);
+  const coach = new CoachService(service, db, new FakeModel());
   assert.deepStrictEqual(await coach.view(a), {
     steamId: ME,
     report: REVIEW.report,

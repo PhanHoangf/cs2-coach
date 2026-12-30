@@ -1,27 +1,33 @@
 import { BadRequestException, Body, Controller, Get, Header, Param, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
-import { CoachService, StreamSink } from './coach.service';
+import { CoachService, ExchangeInfo } from './coach.service';
 import { DemosService } from '../demos/demos.service';
 import { ResolvePlayerPipe } from '../settings/resolve-player.pipe';
 import { CoachChatDto } from './dto/coach-chat.dto';
 
-function sse(res: Response): StreamSink {
+/**
+ * Sends one exchange as server-sent events: the text as it arrives, then exactly one `done` or
+ * `error`. The stream is already open when the exchange fails, so the failure has to be an event.
+ */
+async function stream(
+  res: Response,
+  id: string,
+  exchange: (onText: (delta: string) => void) => Promise<ExchangeInfo>,
+) {
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');
   res.flushHeaders();
   const send = (obj: unknown) => res.write(`data: ${JSON.stringify(obj)}\n\n`);
-  return {
-    text: (text) => send({ type: 'text', text }),
-    done: (info) => {
-      send({ type: 'done', ...info });
-      res.end();
-    },
-    error: (message) => {
-      send({ type: 'error', message });
-      res.end();
-    },
-  };
+  try {
+    const info = await exchange((text) => send({ type: 'text', text }));
+    send({ type: 'done', ...info });
+  } catch (e) {
+    const { message } = e as Error;
+    console.error(`Coach request for ${id} failed: ${message}`);
+    send({ type: 'error', message });
+  }
+  res.end();
 }
 
 @Controller()
@@ -55,11 +61,11 @@ export class CoachController {
   @Post('demos/:id/coach/report')
   async report(@Param('id') id: string, @Body('steamId', ResolvePlayerPipe) steamId: string, @Res() res: Response) {
     await this.requirePlayer(id, steamId); // 404 if not ready
-    await this.coach.report(id, steamId, sse(res));
+    await stream(res, id, (onText) => this.coach.report(id, steamId, onText));
   }
 
   @Post('demos/:id/coach/chat')
   async chat(@Param('id') id: string, @Body() body: CoachChatDto, @Res() res: Response) {
-    await this.coach.chat(id, body.message.trim(), sse(res));
+    await stream(res, id, (onText) => this.coach.chat(id, body.message.trim(), onText));
   }
 }

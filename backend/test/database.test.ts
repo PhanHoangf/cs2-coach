@@ -10,7 +10,8 @@ import * as path from 'path';
 import { inspect } from 'node:util';
 import { MigrationExecutor } from 'typeorm';
 import { openDatabase, schemaFromEnv, StartupError, DbError } from '../src/db/database';
-import { CoachService, StreamSink } from '../src/coach/coach.service';
+import { CoachService } from '../src/coach/coach.service';
+import { FakeModel, coachMatch } from './helpers/fake-model';
 import { readReview, writeReview, type CoachState } from '../src/coach/coach-store';
 import { DemosService } from '../src/demos/demos.service';
 import { MATCH_DATA_VERSION } from '../src/parser/parse-demo';
@@ -440,27 +441,11 @@ test('jsonb: NUL and lone surrogates are replaced on every write path [TS-94]', 
   assert.equal(stored!.players[0].name, `P${FIXED}`);
 
   // Coach chat message.
-  const coach = new CoachService(
-    { match: async () => ({ players: [{ steamId: ME }] }) } as any,
-    db,
-  );
-  const content = [{ type: 'text', text: 'answer' }];
-  Object.assign(coach, {
-    system: async () => [],
-    client: {
-      beta: {
-        messages: {
-          stream: () => ({
-            on: () => {},
-            finalMessage: async () => ({ stop_reason: 'end_turn', model: 'm', usage: {}, content }),
-          }),
-        },
-      },
-    },
-  });
-  const sink: StreamSink = { text: () => {}, done: () => {}, error: (m) => assert.fail(m) };
-  await coach.report(meta.id, ME, sink);
-  await coach.chat(meta.id, `hi${BAD}`, sink);
+  const model = new FakeModel();
+  model.content = [{ type: 'text', text: 'answer' }];
+  const coach = new CoachService({ match: async () => coachMatch(ME) } as any, db, model);
+  await coach.report(meta.id, ME, () => {});
+  await coach.chat(meta.id, `hi${BAD}`, () => {});
   const question = await db.repo(CoachTurnRow).findOneByOrFail({ demoId: meta.id, ordinal: 1 });
   assert.equal(question.contentText, `hi${FIXED}`);
   assert.equal((await readReview(db.ds.manager, meta.id))!.chat[0].content, `hi${FIXED}`);
@@ -548,39 +533,16 @@ test('leak: no secret or content reaches the output or a rejection [TS-95]', asy
 
   // 3. A failed coach save.
   await insertDemo(db, { id: 'leakdemo00000001' });
-  const coach = new CoachService(
-    { match: async () => ({ players: [{ steamId: ME }] }) } as any,
-    db,
-  );
-  Object.assign(coach, {
-    system: async () => [],
-    client: {
-      beta: {
-        messages: {
-          stream: () => ({
-            on: () => {},
-            finalMessage: async () => ({
-              stop_reason: 'end_turn',
-              model: 'm',
-              usage: {},
-              content: [{ type: 'text', text: MARKER }],
-            }),
-          }),
-        },
-      },
-    },
-  });
-  const events: string[] = [];
+  const model = new FakeModel();
+  model.content = [{ type: 'text', text: MARKER }];
+  const coach = new CoachService({ match: async () => coachMatch(ME) } as any, db, model);
   const failing = failWrites(t, db);
-  await coach.report('leakdemo00000001', ME, {
-    text: () => {},
-    done: () => events.push('done'),
-    error: (m) => events.push(m),
-  });
+  const message = await coach.report('leakdemo00000001', ME, () => {}).then(
+    () => assert.fail('the report must not be saved'),
+    (e: Error) => e.message,
+  );
   failing.release();
-  assert.equal(events.length, 1);
-  assert.notEqual(events[0], 'done');
-  captured.push(...events);
+  captured.push(message);
   assert.equal(rejections.length, 1);
 
   const password = (() => {
