@@ -1,8 +1,16 @@
-import { insights, insightsAllNoMapData, insightsSomeNoMapData, insightsWithAim, richInsights, signedIn } from './support/data';
+import {
+  insights,
+  insightsAllNoMapData,
+  insightsSomeNoMapData,
+  insightsWithAim,
+  richInsights,
+  signedIn,
+} from './support/data';
 import { expect, test } from './support/fixtures';
 
 const LEFT_OUT_ONE = 'Sight-based aim stats leave out 1 demo on maps without map data: Nuke';
-const LEFT_OUT_ALL = 'Sight-based aim stats leave out 2 demos on maps without map data: Nuke, Overpass';
+const LEFT_OUT_ALL =
+  'Sight-based aim stats leave out 2 demos on maps without map data: Nuke, Overpass';
 
 test('TS-43: Insights with no demo of mine', async ({ page, api }) => {
   api.auth(signedIn());
@@ -22,9 +30,19 @@ test('TS-43: Insights for two matches on one map', async ({ page, api }) => {
   await expect(first).toContainText('26 deaths');
   await expect(page.getByRole('heading', { name: 'By map', exact: true })).toBeVisible();
   // Two matches on one map: one row.
-  await expect(page.locator('section', { has: page.getByRole('heading', { name: 'By map', exact: true }) }).locator('tbody tr')).toHaveCount(1);
+  await expect(
+    page
+      .locator('section', { has: page.getByRole('heading', { name: 'By map', exact: true }) })
+      .locator('tbody tr'),
+  ).toHaveCount(1);
   // Old blocks are gone.
-  for (const name of ['Why you die', 'Where you die', 'When you die', 'Per match', 'Death patterns']) {
+  for (const name of [
+    'Why you die',
+    'Where you die',
+    'When you die',
+    'Per match',
+    'Death patterns',
+  ]) {
     await expect(page.getByRole('heading', { name, exact: true })).toHaveCount(0);
   }
   // No aim data: no Aim section, accuracy tile says so.
@@ -37,10 +55,20 @@ test('Insights: sections in order, priorities, trend and map table', async ({ pa
   api.auth(signedIn());
   api.on('GET /api/insights', { json: richInsights() });
   await page.goto('/overview');
-  await expect(page.getByText('Last 12 matches, compared with the 2 before · 14 matches, 140 deaths')).toBeVisible();
+  await expect(
+    page.getByText('Last 12 matches, compared with the 2 before · 14 matches, 140 deaths'),
+  ).toBeVisible();
 
   const headings = page.locator('main h2');
-  await expect(headings).toHaveText(['What to work on', 'How you are playing', 'Aim', 'Utility', 'Are you improving?', 'By map']);
+  await expect(headings).toHaveText([
+    'What to work on',
+    'How you are playing',
+    'Aim',
+    'Utility',
+    'Team play',
+    'Are you improving?',
+    'By map',
+  ]);
 
   const prio = (n: number) => page.locator('.prio').nth(n - 1);
   await expect(prio(1)).toContainText('Untraded');
@@ -54,7 +82,8 @@ test('Insights: sections in order, priorities, trend and map table', async ({ pa
   await expect(page.locator('.ring-accent')).toHaveCount(1);
   await expect(page.locator('.ring-accent')).toContainText('Priority 1');
 
-  const tile = (name: string) => page.locator('.stat', { has: page.getByText(name, { exact: true }) });
+  const tile = (name: string) =>
+    page.locator('.stat', { has: page.getByText(name, { exact: true }) });
   await expect(tile('K / D')).toContainText(/\d\.\d\d/);
   await expect(tile('K / D')).toContainText(/(up|down) from \d\.\d\d/);
   await expect(tile('ADR')).toContainText(/(up|down) from \d+/);
@@ -66,9 +95,13 @@ test('Insights: sections in order, priorities, trend and map table', async ({ pa
   await expect(page.getByText('K / D, last 12 matches')).toBeVisible();
   await expect(page.getByText('Untraded deaths, % per match')).toBeVisible();
   await expect(page.locator('[role=img][aria-label^="K / D per match"] > div')).toHaveCount(12);
-  await expect(page.locator('[role=img][aria-label^="Untraded deaths per match"] > div')).toHaveCount(12);
+  await expect(
+    page.locator('[role=img][aria-label^="Untraded deaths per match"] > div'),
+  ).toHaveCount(12);
 
-  const rows = page.locator('section', { has: page.getByRole('heading', { name: 'By map', exact: true }) }).locator('tbody tr');
+  const rows = page
+    .locator('section', { has: page.getByRole('heading', { name: 'By map', exact: true }) })
+    .locator('tbody tr');
   await expect(rows).toHaveCount(3);
   await expect(rows.first()).toContainText('Mirage');
   await expect(rows.first().locator('td').nth(1)).toHaveText('8');
@@ -127,7 +160,9 @@ test('TS-211: Insights aim section', async ({ page, api }) => {
   await expect(page.getByRole('link', { name: 'Open' })).toHaveCount(0);
   await expect(page.getByText('Re-analysing: Nuke')).toBeVisible();
   await expect(page.getByText(/Sight-based aim stats leave out/)).toHaveCount(0);
-  expect(await page.locator('body').innerText()).not.toMatch(/time to first hit|time to kill|\bTTK\b/i);
+  expect(await page.locator('body').innerText()).not.toMatch(
+    /time to first hit|time to kill|\bTTK\b/i,
+  );
 
   // Some demos on a map without map data: the left-out line names the map.
   api.on('GET /api/insights', { json: insightsSomeNoMapData() });
@@ -141,7 +176,12 @@ test('TS-212: Insights where every demo has no map data', async ({ page, api }) 
   await page.goto('/overview');
   const aim = page.locator('app-aim-summary');
   await expect(aim.locator('dt')).toHaveText([
-    'Crosshair placement', 'Time to damage', 'Accuracy (enemy spotted)', 'Spray accuracy', 'Headshot accuracy', 'Counter-strafing',
+    'Crosshair placement',
+    'Time to damage',
+    'Accuracy (enemy spotted)',
+    'Spray accuracy',
+    'Headshot accuracy',
+    'Counter-strafing',
   ]);
   for (const i of [0, 1, 2, 3, 5]) await expect(aim.locator('dd').nth(i)).toHaveText(/^–/);
   await expect(aim.locator('dd').nth(4)).toContainText('18%, 13 / 71 hits');
@@ -150,7 +190,9 @@ test('TS-212: Insights where every demo has no map data', async ({ page, api }) 
 
 test('TS-138: Insights with no ready demos but some re-analysing', async ({ page, api }) => {
   api.auth(signedIn());
-  api.on('GET /api/insights', { json: { ...insights(0), aim: null, reanalysing: [{ id: 'q', map: 'de_nuke' }] } });
+  api.on('GET /api/insights', {
+    json: { ...insights(0), aim: null, reanalysing: [{ id: 'q', map: 'de_nuke' }] },
+  });
   await page.goto('/overview');
   await expect(page.getByText('No parsed demos with you in them yet')).toBeVisible();
   await expect(page.getByText('Re-analysing: Nuke')).toBeVisible();

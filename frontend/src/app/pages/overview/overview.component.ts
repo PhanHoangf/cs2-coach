@@ -2,6 +2,7 @@ import { Component, computed } from '@angular/core';
 import { byMap, DemoInsight, form, injectInsights, totals, trend } from '../../shared/insights';
 import { prettyMap } from '../../shared/map-format';
 import { TAG_LABELS, tagHelp } from '../../shared/death-tags';
+import { clutchesByEnemies, perMatchTradeTiles, tradeHelp } from '../../shared/team-play-stats';
 import { perMatchTiles, UTILITY_COLUMNS } from '../../shared/utility-stats';
 import { rankBadTags } from '../../shared/verdict';
 import { AimSummaryComponent } from './aim-summary/aim-summary.component';
@@ -10,7 +11,11 @@ import { AimSummaryComponent } from './aim-summary/aim-summary.component';
 function change(now: number, was: number, text: (n: number) => string) {
   if (now === was) return { arrow: '', text: 'same as before', cls: 'text-muted' };
   const up = now > was;
-  return { arrow: up ? '▲' : '▼', text: `${up ? 'up' : 'down'} from ${text(was)}`, cls: up ? 'text-win' : 'text-loss' };
+  return {
+    arrow: up ? '▲' : '▼',
+    text: `${up ? 'up' : 'down'} from ${text(was)}`,
+    cls: up ? 'text-win' : 'text-loss',
+  };
 }
 
 @Component({
@@ -66,7 +71,10 @@ export class OverviewComponent {
       adr: String(adr),
       adrNote: before ? change(adr, Math.round(before.adr), String) : null,
       accuracy: acc?.pct == null ? '–' : `${Math.round(acc.pct)}%`,
-      accuracyNote: acc?.pct == null ? 'not enough data' : `${acc.hits.toLocaleString('en-US')} of ${acc.shots.toLocaleString('en-US')} shots`,
+      accuracyNote:
+        acc?.pct == null
+          ? 'not enough data'
+          : `${acc.hits.toLocaleString('en-US')} of ${acc.shots.toLocaleString('en-US')} shots`,
     };
   });
 
@@ -89,14 +97,29 @@ export class OverviewComponent {
     const fmtPct = (v: number) => `${Math.round(v)}%`;
     return {
       kd: { bars: bars(kd, fmtKd), oldest: fmtKd(kd[0].v), latest: fmtKd(kd.at(-1)!.v) },
-      tag: tag ? { label: tag.label, bars: bars(pct, fmtPct), oldest: fmtPct(pct[0].v), latest: fmtPct(pct.at(-1)!.v) } : null,
+      tag: tag
+        ? {
+            label: tag.label,
+            bars: bars(pct, fmtPct),
+            oldest: fmtPct(pct[0].v),
+            latest: fmtPct(pct.at(-1)!.v),
+          }
+        : null,
     };
   });
 
+  private totals = computed(() => totals(this.data()?.demos ?? []));
+
   /** Per match, over every match. */
-  utilityTiles = computed(() => {
-    const { utility, matches } = totals(this.data()?.demos ?? []);
-    return perMatchTiles(utility, matches);
+  utilityTiles = computed(() => perMatchTiles(this.totals().utility, this.totals().matches));
+  tradeTiles = computed(() => perMatchTradeTiles(this.totals().trades, this.totals().matches));
+
+  /** Over every match, 1v1 to 1v5. */
+  clutchTiles = computed(() => clutchesByEnemies(this.totals().clutches));
+
+  tradeHelp = computed(() => {
+    const d = this.data();
+    return d ? tradeHelp(d.rules, { name: 'you', isYou: true }) : '';
   });
 
   protected utilityColumns = UTILITY_COLUMNS.filter((c) => c.perMatch);

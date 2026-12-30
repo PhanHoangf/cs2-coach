@@ -38,6 +38,17 @@ A heuristic reason attached to one death of a player, such as untraded or isolat
 A kill of the killer by the victim's side soon enough to count as an answer to the death.
 _Avoid_: Refrag
 
+**Trade Chance**:
+A teammate's death to an enemy while the player is alive. It is close when the player stood near the victim.
+
 **Opening Death**:
 The first death of a round. Its kill is the opening kill.
 _Avoid_: First blood, entry death
+
+### Rounds
+
+**Clutch**:
+A round in which the player becomes the last one alive on their team with at least one enemy left, whether they win it or not.
+
+**Callout**:
+A named place on a map, as the demo gives it.

@@ -1,8 +1,6 @@
 import { AnalyzedDeath, DeathTag, Kill, MatchData, Side } from '../types';
 import { THRESHOLDS } from './death-tags';
-import { openingKills, sameTeam, tradeOf } from './match-facts';
-
-const dist2d = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+import { groundDistance, openingKills, sameTeam, tradeOf } from './match-facts';
 
 /**
  * True when the killer was never in the victim's view that round up to the kill. False when nothing
@@ -32,7 +30,7 @@ export function analyzeDeath(match: MatchData, k: Kill): AnalyzedDeath {
   const mates = k.snapshot.filter((p) => p.steamId !== victim && p.side === side && p.alive);
   const enemies = k.snapshot.filter((p) => p.side !== side && p.alive);
   let nearestTeammateDist: number | null = null;
-  if (me && mates.length) nearestTeammateDist = Math.round(Math.min(...mates.map((m) => dist2d(me, m))));
+  if (me && mates.length) nearestTeammateDist = Math.min(...mates.map((m) => groundDistance(me, m)));
   if (me && (nearestTeammateDist === null || nearestTeammateDist > T.isolatedDist) && mates.length > 0) tags.push('isolated');
 
   const ownSide = (s: string) => sameTeam(match, s, victim);

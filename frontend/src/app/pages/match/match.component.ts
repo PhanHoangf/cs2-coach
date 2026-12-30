@@ -8,15 +8,23 @@ import { DeathsTabComponent } from './deaths-tab/deaths-tab.component';
 import { CoachTabComponent } from './coach-tab/coach-tab.component';
 import { AimTabComponent } from './aim-tab/aim-tab.component';
 import { UtilityTabComponent } from './utility-tab/utility-tab.component';
+import { TeamPlayTabComponent } from './team-play-tab/team-play-tab.component';
 
-type Tab = 'overview' | 'deaths' | 'aim' | 'utility' | 'coach';
+type Tab = 'overview' | 'deaths' | 'aim' | 'utility' | 'team' | 'coach';
 
 /** Equipment value that fills the buy bar under a round, in dollars. */
 const MAX_BUY = 5500;
 
 @Component({
   selector: 'app-match',
-  imports: [RouterLink, DeathsTabComponent, CoachTabComponent, AimTabComponent, UtilityTabComponent],
+  imports: [
+    RouterLink,
+    DeathsTabComponent,
+    CoachTabComponent,
+    AimTabComponent,
+    UtilityTabComponent,
+    TeamPlayTabComponent,
+  ],
   templateUrl: './match.component.html',
 })
 export class MatchComponent {
@@ -52,7 +60,14 @@ export class MatchComponent {
     const last = this.data()?.rounds.at(-1);
     return last ? teamScore(last.scoreA, last.scoreB, this.meTeam()) : null;
   });
-  diedIn = computed(() => new Set(this.data()?.kills.filter((k) => k.victim === this.subject()).map((k) => k.round) ?? []));
+  diedIn = computed(
+    () =>
+      new Set(
+        this.data()
+          ?.kills.filter((k) => k.victim === this.subject())
+          .map((k) => k.round) ?? [],
+      ),
+  );
 
   /** Loaded once per viewed player: the overview verdict and the Deaths tab both read it. */
   private analysis = resource({
@@ -80,7 +95,9 @@ export class MatchComponent {
   }
 
   playersOf(team: string): PlayerStats[] {
-    return (this.data()?.stats ?? []).filter((p) => p.team === team).sort((a, b) => b.kills - a.kills);
+    return (this.data()?.stats ?? [])
+      .filter((p) => p.team === team)
+      .sort((a, b) => b.kills - a.kills);
   }
 
   openRound(round: number) {
@@ -96,7 +113,10 @@ export class MatchComponent {
   }
 
   mySide(round: number) {
-    return this.data()?.rounds[round - 1]?.players.find((p) => p.steamId === this.subject())?.side ?? null;
+    return (
+      this.data()?.rounds[round - 1]?.players.find((p) => p.steamId === this.subject())?.side ??
+      null
+    );
   }
 
   prettyMap(m: string) {

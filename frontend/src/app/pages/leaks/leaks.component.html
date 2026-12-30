@@ -9,7 +9,8 @@
   <header>
     <p [class]="eyebrow">
       @if (data(); as d) {
-        {{ d.demos.length }} {{ d.demos.length === 1 ? 'match' : 'matches' }}, {{ d.summary.totalDeaths }}
+        {{ d.demos.length }} {{ d.demos.length === 1 ? 'match' : 'matches' }},
+        {{ d.summary.totalDeaths }}
         {{ d.summary.totalDeaths === 1 ? 'death' : 'deaths' }}
       }
     </p>
@@ -66,41 +67,7 @@
 
       <app-death-heatmap [insights]="d" />
 
-      <section>
-        <h2 class="mb-3 text-lg font-bold tracking-tight">Where you die, by map</h2>
-        @if (maps().length) {
-          <div class="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-4">
-            @for (m of maps(); track m.map) {
-              <div class="min-w-0 rounded-2xl border border-line-soft bg-card p-5">
-                <div class="mb-3 flex items-baseline justify-between gap-3">
-                  <h3 class="m-0 text-lg font-bold tracking-tight">{{ m.name }}</h3>
-                  <span class="text-xs text-muted"
-                    >{{ m.matches }} {{ m.matches === 1 ? 'match' : 'matches' }} · {{ m.deaths }}
-                    {{ m.deaths === 1 ? 'death' : 'deaths' }}</span
-                  >
-                </div>
-                @for (p of m.places; track p.place) {
-                  <div [class]="row + ' grid-cols-[96px_1fr_62px]'">
-                    <span class="truncate" [title]="p.place">{{ p.place }}</span>
-                    <span [class]="rail"
-                      ><span
-                        class="block h-full rounded-full"
-                        [class]="p.top ? 'bg-accent' : 'bg-muted'"
-                        [style.width.%]="p.width"
-                      ></span
-                    ></span>
-                    <span [class]="val">{{ p.deaths }} · {{ p.pct }}%</span>
-                  </div>
-                } @empty {
-                  <p class="muted m-0">No named places.</p>
-                }
-              </div>
-            }
-          </div>
-        } @else {
-          <p class="muted m-0">No deaths with a named place yet.</p>
-        }
-      </section>
+      <app-callout-report [demos]="d.demos" />
 
       <section class="min-w-0 rounded-2xl border border-line-soft bg-card p-5">
         <h2 class="mb-3 text-lg font-bold tracking-tight">When you die</h2>
