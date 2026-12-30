@@ -5,11 +5,11 @@ import { diskStorage } from 'multer';
 import { DIRS } from '../storage';
 import { loadWalls } from '../maps/map-walls';
 import { radarPath, radarView } from '../maps/radar';
-import { DemosService } from './demos.service';
+import { DemoMeta, DemosService } from './demos.service';
 import { analyzeDeaths } from '../analysis/death-analyzer';
 import { playerStats, summarizeDeaths } from '../analysis/aggregate';
 import { AimSamples, collectAimSamples, hasAimData, matchAim, summarizeAim } from '../analysis/aim';
-import { InsightsResponse } from '../types';
+import { InsightsResponse, MatchData } from '../types';
 import { ResolvePlayerPipe } from '../settings/resolve-player.pipe';
 
 /** A demo id is the first 16 hex characters of the file's SHA-1. */
@@ -102,7 +102,15 @@ export class DemosController {
     const reanalysing: InsightsResponse['reanalysing'] = [];
     const noMapData: InsightsResponse['noMapData'] = [];
     for (const id of this.demos.readyIds()) {
-      const m = await this.demos.match(id);
+      let m: MatchData;
+      let meta: DemoMeta;
+      try {
+        m = await this.demos.match(id);
+        meta = this.demos.meta(id);
+      } catch (e) {
+        if (this.demos.readyIds().includes(id)) throw e;
+        continue; // deleted or queued again since the list was taken
+      }
       if (!m.players.some((p) => p.steamId === sid)) continue;
       if (!hasAimData(m)) {
         reanalysing.push({ id, map: m.map ?? null });
@@ -115,7 +123,6 @@ export class DemosController {
       pool.push(samples);
       const mapData = m.geometryId !== null;
       if (!mapData) noMapData.push({ id, map: m.map ?? null });
-      const meta = this.demos.meta(id);
       perDemo.push({
         mapData,
         id, map: m.map, playedAt: meta.playedAt ?? meta.uploadedAt, deaths: d.length, kills: me?.kills ?? 0, adr: me?.adr ?? 0,

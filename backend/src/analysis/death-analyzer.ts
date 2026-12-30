@@ -64,6 +64,9 @@ export function analyzeDeath(match: MatchData, k: Kill): AnalyzedDeath {
   if (me && mates.length) nearestTeammateDist = Math.round(Math.min(...mates.map((m) => dist2d(me, m))));
   if (me && (nearestTeammateDist === null || nearestTeammateDist > T.isolatedDist) && mates.length > 0) tags.push('isolated');
 
+  const teamOf = (s: string) => match.players.find((p) => p.steamId === s)?.team;
+  const ownSide = (s: string) => s === victim || (teamOf(s) !== undefined && teamOf(s) === teamOf(victim));
+
   // Crossfire: damage from 2+ distinct enemies in the last N seconds.
   const attackers = new Set<string>();
   for (const h of match.hurts) {
@@ -71,11 +74,9 @@ export function analyzeDeath(match: MatchData, k: Kill): AnalyzedDeath {
     if (h.tick <= k.tick && k.tick - h.tick <= T.crossfireWindowSec * tr) attackers.add(h.attacker);
   }
   if (k.attacker) attackers.add(k.attacker);
-  if (attackers.size >= 2) tags.push('crossfire');
+  if ([...attackers].filter((s) => !ownSide(s)).length >= 2) tags.push('crossfire');
 
   // Flashed: split by who threw the flash. Own team and self-flashes are a separate tag.
-  const teamOf = (s: string) => match.players.find((p) => p.steamId === s)?.team;
-  const ownSide = (s: string) => s === victim || (teamOf(s) !== undefined && teamOf(s) === teamOf(victim));
   const recentBlinds = match.blinds.filter(
     (b) => b.victim === victim && b.round === k.round && b.tick <= k.tick && k.tick - b.tick <= T.flashWindowSec * tr && b.duration > 0.5 && b.attacker,
   );

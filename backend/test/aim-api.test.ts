@@ -96,3 +96,36 @@ test('TS-205: /aim controller and insights', async () => {
   assert.deepEqual(none.demos, []);
   assert.deepEqual(none.noMapData, []);
 });
+
+test('insights skips a demo that is deleted or re-queued while it loads', async () => {
+  const ready = new Set(['gone', 'queued', 'a']);
+  const svc = asService({
+    readyIds: () => [...ready],
+    match: async (id: string) => {
+      if (id === 'a') return matchA();
+      ready.delete(id);
+      // A deleted demo can still hand out the data it had already loaded.
+      if (id === 'gone') return matchA();
+      throw new NotFoundException('Demo is queued');
+    },
+    meta: (id: string) => {
+      if (!ready.has(id)) throw new NotFoundException('Demo not found');
+      return { id, uploadedAt: '2026-12-01T10:00:00.000Z', status: 'ready' };
+    },
+    list: () => [],
+  });
+  const r = await new DemosController(svc).insights(ME);
+  assert.deepEqual(r.demos.map((d) => d.id), ['a']);
+  assert.equal(r.summary.totalDeaths, 0);
+});
+
+test('insights still fails when a ready demo cannot be read', async () => {
+  const svc = asService({
+    readyIds: () => ['a'],
+    match: async () => {
+      throw new NotFoundException('Parsed data missing');
+    },
+    list: () => [],
+  });
+  await assert.rejects(new DemosController(svc).insights(ME), /Parsed data missing/);
+});

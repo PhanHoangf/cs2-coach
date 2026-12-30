@@ -72,3 +72,7 @@ test('TS-206: no shots means no aim line and no throw', () => {
   assert.equal(aimLines(out).length, 0);
   assert.doesNotMatch(out, FORBIDDEN);
 });
+
+test('the eco_loss definition includes the minimum loadout value', () => {
+  assert.match(buildDigest(build([1]), ME), /eco_loss = [^;.]*\$2500/);
+});
