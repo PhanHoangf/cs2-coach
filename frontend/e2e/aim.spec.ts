@@ -33,6 +33,7 @@ test('TS-207: Aim tab shows six aim stats', async ({ page, api }) => {
   await expect(page.locator('.tabs button')).toHaveText([
     'Overview',
     'My deaths',
+    'Heat map',
     'Stats',
     'Utility',
     'Team play',
