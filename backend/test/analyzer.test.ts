@@ -89,3 +89,9 @@ test('enemy and team flash together => both tags', () => {
   const t = analyzeDeaths(m, ME)[0].tags;
   assert.ok(t.includes('flashed') && t.includes('team_flashed'));
 });
+
+test('damage from a teammate or yourself is not a crossfire', () => {
+  const hurtBy = (attacker: string) => ({ tick: sec(29), round: 1, attacker, victim: ME, damage: 40, weapon: 'molotov', hitgroup: 'generic' as const });
+  const m = match([kill({ tick: sec(30), victim: ME, attacker: E1 })], { hurts: [hurtBy(MATE), hurtBy(ME)] });
+  assert.ok(!analyzeDeaths(m, ME)[0].tags.includes('crossfire'));
+});

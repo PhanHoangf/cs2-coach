@@ -103,6 +103,10 @@ export class CoachService {
     this.running.add(id);
     try {
       await request();
+    } catch (e) {
+      // The stream is already open, so a thrown error would end it without telling the browser.
+      console.error(`Coach request for ${id} failed: ${(e as Error).message}`);
+      sink.error((e as Error).message);
     } finally {
       this.running.delete(id);
     }

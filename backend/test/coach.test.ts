@@ -4,6 +4,7 @@ import { failWrites } from './helpers/fail-writes';
 import { insertDemo } from './helpers/rows';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { NotFoundException } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
 import { CoachService, StreamSink } from '../src/coach/coach.service';
@@ -234,4 +235,19 @@ test('a second request for a demo is rejected while one is running', async () =>
   assert.deepEqual(((await row('busy')) as any).chat[0], { role: 'user', content: 'first?' });
   await chat('busy', 'next?', 'Three');
   assert.equal(events.at(-1), 'done');
+});
+
+test('a match that cannot be read after the stream opened ends with an error', async () => {
+  const { coach, fake, events, report, chat } = await setup('queued');
+  await report('queued', 'Review');
+  events.length = 0;
+  Object.assign(coach, {
+    system: async () => {
+      throw new NotFoundException('Demo is queued');
+    },
+  });
+  await chat('queued', 'Why?', 'Because');
+  await report('queued', 'Again');
+  assert.deepEqual(events, ['error Demo is queued', 'error Demo is queued']);
+  assert.equal(fake.calls, 1);
 });
