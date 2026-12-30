@@ -525,9 +525,9 @@ test('leak: no secret or content reaches the output or a rejection [TS-95]', asy
   const writes = failWrites(t, db);
   const meta = await demos.add(writeTmp('ts-95 content'), `${MARKER}.dem`);
   await settle(demos);
-  clearTimeout((demos as any).saveTimer);
+  clearTimeout((demos as any).writer.saveTimer);
   writes.release();
-  (demos as any).scheduleFlush(); // the retry that the cleared timer would have made
+  (demos as any).writer.scheduleFlush(); // the retry that the cleared timer would have made
   await settle(demos);
   assert.equal(meta.fileName, `${MARKER}.dem`);
 
