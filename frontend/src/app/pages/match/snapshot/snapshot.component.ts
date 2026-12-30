@@ -1,10 +1,6 @@
-import { Component, ElementRef, effect, input, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, effect, input, viewChild } from '@angular/core';
 import { PlayerSnapshot, RadarView } from '../../../core/types';
-
-/** Radar images by URL, shared by every snapshot. A failed one makes the canvas fall back to the outline. */
-const radarImages = new Map<string, { img: HTMLImageElement; state: 'loading' | 'ready' | 'failed' }>();
-
-const RADAR_PX = 1024;
+import { onLowerLevel, radarImage, radarProjection } from '../../../shared/radar';
 
 /**
  * Top-down freeze frame of everyone's position at the moment of a death.
@@ -31,8 +27,6 @@ export class SnapshotComponent {
   size = input(300);
 
   private canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('c');
-  /** Bumped when a radar image finishes loading, so the canvas redraws. */
-  private imageTick = signal(0);
 
   constructor() {
     effect(() => this.draw());
@@ -49,23 +43,20 @@ export class SnapshotComponent {
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, px, px);
 
-    this.imageTick(); // redraw when a radar image arrives
     const victim = this.victimId();
     const killer = this.killerName();
     const players = this.players();
     const radar = this.radar();
     const victimZ = players.find((p) => p.steamId === victim)?.z;
-    const lowerOf = (z: number | undefined) =>
-      radar?.hasLower === true && radar.lowerBelow !== undefined && z !== undefined && z < radar.lowerBelow;
-    const radarImg = radar ? this.radarImage(lowerOf(victimZ)) : null;
+    const map = this.map();
+    const lowerOf = (z: number | undefined) => !!radar && z !== undefined && onLowerLevel(radar, z);
+    const radarImg = radar && map ? radarImage(map, lowerOf(victimZ)) : null;
 
     let tx: (x: number) => number;
     let ty: (y: number) => number;
     if (radar && radarImg) {
-      // The radar image is the map: world position -> image pixel -> canvas pixel.
-      const k = px / RADAR_PX;
-      tx = (x) => ((x - radar.x) / radar.scale) * k;
-      ty = (y) => ((radar.y - y) / radar.scale) * k; // world Y is up
+      // The radar image is the map.
+      ({ tx, ty } = radarProjection(radar, px));
       ctx.drawImage(radarImg, 0, 0, px, px);
     } else {
       const b = this.bounds();
@@ -143,24 +134,6 @@ export class SnapshotComponent {
       ctx.beginPath(); ctx.moveTo(tx(k.x), ty(k.y)); ctx.lineTo(tx(v.x), ty(v.y)); ctx.stroke();
       ctx.setLineDash([]);
     }
-  }
-
-  /** The radar image once it has loaded, or null while it loads, if it failed, or without a map name. */
-  private radarImage(lower: boolean): HTMLImageElement | null {
-    const map = this.map();
-    if (!map) return null;
-    const url = `/api/maps/${encodeURIComponent(map)}/radar${lower ? '?level=lower' : ''}`;
-    let entry = radarImages.get(url);
-    if (!entry) {
-      const img = new Image();
-      const e: { img: HTMLImageElement; state: 'loading' | 'ready' | 'failed' } = { img, state: 'loading' };
-      entry = e;
-      radarImages.set(url, e);
-      img.onload = () => { e.state = 'ready'; this.imageTick.update((n) => n + 1); };
-      img.onerror = () => { e.state = 'failed'; this.imageTick.update((n) => n + 1); };
-      img.src = url;
-    }
-    return entry.state === 'ready' ? entry.img : null;
   }
 
   /** The walked area plus the wall lines of the map mesh, used when there is no radar image. */

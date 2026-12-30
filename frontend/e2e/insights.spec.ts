@@ -20,9 +20,9 @@ test('TS-43: Insights for two matches on one map', async ({ page, api }) => {
   await expect(first).toContainText('Untraded');
   await expect(first).toContainText('100%');
   await expect(first).toContainText('26 deaths');
-  await expect(page.getByRole('heading', { name: 'By map' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'By map', exact: true })).toBeVisible();
   // Two matches on one map: one row.
-  await expect(page.locator('section', { has: page.getByRole('heading', { name: 'By map' }) }).locator('tbody tr')).toHaveCount(1);
+  await expect(page.locator('section', { has: page.getByRole('heading', { name: 'By map', exact: true }) }).locator('tbody tr')).toHaveCount(1);
   // Old blocks are gone.
   for (const name of ['Why you die', 'Where you die', 'When you die', 'Per match', 'Death patterns']) {
     await expect(page.getByRole('heading', { name, exact: true })).toHaveCount(0);
@@ -40,7 +40,7 @@ test('Insights: sections in order, priorities, trend and map table', async ({ pa
   await expect(page.getByText('Last 12 matches, compared with the 2 before · 14 matches, 140 deaths')).toBeVisible();
 
   const headings = page.locator('main h2');
-  await expect(headings).toHaveText(['What to work on', 'How you are playing', 'Aim', 'Are you improving?', 'By map']);
+  await expect(headings).toHaveText(['What to work on', 'How you are playing', 'Aim', 'Utility', 'Are you improving?', 'By map']);
 
   const prio = (n: number) => page.locator('.prio').nth(n - 1);
   await expect(prio(1)).toContainText('Untraded');
@@ -68,7 +68,7 @@ test('Insights: sections in order, priorities, trend and map table', async ({ pa
   await expect(page.locator('[role=img][aria-label^="K / D per match"] > div')).toHaveCount(12);
   await expect(page.locator('[role=img][aria-label^="Untraded deaths per match"] > div')).toHaveCount(12);
 
-  const rows = page.locator('section', { has: page.getByRole('heading', { name: 'By map' }) }).locator('tbody tr');
+  const rows = page.locator('section', { has: page.getByRole('heading', { name: 'By map', exact: true }) }).locator('tbody tr');
   await expect(rows).toHaveCount(3);
   await expect(rows.first()).toContainText('Mirage');
   await expect(rows.first().locator('td').nth(1)).toHaveText('8');

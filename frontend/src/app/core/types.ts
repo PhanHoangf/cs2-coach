@@ -200,7 +200,8 @@ export type DeathTag =
   | 'late'
   | 'moving'
   | 'unused_util'
-  | 'eco_loss';
+  | 'eco_loss'
+  | 'never_seen';
 
 export interface AnalyzedDeath {
   round: number;
@@ -222,6 +223,13 @@ export interface AnalyzedDeath {
   victimSteamId: string;
 }
 
+/** Where one death of the player happened. `place` is empty when the demo names none. */
+export interface DeathSpot extends Pos {
+  side: Side;
+  place: string;
+  tags: DeathTag[];
+}
+
 export interface PlayerStats {
   steamId: string;
   name: string;
@@ -235,6 +243,22 @@ export interface PlayerStats {
   openingDeaths: number;
   tradedDeathPct: number; // % of deaths that got traded
   utilityThrown: number;
+  utility: UtilityStats;
+}
+
+/** What one player's grenades did (`analysis/utility.ts`). Every field is a sum, so matches can be added up. */
+export interface UtilityStats {
+  flashesThrown: number;
+  enemiesFlashed: number;
+  enemyBlindSec: number;
+  teammatesFlashed: number;
+  teammateBlindSec: number;
+  /** Flashbangs with a blinded enemy that the thrower's team killed before the blind wore off. */
+  killFlashes: number;
+  heDamage: number;
+  fireDamage: number;
+  /** HE and fire damage to teammates. */
+  teamDamage: number;
 }
 
 export interface DeathSummary {
@@ -251,6 +275,7 @@ export interface GameRules {
   isolatedDist: number;
   crossfireWindowSec: number;
   flashWindowSec: number;
+  blindMinSec: number;
   earlySec: number;
   lateRemainingSec: number;
   roundLengthSec: number;
@@ -333,7 +358,11 @@ export interface InsightsResponse {
     summary: DeathSummary;
     aim: AimMetrics;
     mapData: boolean;
+    utility: UtilityStats;
+    spots: DeathSpot[];
   }[];
+  /** Radar placement of every map in `demos`, or null when the map has no radar image installed. */
+  radars: Record<string, RadarView | null>;
   summary: DeathSummary;
   aim: AimBreakdown | null; // pooled raw samples over the listed demos
   reanalysing: { id: string; map: string | null }[];

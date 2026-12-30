@@ -6,6 +6,8 @@ export const THRESHOLDS = {
   isolatedDist: 900,
   crossfireWindowSec: 3,
   flashWindowSec: 2,
+  /** A blind counts only when it lasts longer than this. */
+  blindMinSec: 0.5,
   earlySec: 20,
   lateRemainingSec: 15,
   roundLengthSec: 115,
@@ -36,6 +38,11 @@ export const DEATH_TAGS: Record<DeathTag, { label: string; definition: string }>
   eco_loss: {
     label: 'Lost gun to cheaper loadout',
     definition: `had equipment worth at least $${T.ecoMinValue} and >${T.ecoRatio}x the killer's equipment value`,
+  },
+  never_seen: {
+    label: 'Never saw the killer',
+    definition:
+      'the killer was never in line of sight and field of view that round before the death (computed from map geometry and smokes, so the tag is never set on maps without geometry data)',
   },
 };
 

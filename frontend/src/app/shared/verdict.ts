@@ -1,7 +1,7 @@
 import { DeathSummary, DeathTag } from '../core/types';
 
 /** Tags that point at something the player can change. The neutral ones (opening, early, crossfire, flashed) are left out. */
-export const BAD_TAGS: DeathTag[] = ['untraded', 'team_flashed', 'isolated', 'moving', 'unused_util', 'eco_loss', 'late'];
+export const BAD_TAGS: DeathTag[] = ['untraded', 'team_flashed', 'isolated', 'moving', 'unused_util', 'eco_loss', 'late', 'never_seen'];
 
 /** The changeable tags that occurred, most common first. */
 export const rankBadTags = (s: DeathSummary) =>
@@ -25,6 +25,7 @@ const PHRASE: Record<DeathTag, string> = {
   unused_util: 'happened with utility unused',
   eco_loss: 'were losses to a cheaper buy',
   late: 'came late on CT with no plant',
+  never_seen: 'came from an unseen enemy',
   crossfire: 'came from a crossfire',
   flashed: 'came while flashed',
   opening: 'were the opening death of the round',

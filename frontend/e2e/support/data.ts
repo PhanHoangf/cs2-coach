@@ -1,10 +1,10 @@
 import type {
-  AimMetrics, AimResponse, AuthStatus, DeathsResponse, DeathSummary, DeathTag, DemoMeta, GameRules, InsightsResponse, MatchOverview, PlayerInfo, PlayerSnapshot, PlayerStats, ValveStatus,
+  AimMetrics, AimResponse, AuthStatus, DeathsResponse, DeathSummary, DeathTag, DemoMeta, GameRules, InsightsResponse, MatchOverview, PlayerInfo, PlayerSnapshot, PlayerStats, UtilityStats, ValveStatus,
 } from '../../src/app/core/types';
 import { TAG_LABELS } from '../../src/app/shared/death-tags';
 
 export const rules: GameRules = {
-  tradeWindowSec: 5, isolatedDist: 900, crossfireWindowSec: 3, flashWindowSec: 2, earlySec: 20,
+  tradeWindowSec: 5, isolatedDist: 900, crossfireWindowSec: 3, flashWindowSec: 2, blindMinSec: 0.5, earlySec: 20,
   lateRemainingSec: 15, roundLengthSec: 115, movingSpeed: 110, stillSpeed: 60, unusedUtilMin: 2,
   ecoRatio: 2, ecoMinValue: 2500, forceBuyMin: 1500, fullBuyMin: 4000, coachTeamFullBuyMin: 3500,
 };
@@ -35,8 +35,24 @@ export function demo(over: Partial<DemoMeta> = {}): DemoMeta {
   };
 }
 
+/** 2.3 s average blind on enemies, 2.0 s on teammates. */
+export function utility(over: Partial<UtilityStats> = {}): UtilityStats {
+  return {
+    flashesThrown: 16, enemiesFlashed: 14, enemyBlindSec: 32.6, teammatesFlashed: 4, teammateBlindSec: 8, killFlashes: 2,
+    heDamage: 41, fireDamage: 20, teamDamage: 3, ...over,
+  };
+}
+
+/** A player who threw nothing. */
+export function noUtility(): UtilityStats {
+  return {
+    flashesThrown: 0, enemiesFlashed: 0, enemyBlindSec: 0, teammatesFlashed: 0, teammateBlindSec: 0, killFlashes: 0,
+    heDamage: 0, fireDamage: 0, teamDamage: 0,
+  };
+}
+
 const stats = (p: PlayerInfo): PlayerStats => ({
-  ...p, kills: 10, deaths: 1, assists: 2, adr: 80, hsPct: 50, openingKills: 1, openingDeaths: 0, tradedDeathPct: 0, utilityThrown: 5,
+  ...p, kills: 10, deaths: 1, assists: 2, adr: 80, hsPct: 50, openingKills: 1, openingDeaths: 0, tradedDeathPct: 0, utilityThrown: 5, utility: utility(),
 });
 
 export function match(over: Partial<DemoMeta> = {}): MatchOverview {
@@ -156,9 +172,9 @@ export function aimNoMapData(steamId: string): AimResponse {
 export function insights(matches: number): InsightsResponse {
   const demos = Array.from({ length: matches }, (_, i) => ({
     id: `demo${i}`, map: 'de_mirage', playedAt: '2026-12-01T10:00:00.000Z', deaths: 13, kills: 10, adr: 80, summary: summary(13),
-    aim: emptyMetrics(), mapData: true,
+    aim: emptyMetrics(), mapData: true, utility: utility(), spots: [],
   }));
-  return { rules, steamId: ME, demos, summary: summary(13 * matches), aim: null, reanalysing: [], noMapData: [] };
+  return { rules, steamId: ME, demos, radars: {}, summary: summary(13 * matches), aim: null, reanalysing: [], noMapData: [] };
 }
 
 export function insightsWithAim(): InsightsResponse {
@@ -229,7 +245,7 @@ export function richInsights(): InsightsResponse {
     ];
     return {
       id: `demo${i}`, map, playedAt: `2026-12-${String(i + 1).padStart(2, '0')}T10:00:00.000Z`,
-      deaths: 10, kills: 8 + (i % 5), adr: 70 + i, summary: s, aim: aimMetrics(), mapData: true,
+      deaths: 10, kills: 8 + (i % 5), adr: 70 + i, summary: s, aim: aimMetrics(), mapData: true, utility: utility(), spots: [],
     };
   });
   const total = emptySummary();
@@ -247,7 +263,7 @@ export function richInsights(): InsightsResponse {
   }
   total.byPlace.sort((a, b) => b.deaths - a.deaths);
   return {
-    rules, steamId: ME, demos, summary: total, aim: { overall: aimMetrics(), byClass: { rifle: aimMetrics() } }, reanalysing: [], noMapData: [],
+    rules, steamId: ME, demos, radars: {}, summary: total, aim: { overall: aimMetrics(), byClass: { rifle: aimMetrics() } }, reanalysing: [], noMapData: [],
   };
 }
 

@@ -1,6 +1,7 @@
-import { AnalyzedDeath, DeathSummary, DeathTag, MatchData, PlayerStats } from '../types';
+import { AnalyzedDeath, DeathSpot, DeathSummary, DeathTag, MatchData, PlayerStats } from '../types';
 import { ALL_TAGS } from './death-tags';
-import { openingKills, sideInRound, tradeOf } from './match-facts';
+import { cappedDamage, openingKills, sideInRound, tradeOf } from './match-facts';
+import { utilityStats } from './utility';
 
 export function summarizeDeaths(deaths: AnalyzedDeath[]): DeathSummary {
   const tagCounts = Object.fromEntries(ALL_TAGS.map((t) => [t, 0])) as Record<DeathTag, number>;
@@ -28,6 +29,14 @@ export function summarizeDeaths(deaths: AnalyzedDeath[]): DeathSummary {
   };
 }
 
+/** Where each death happened. A death whose snapshot misses the victim has no position and is left out. */
+export function deathSpots(deaths: AnalyzedDeath[]): DeathSpot[] {
+  return deaths.flatMap(({ snapshot, victimSteamId, side, place, tags }) => {
+    const victim = snapshot.find((p) => p.steamId === victimSteamId);
+    return victim ? [{ x: victim.x, y: victim.y, z: victim.z, side, place, tags }] : [];
+  });
+}
+
 export function playerStats(match: MatchData): PlayerStats[] {
   const rounds = match.rounds.length || 1;
   const opening = [...openingKills(match).values()];
@@ -35,17 +44,14 @@ export function playerStats(match: MatchData): PlayerStats[] {
     const kills = match.kills.filter((k) => k.attacker === p.steamId && k.attackerSide !== k.victimSide);
     const deaths = match.kills.filter((k) => k.victim === p.steamId);
     const assists = match.kills.filter((k) => k.assister === p.steamId).length;
-    // ADR: cap damage per (victim, round) at 100.
-    const dmg = new Map<string, number>();
-    for (const h of match.hurts) {
-      if (h.attacker !== p.steamId || h.victim === p.steamId) continue;
-      const victimSide = sideInRound(match, h.round, h.victim);
-      const mySide = sideInRound(match, h.round, p.steamId);
-      if (victimSide && mySide && victimSide === mySide) continue;
-      const key = `${h.round}:${h.victim}`;
-      dmg.set(key, Math.min(100, (dmg.get(key) ?? 0) + h.damage));
-    }
-    const totalDmg = [...dmg.values()].reduce((a, b) => a + b, 0);
+    const damage = cappedDamage(
+      match.hurts.filter((h) => {
+        if (h.attacker !== p.steamId || h.victim === p.steamId) return false;
+        const victimSide = sideInRound(match, h.round, h.victim);
+        const mySide = sideInRound(match, h.round, p.steamId);
+        return !victimSide || !mySide || victimSide !== mySide;
+      }),
+    );
     const traded = deaths.filter((d) => tradeOf(match, d)).length;
     return {
       steamId: p.steamId,
@@ -54,12 +60,13 @@ export function playerStats(match: MatchData): PlayerStats[] {
       kills: kills.length,
       deaths: deaths.length,
       assists,
-      adr: Math.round(totalDmg / rounds),
+      adr: Math.round(damage / rounds),
       hsPct: kills.length ? Math.round((kills.filter((k) => k.headshot).length / kills.length) * 100) : 0,
       openingKills: opening.filter((k) => k.attacker === p.steamId).length,
       openingDeaths: opening.filter((k) => k.victim === p.steamId).length,
       tradedDeathPct: deaths.length ? Math.round((traded / deaths.length) * 100) : 0,
       utilityThrown: match.utility.filter((u) => u.thrower === p.steamId).length,
+      utility: utilityStats(match, p.steamId),
     };
   });
 }

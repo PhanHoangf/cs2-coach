@@ -1,5 +1,18 @@
-import { DeathSummary } from '../core/types';
-import { byMap, DemoInsight, deathsByTime, form, worstSpot } from './insights';
+import { DeathSummary, UtilityStats } from '../core/types';
+import { byMap, DemoInsight, deathsByTime, form, totals, worstSpot } from './insights';
+
+const utility = (over: Partial<UtilityStats> = {}): UtilityStats => ({
+  flashesThrown: 0,
+  enemiesFlashed: 0,
+  enemyBlindSec: 0,
+  teammatesFlashed: 0,
+  teammateBlindSec: 0,
+  killFlashes: 0,
+  heDamage: 0,
+  fireDamage: 0,
+  teamDamage: 0,
+  ...over,
+});
 
 const demo = (map: string, day: number, over: Partial<DemoInsight> = {}) =>
   ({
@@ -10,6 +23,7 @@ const demo = (map: string, day: number, over: Partial<DemoInsight> = {}) =>
     deaths: 5,
     adr: 80,
     summary: { tagCounts: { untraded: 2 }, byPlace: [] },
+    utility: utility(),
     ...over,
   }) as DemoInsight;
 
@@ -31,6 +45,43 @@ describe('byMap and worstSpot', () => {
       ['de_nuke', 1, 5],
     ]);
     expect(worstSpot(maps)).toEqual({ place: 'Jungle', map: 'de_mirage', deaths: 3, mapDeaths: 10 });
+  });
+});
+
+describe('utility', () => {
+  const played = {
+    flashesThrown: 4,
+    enemiesFlashed: 6,
+    enemyBlindSec: 12.5,
+    teammatesFlashed: 2,
+    teammateBlindSec: 3,
+    killFlashes: 1,
+    heDamage: 50,
+    fireDamage: 20,
+    teamDamage: 7,
+  };
+
+  it('is added up over all matches and per map', () => {
+    const demos = [
+      demo('de_mirage', 1, { utility: utility(played) }),
+      demo('de_mirage', 2, { utility: utility({ enemiesFlashed: 1, enemyBlindSec: 0.5 }) }),
+      demo('de_nuke', 3, { utility: utility({ flashesThrown: 3, heDamage: 10 }) }),
+    ];
+    expect(totals(demos).utility).toEqual({
+      ...played,
+      flashesThrown: 7,
+      enemiesFlashed: 7,
+      enemyBlindSec: 13,
+      heDamage: 60,
+    });
+    expect(byMap(demos).map((m) => [m.map, m.utility])).toEqual([
+      ['de_mirage', { ...played, enemiesFlashed: 7, enemyBlindSec: 13 }],
+      ['de_nuke', utility({ flashesThrown: 3, heDamage: 10 })],
+    ]);
+  });
+
+  it('is zero without matches', () => {
+    expect(totals([]).utility).toEqual(utility());
   });
 });
 

@@ -53,6 +53,9 @@
       <button [class]="tabBtn + ' ' + (tab() === 'aim' ? tabOn : tabOff)" [class.on]="tab() === 'aim'" (click)="openTab('aim')">
         Stats
       </button>
+      <button [class]="tabBtn + ' ' + (tab() === 'utility' ? tabOn : tabOff)" [class.on]="tab() === 'utility'" (click)="openTab('utility')">
+        Utility
+      </button>
       <button [class]="tabBtn + ' ' + (tab() === 'coach' ? tabOn : tabOff)" [class.on]="tab() === 'coach'" (click)="openTab('coach')">
         Coach
       </button>
@@ -195,6 +198,9 @@
       }
       @case ('aim') {
         <app-aim-tab [demoId]="id()" [viewed]="who" [match]="m" />
+      }
+      @case ('utility') {
+        <app-utility-tab [viewed]="who" [match]="m" />
       }
       @case ('coach') {
         <app-coach-tab

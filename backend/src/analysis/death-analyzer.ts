@@ -4,6 +4,16 @@ import { openingKills, sameTeam, tradeOf } from './match-facts';
 
 const dist2d = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
+/**
+ * True when the killer was never in the victim's view that round up to the kill. False when nothing
+ * was measured: a map without geometry, or a kill outside the round, where no sightings are sampled.
+ */
+function neverSaw(match: MatchData, k: Kill): boolean {
+  const round = match.rounds[k.round - 1];
+  if (match.geometryId === null || !round || k.tick < round.startTick || k.tick > round.endTick) return false;
+  return !match.sightings.some((s) => s.round === k.round && s.player === k.victim && s.enemy === k.attacker && s.start <= k.tick);
+}
+
 export function analyzeDeath(match: MatchData, k: Kill): AnalyzedDeath {
   const T = THRESHOLDS;
   const tr = match.tickRate;
@@ -38,11 +48,11 @@ export function analyzeDeath(match: MatchData, k: Kill): AnalyzedDeath {
 
   // Flashed: split by who threw the flash. Own team and self-flashes are a separate tag.
   const recentBlinds = match.blinds.filter(
-    (b) => b.victim === victim && b.round === k.round && b.tick <= k.tick && k.tick - b.tick <= T.flashWindowSec * tr && b.duration > 0.5 && b.attacker,
+    (b) => b.victim === victim && b.round === k.round && b.tick <= k.tick && k.tick - b.tick <= T.flashWindowSec * tr && b.duration > T.blindMinSec && b.attacker,
   );
   const enemyFlash = recentBlinds.some((b) => !ownSide(b.attacker!));
   const teamFlash = recentBlinds.some((b) => ownSide(b.attacker!));
-  if (enemyFlash || (!teamFlash && k.victimFlashDuration > 0.5)) tags.push('flashed');
+  if (enemyFlash || (!teamFlash && k.victimFlashDuration > T.blindMinSec)) tags.push('flashed');
   if (teamFlash) tags.push('team_flashed');
 
   // Opening.
@@ -69,6 +79,9 @@ export function analyzeDeath(match: MatchData, k: Kill): AnalyzedDeath {
     k.victimEquipValue > T.ecoRatio * Math.max(1, k.attackerEquipValue)
   )
     tags.push('eco_loss');
+
+  // Sight.
+  if (k.attacker && !ownSide(k.attacker) && neverSaw(match, k)) tags.push('never_seen');
 
   const flags: string[] = [];
   if (k.headshot) flags.push('headshot');

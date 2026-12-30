@@ -1,4 +1,4 @@
-import { Kill, MatchData, Side } from '../types';
+import { Hurt, Kill, MatchData, Side } from '../types';
 import { THRESHOLDS } from './death-tags';
 
 /** True when both players are on the same team (a player is on their own). */
@@ -27,6 +27,16 @@ export function tradeOf(match: MatchData, death: Kill): Kill | undefined {
       o.attacker !== null &&
       o.attackerSide === death.victimSide,
   );
+}
+
+/** One attacker's damage, counting at most 100 per victim per round. */
+export function cappedDamage(hurts: Hurt[]): number {
+  const perVictim = new Map<string, number>();
+  for (const h of hurts) {
+    const key = `${h.round}:${h.victim}`;
+    perVictim.set(key, Math.min(100, (perVictim.get(key) ?? 0) + h.damage));
+  }
+  return [...perVictim.values()].reduce((a, b) => a + b, 0);
 }
 
 /** The first kill of each round that has one, by round number. */

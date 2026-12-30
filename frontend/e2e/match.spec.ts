@@ -173,7 +173,7 @@ test('BUG-7: a saved review that cannot be loaded is reported, not shown as miss
   await expect(page.getByText('Could not load the saved review. Reload the page to try again: a new review would replace it.')).toBeVisible();
 });
 
-const WORDED_TAGS: DeathTag[] = ['untraded', 'flashed', 'team_flashed', 'moving', 'eco_loss'];
+const WORDED_TAGS: DeathTag[] = ['untraded', 'flashed', 'team_flashed', 'moving', 'eco_loss', 'never_seen'];
 
 /** Records every text drawn on a canvas. Call before the page opens. */
 async function recordLabels(page: Page) {
@@ -202,6 +202,7 @@ test('TS-70: Deaths tab names the viewed player', async ({ page, api }) => {
     "A teammate (or the player's own flash) blinded the player in the 2 seconds before the death",
     'The player was running (>110 u/s) while the killer stood still',
     "The player's loadout was worth at least $2500 and more than twice the killer's",
+    "The killer was never in the player's view that round before the death",
   ]);
   expect(await chipTitles(page)).toEqual(WORDED_TAGS.map((t) => tagHelp(rules, true)[t]));
   await expect.poll(labels).toEqual(['Al', 'Bob']);

@@ -5,7 +5,7 @@ import { DemosController } from '../../src/demos/demos.controller';
 import { DemosService } from '../../src/demos/demos.service';
 import { collectAimSamples, matchAim, summarizeAim } from '../../src/analysis/aim';
 import { MatchData } from '../../src/types';
-import { aimMatch, hurt, shot, sighting, sec, ME, E1 } from '../helpers/match-builders';
+import { aimMatch, blind, hurt, shot, sighting, sec, ME, E1 } from '../helpers/match-builders';
 
 /** Inferno with geometry: ME hits 3 fresh sights (ttd 500 ms) and misses 7 shots inside one window: shots 3/10. */
 function matchA(): MatchData {
@@ -95,6 +95,29 @@ test('TS-205: /aim controller and insights', async () => {
   assert.equal(none.aim, null);
   assert.deepEqual(none.demos, []);
   assert.deepEqual(none.noMapData, []);
+});
+
+test('the match overview and insights carry the utility of a player', async () => {
+  const m = aimMatch({
+    blinds: [blind({ tick: sec(10), attacker: ME, victim: E1, duration: 3 })],
+    hurts: [hurt({ tick: sec(12), attacker: ME, victim: E1, weapon: 'hegrenade', damage: 40 })],
+  });
+  const ctl = new DemosController(
+    asService({
+      readyIds: () => ['a'],
+      match: async () => m,
+      meta: () => ({ id: 'a', uploadedAt: '2026-12-01T10:00:00.000Z', status: 'ready' }),
+      list: () => [],
+    }),
+  );
+  const expected = {
+    flashesThrown: 0, enemiesFlashed: 1, enemyBlindSec: 3, teammatesFlashed: 0, teammateBlindSec: 0, killFlashes: 0,
+    heDamage: 40, fireDamage: 0, teamDamage: 0,
+  };
+  const overview = await ctl.get('a');
+  assert.deepEqual(overview.stats?.find((p) => p.steamId === ME)?.utility, expected);
+  assert.equal(overview.rules?.blindMinSec, 0.5);
+  assert.deepEqual((await ctl.insights(ME)).demos.map((d) => d.utility), [expected]);
 });
 
 test('insights skips a demo that is deleted or re-queued while it loads', async () => {

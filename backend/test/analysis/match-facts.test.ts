@@ -35,6 +35,6 @@ test('teams and round sides', () => {
 });
 
 test('every tag has a label and a definition', () => {
-  assert.equal(ALL_TAGS.length, 11);
+  assert.equal(ALL_TAGS.length, 12);
   for (const t of ALL_TAGS) assert.ok(DEATH_TAGS[t].label && DEATH_TAGS[t].definition, t);
 });
