@@ -1,5 +1,16 @@
 import type { Page } from '@playwright/test';
-import { aim, aimMetrics, aimNoMapData, deaths, DEMO_ID, match, ME, OUTSIDER, players, signedIn } from './support/data';
+import {
+  aim,
+  aimMetrics,
+  aimNoMapData,
+  deaths,
+  DEMO_ID,
+  match,
+  ME,
+  OUTSIDER,
+  players,
+  signedIn,
+} from './support/data';
 import { expect, test, type FakeApi } from './support/fixtures';
 
 const MATCH = `GET /api/demos/${DEMO_ID}`;
@@ -19,23 +30,40 @@ const FORBIDDEN = /time to first hit|time to kill|\bTTK\b|leetify/i;
 
 test('TS-207: Aim tab shows six aim stats', async ({ page, api }) => {
   await openMine(page, api, aim(ME));
-  await expect(page.locator('.tabs button')).toHaveText(['Overview', 'My deaths', 'Stats', 'Utility', 'Coach']);
+  await expect(page.locator('.tabs button')).toHaveText([
+    'Overview',
+    'My deaths',
+    'Stats',
+    'Utility',
+    'Coach',
+  ]);
   expect(api.calls.some((c) => c.includes('/aim'))).toBe(false);
 
   await page.getByRole('button', { name: 'Stats', exact: true }).click();
   const tab = page.locator('app-aim-tab');
   // The Stats tab shows stat tiles (a label plus a value and a note), not the summary strip.
   await expect(tab.locator('dt')).toHaveText([
-    'Crosshair placement', 'Time to damage', 'Accuracy (enemy spotted)', 'Spray accuracy', 'Headshot accuracy', 'Counter-strafing',
+    'Crosshair placement',
+    'Time to damage',
+    'Accuracy (enemy spotted)',
+    'Spray accuracy',
+    'Headshot accuracy',
+    'Counter-strafing',
   ]);
   expect(api.calls).toContain(`${AIM}?steamId=${ME}`);
   await expect(tab.locator('dd')).toHaveText([
-    '8.1°', 'match avg 7.9°',
-    '560 ms', 'match avg 560 ms',
-    '31%', '70 of 226 shots',
-    '24%', '30 of 125 spray shots',
-    '18%', '13 of 71 hits',
-    '78%', 'median 21 u/s',
+    '8.1°',
+    'match avg 7.9°',
+    '560 ms',
+    'match avg 560 ms',
+    '31%',
+    '70 of 226 shots',
+    '24%',
+    '30 of 125 spray shots',
+    '18%',
+    '13 of 71 hits',
+    '78%',
+    'median 21 u/s',
   ]);
   const tips = [
     /close to but not exactly what the player saw/,
@@ -45,19 +73,31 @@ test('TS-207: Aim tab shows six aim stats', async ({ page, api }) => {
     /AWP hits are left out/,
     /Crouched shots are left out/,
   ];
-  for (const [i, tip] of tips.entries()) await expect(tab.locator('dt').nth(i)).toHaveAttribute('title', tip);
+  for (const [i, tip] of tips.entries())
+    await expect(tab.locator('dt').nth(i)).toHaveAttribute('title', tip);
 
   await expect(tab.getByRole('heading', { name: 'Aim by weapon' })).toBeVisible();
   const weapons = tab.locator('table').first();
   await expect(weapons.locator('thead th')).toHaveText([
-    'Weapon', 'Placement °', 'TTD ms', 'Accuracy %', 'Spray %', 'HS acc %', 'Strafed %',
+    'Weapon',
+    'Placement °',
+    'TTD ms',
+    'Accuracy %',
+    'Spray %',
+    'HS acc %',
+    'Strafed %',
   ]);
-  await expect(weapons.locator('th', { hasText: 'TTD ms' })).toHaveAttribute('title', 'Time to damage');
+  await expect(weapons.locator('th', { hasText: 'TTD ms' })).toHaveAttribute(
+    'title',
+    'Time to damage',
+  );
   await expect(weapons.locator('tbody tr')).toHaveCount(2);
   await expect(weapons.locator('tbody tr td:first-child')).toHaveText(['Rifle', 'Pistol']);
   await expect(tab.getByRole('heading', { name: 'Duels and trades' })).toBeVisible();
   await expect(tab.locator('tr.me')).toContainText('Me');
-  expect(await tab.innerText()).not.toMatch(new RegExp(`${FORBIDDEN.source}|Not available on this map`, 'i'));
+  expect(await tab.innerText()).not.toMatch(
+    new RegExp(`${FORBIDDEN.source}|Not available on this map`, 'i'),
+  );
 });
 
 test('TS-208: rifle-only stats show a dash in non-rifle rows', async ({ page, api }) => {
@@ -78,12 +118,18 @@ test('TS-209: a map without map data', async ({ page, api }) => {
   await page.getByRole('button', { name: 'Stats', exact: true }).click();
   const tab = page.locator('app-aim-tab');
   await expect(tab.locator('dd')).toHaveText([
-    '–', NO_MAP,
-    '–', NO_MAP,
-    '–', NO_MAP,
-    '–', NO_MAP,
-    '18%', '13 of 71 hits',
-    '–', NO_MAP,
+    '–',
+    NO_MAP,
+    '–',
+    NO_MAP,
+    '–',
+    NO_MAP,
+    '–',
+    NO_MAP,
+    '18%',
+    '13 of 71 hits',
+    '–',
+    NO_MAP,
   ]);
   const rows = tab.locator('table').first().locator('tbody tr');
   await expect(rows).toHaveCount(2);
@@ -107,7 +153,14 @@ test('TS-133: not enough data', async ({ page, api }) => {
 });
 
 test('TS-134: re-analysing state', async ({ page, api }) => {
-  await openMine(page, api, { steamId: ME, status: 'reanalysing', mapData: true, viewed: null, players: [], match: null });
+  await openMine(page, api, {
+    steamId: ME,
+    status: 'reanalysing',
+    mapData: true,
+    viewed: null,
+    players: [],
+    match: null,
+  });
   await page.getByRole('button', { name: 'Stats', exact: true }).click();
   await expect(page.getByText('Re-analysing this demo for aim stats')).toBeVisible();
   await expect(page.locator('app-aim-tab table')).toHaveCount(0);
@@ -145,7 +198,10 @@ test('TS-139: a queued demo has no Aim tab', async ({ page, api }) => {
   expect(api.calls.some((c) => c.includes('/aim'))).toBe(false);
 });
 
-test('BUG-1 and BUG-2: Stats tab shows the approximate note and "Crosshair placement"', async ({ page, api }) => {
+test('BUG-1 and BUG-2: Stats tab shows the approximate note and "Crosshair placement"', async ({
+  page,
+  api,
+}) => {
   await openMine(page, api, aim(ME));
   await page.getByRole('button', { name: 'Stats', exact: true }).click();
   const tab = page.locator('app-aim-tab');

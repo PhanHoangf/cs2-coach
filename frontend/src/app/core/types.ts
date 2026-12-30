@@ -377,7 +377,8 @@ export interface CoachView {
 
 // ---- API shapes (Steam / Valve) ----
 
-export type ValveMatchStatus = 'pending' | 'available' | 'queued' | 'downloading' | 'added' | 'expired' | 'skipped' | 'failed';
+export type ValveMatchStatus =
+  'pending' | 'available' | 'queued' | 'downloading' | 'added' | 'expired' | 'skipped' | 'failed';
 export type ValveMode = 'premier' | 'competitive' | 'wingman' | 'other';
 
 export interface AuthStatus {

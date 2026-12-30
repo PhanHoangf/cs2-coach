@@ -1,12 +1,39 @@
 import type {
-  AimMetrics, AimResponse, AuthStatus, DeathsResponse, DeathSummary, DeathTag, DemoMeta, GameRules, InsightsResponse, MatchOverview, PlayerInfo, PlayerSnapshot, PlayerStats, UtilityStats, ValveStatus,
+  AimMetrics,
+  AimResponse,
+  AuthStatus,
+  DeathsResponse,
+  DeathSummary,
+  DeathTag,
+  DemoMeta,
+  GameRules,
+  InsightsResponse,
+  MatchOverview,
+  PlayerInfo,
+  PlayerSnapshot,
+  PlayerStats,
+  UtilityStats,
+  ValveStatus,
 } from '../../src/app/core/types';
 import { TAG_LABELS } from '../../src/app/shared/death-tags';
 
 export const rules: GameRules = {
-  tradeWindowSec: 5, isolatedDist: 900, crossfireWindowSec: 3, flashWindowSec: 2, blindMinSec: 0.5, earlySec: 20,
-  lateRemainingSec: 15, roundLengthSec: 115, movingSpeed: 110, stillSpeed: 60, unusedUtilMin: 2,
-  ecoRatio: 2, ecoMinValue: 2500, forceBuyMin: 1500, fullBuyMin: 4000, coachTeamFullBuyMin: 3500,
+  tradeWindowSec: 5,
+  isolatedDist: 900,
+  crossfireWindowSec: 3,
+  flashWindowSec: 2,
+  blindMinSec: 0.5,
+  earlySec: 20,
+  lateRemainingSec: 15,
+  roundLengthSec: 115,
+  movingSpeed: 110,
+  stillSpeed: 60,
+  unusedUtilMin: 2,
+  ecoRatio: 2,
+  ecoMinValue: 2500,
+  forceBuyMin: 1500,
+  fullBuyMin: 4000,
+  coachTeamFullBuyMin: 3500,
 };
 
 export const DEMO_ID = '3a064b52e02dbaab';
@@ -27,8 +54,16 @@ export const players: PlayerInfo[] = [
 
 export function demo(over: Partial<DemoMeta> = {}): DemoMeta {
   return {
-    id: DEMO_ID, fileName: 'match.dem', size: 5 * 1048576, uploadedAt: '2026-12-01T10:00:00.000Z', status: 'ready',
-    parseMs: 1700, map: 'de_mirage', rounds: 21, scoreA: 13, scoreB: 8,
+    id: DEMO_ID,
+    fileName: 'match.dem',
+    size: 5 * 1048576,
+    uploadedAt: '2026-12-01T10:00:00.000Z',
+    status: 'ready',
+    parseMs: 1700,
+    map: 'de_mirage',
+    rounds: 21,
+    scoreA: 13,
+    scoreB: 8,
     teamA: players.filter((p) => p.team === 'A').map((p) => p.steamId),
     teamB: players.filter((p) => p.team === 'B').map((p) => p.steamId),
     ...over,
@@ -38,43 +73,94 @@ export function demo(over: Partial<DemoMeta> = {}): DemoMeta {
 /** 2.3 s average blind on enemies, 2.0 s on teammates. */
 export function utility(over: Partial<UtilityStats> = {}): UtilityStats {
   return {
-    flashesThrown: 16, enemiesFlashed: 14, enemyBlindSec: 32.6, teammatesFlashed: 4, teammateBlindSec: 8, killFlashes: 2,
-    heDamage: 41, fireDamage: 20, teamDamage: 3, ...over,
+    flashesThrown: 16,
+    enemiesFlashed: 14,
+    enemyBlindSec: 32.6,
+    teammatesFlashed: 4,
+    teammateBlindSec: 8,
+    killFlashes: 2,
+    heDamage: 41,
+    fireDamage: 20,
+    teamDamage: 3,
+    ...over,
   };
 }
 
 /** A player who threw nothing. */
 export function noUtility(): UtilityStats {
   return {
-    flashesThrown: 0, enemiesFlashed: 0, enemyBlindSec: 0, teammatesFlashed: 0, teammateBlindSec: 0, killFlashes: 0,
-    heDamage: 0, fireDamage: 0, teamDamage: 0,
+    flashesThrown: 0,
+    enemiesFlashed: 0,
+    enemyBlindSec: 0,
+    teammatesFlashed: 0,
+    teammateBlindSec: 0,
+    killFlashes: 0,
+    heDamage: 0,
+    fireDamage: 0,
+    teamDamage: 0,
   };
 }
 
 const stats = (p: PlayerInfo): PlayerStats => ({
-  ...p, kills: 10, deaths: 1, assists: 2, adr: 80, hsPct: 50, openingKills: 1, openingDeaths: 0, tradedDeathPct: 0, utilityThrown: 5, utility: utility(),
+  ...p,
+  kills: 10,
+  deaths: 1,
+  assists: 2,
+  adr: 80,
+  hsPct: 50,
+  openingKills: 1,
+  openingDeaths: 0,
+  tradedDeathPct: 0,
+  utilityThrown: 5,
+  utility: utility(),
 });
 
 export function match(over: Partial<DemoMeta> = {}): MatchOverview {
   const meta = demo(over);
   return {
     rules,
-    meta, map: 'de_mirage', players, stats: players.map(stats), kills: [],
-    rounds: [{
-      number: 1, startTick: 0, endTick: 1000, winnerSide: 'CT', winnerTeam: 'A', reason: 'ct_killed',
-      bombPlantTick: null, bombSite: null, scoreA: 13, scoreB: 8,
-      players: players.map((p) => ({ steamId: p.steamId, side: p.team === 'A' ? 'CT' : 'T', equipValue: 4000, balance: 0 })),
-    }],
-    walkable: [[0, 0], [100, 100]],
+    meta,
+    map: 'de_mirage',
+    players,
+    stats: players.map(stats),
+    kills: [],
+    rounds: [
+      {
+        number: 1,
+        startTick: 0,
+        endTick: 1000,
+        winnerSide: 'CT',
+        winnerTeam: 'A',
+        reason: 'ct_killed',
+        bombPlantTick: null,
+        bombSite: null,
+        scoreA: 13,
+        scoreB: 8,
+        players: players.map((p) => ({
+          steamId: p.steamId,
+          side: p.team === 'A' ? 'CT' : 'T',
+          equipValue: 4000,
+          balance: 0,
+        })),
+      },
+    ],
+    walkable: [
+      [0, 0],
+      [100, 100],
+    ],
     bounds: { minX: 0, maxX: 100, minY: 0, maxY: 100 },
   };
 }
 
 export function summary(totalDeaths: number): DeathSummary {
-  const tagCounts = Object.fromEntries(Object.keys(TAG_LABELS).map((t) => [t, 0])) as Record<DeathTag, number>;
+  const tagCounts = Object.fromEntries(Object.keys(TAG_LABELS).map((t) => [t, 0])) as Record<
+    DeathTag,
+    number
+  >;
   tagCounts.untraded = totalDeaths;
   return {
-    totalDeaths, tagCounts,
+    totalDeaths,
+    tagCounts,
     byPlace: totalDeaths ? [{ place: 'Palace', deaths: totalDeaths }] : [],
     bySide: { T: totalDeaths, CT: 0 },
     byTime: [{ bucket: '0-20s', deaths: totalDeaths }],
@@ -82,28 +168,68 @@ export function summary(totalDeaths: number): DeathSummary {
 }
 
 const at = (p: PlayerInfo, x: number, y: number): PlayerSnapshot => ({
-  steamId: p.steamId, name: p.name, side: p.team === 'A' ? 'CT' : 'T', alive: true, health: 100, x, y, z: 0, yaw: 0, place: 'Palace', weapon: 'ak47',
+  steamId: p.steamId,
+  name: p.name,
+  side: p.team === 'A' ? 'CT' : 'T',
+  alive: true,
+  health: 100,
+  x,
+  y,
+  z: 0,
+  yaw: 0,
+  place: 'Palace',
+  weapon: 'ak47',
 });
 
 /** One death, killed by Al. `over` changes fields of that death. */
-export function deaths(steamId: string, over: Partial<DeathsResponse['deaths'][number]> = {}): DeathsResponse {
+export function deaths(
+  steamId: string,
+  over: Partial<DeathsResponse['deaths'][number]> = {},
+): DeathsResponse {
   const killer = players.find((p) => p.name === 'Al')!;
   const victim = players.find((p) => p.steamId === steamId)!;
   return {
-    rules, steamId, summary: summary(1),
-    deaths: [{
-      round: 1, tick: 500, side: 'T', timeIntoRound: 15, place: 'Palace', killerName: 'Al', killerWeapon: 'ak47', myWeapon: 'glock',
-      tags: ['untraded'], flags: ['headshot'], teammatesAlive: 1, enemiesAlive: 2, nearestTeammateDist: 300,
-      attackersLast3s: ['Al'], tradedBy: null, snapshot: [at(victim, 30, 40), at(killer, 70, 60)], victimSteamId: steamId, ...over,
-    }],
+    rules,
+    steamId,
+    summary: summary(1),
+    deaths: [
+      {
+        round: 1,
+        tick: 500,
+        side: 'T',
+        timeIntoRound: 15,
+        place: 'Palace',
+        killerName: 'Al',
+        killerWeapon: 'ak47',
+        myWeapon: 'glock',
+        tags: ['untraded'],
+        flags: ['headshot'],
+        teammatesAlive: 1,
+        enemiesAlive: 2,
+        nearestTeammateDist: 300,
+        attackersLast3s: ['Al'],
+        tradedBy: null,
+        snapshot: [at(victim, 30, 40), at(killer, 70, 60)],
+        victimSteamId: steamId,
+        ...over,
+      },
+    ],
   };
 }
 
 /** Nothing set up, nothing running, no matches. */
 export function valveStatus(over: Partial<ValveStatus> = {}): ValveStatus {
   return {
-    setup: { apiKey: false, matchHistory: false, account: false }, authCodeMasked: null, latestShareCode: null, lastCheckAt: null,
-    checking: false, connectPending: false, lastError: null, download: null, matches: [], ...over,
+    setup: { apiKey: false, matchHistory: false, account: false },
+    authCodeMasked: null,
+    latestShareCode: null,
+    lastCheckAt: null,
+    checking: false,
+    connectPending: false,
+    lastError: null,
+    download: null,
+    matches: [],
+    ...over,
   };
 }
 
@@ -153,7 +279,12 @@ export function aim(steamId: string, over: Partial<AimResponse> = {}): AimRespon
       overall: aimMetrics(),
       byClass: { rifle: aimMetrics(), pistol: pistolMetrics() },
     },
-    players: players.map((p) => ({ steamId: p.steamId, name: p.name, team: p.team, aim: aimMetrics() })),
+    players: players.map((p) => ({
+      steamId: p.steamId,
+      name: p.name,
+      team: p.team,
+      aim: aimMetrics(),
+    })),
     match: aimMetrics({ placement: { deg: 7.9, n: 60 } }),
     ...over,
   };
@@ -164,17 +295,40 @@ export function aimNoMapData(steamId: string): AimResponse {
   return aim(steamId, {
     mapData: false,
     viewed: { overall: noMapMetrics(), byClass: { rifle: noMapMetrics(), pistol: noMapMetrics() } },
-    players: players.map((p) => ({ steamId: p.steamId, name: p.name, team: p.team, aim: noMapMetrics() })),
+    players: players.map((p) => ({
+      steamId: p.steamId,
+      name: p.name,
+      team: p.team,
+      aim: noMapMetrics(),
+    })),
     match: noMapMetrics(),
   });
 }
 
 export function insights(matches: number): InsightsResponse {
   const demos = Array.from({ length: matches }, (_, i) => ({
-    id: `demo${i}`, map: 'de_mirage', playedAt: '2026-12-01T10:00:00.000Z', deaths: 13, kills: 10, adr: 80, summary: summary(13),
-    aim: emptyMetrics(), mapData: true, utility: utility(), spots: [],
+    id: `demo${i}`,
+    map: 'de_mirage',
+    playedAt: '2026-12-01T10:00:00.000Z',
+    deaths: 13,
+    kills: 10,
+    adr: 80,
+    summary: summary(13),
+    aim: emptyMetrics(),
+    mapData: true,
+    utility: utility(),
+    spots: [],
   }));
-  return { rules, steamId: ME, demos, radars: {}, summary: summary(13 * matches), aim: null, reanalysing: [], noMapData: [] };
+  return {
+    rules,
+    steamId: ME,
+    demos,
+    radars: {},
+    summary: summary(13 * matches),
+    aim: null,
+    reanalysing: [],
+    noMapData: [],
+  };
 }
 
 export function insightsWithAim(): InsightsResponse {
@@ -226,11 +380,30 @@ export function insightsAllNoMapData(): InsightsResponse {
  * Untraded is the top tag: 5 per match in the first 7 matches, 3 in the rest.
  */
 export function richInsights(): InsightsResponse {
-  const maps = ['de_mirage', 'de_inferno', 'de_mirage', 'de_nuke', 'de_mirage', 'de_inferno', 'de_mirage'];
+  const maps = [
+    'de_mirage',
+    'de_inferno',
+    'de_mirage',
+    'de_nuke',
+    'de_mirage',
+    'de_inferno',
+    'de_mirage',
+  ];
   const places: Record<string, { place: string; deaths: number }[]> = {
-    de_mirage: [{ place: 'Palace', deaths: 6 }, { place: 'Connector', deaths: 3 }, { place: 'A Ramp', deaths: 1 }],
-    de_inferno: [{ place: 'Banana', deaths: 6 }, { place: 'Mid', deaths: 4 }],
-    de_nuke: [{ place: 'Outside', deaths: 5 }, { place: 'Ramp', deaths: 3 }, { place: 'Lobby', deaths: 2 }],
+    de_mirage: [
+      { place: 'Palace', deaths: 6 },
+      { place: 'Connector', deaths: 3 },
+      { place: 'A Ramp', deaths: 1 },
+    ],
+    de_inferno: [
+      { place: 'Banana', deaths: 6 },
+      { place: 'Mid', deaths: 4 },
+    ],
+    de_nuke: [
+      { place: 'Outside', deaths: 5 },
+      { place: 'Ramp', deaths: 3 },
+      { place: 'Lobby', deaths: 2 },
+    ],
   };
   const demos = Array.from({ length: 14 }, (_, i) => {
     const map = maps[i % maps.length];
@@ -241,17 +414,30 @@ export function richInsights(): InsightsResponse {
     s.byPlace = places[map];
     s.bySide = { T: 6, CT: 4 };
     s.byTime = [
-      { bucket: '0-20s', deaths: 2 }, { bucket: '20-45s', deaths: 5 }, { bucket: '45-75s', deaths: 2 }, { bucket: '75s+', deaths: 1 },
+      { bucket: '0-20s', deaths: 2 },
+      { bucket: '20-45s', deaths: 5 },
+      { bucket: '45-75s', deaths: 2 },
+      { bucket: '75s+', deaths: 1 },
     ];
     return {
-      id: `demo${i}`, map, playedAt: `2026-12-${String(i + 1).padStart(2, '0')}T10:00:00.000Z`,
-      deaths: 10, kills: 8 + (i % 5), adr: 70 + i, summary: s, aim: aimMetrics(), mapData: true, utility: utility(), spots: [],
+      id: `demo${i}`,
+      map,
+      playedAt: `2026-12-${String(i + 1).padStart(2, '0')}T10:00:00.000Z`,
+      deaths: 10,
+      kills: 8 + (i % 5),
+      adr: 70 + i,
+      summary: s,
+      aim: aimMetrics(),
+      mapData: true,
+      utility: utility(),
+      spots: [],
     };
   });
   const total = emptySummary();
   for (const d of demos) {
     total.totalDeaths += d.summary.totalDeaths;
-    for (const t of Object.keys(total.tagCounts) as DeathTag[]) total.tagCounts[t] += d.summary.tagCounts[t];
+    for (const t of Object.keys(total.tagCounts) as DeathTag[])
+      total.tagCounts[t] += d.summary.tagCounts[t];
     total.bySide.T += d.summary.bySide.T;
     total.bySide.CT += d.summary.bySide.CT;
     d.summary.byTime.forEach((b, i) => (total.byTime[i].deaths += b.deaths));
@@ -263,7 +449,14 @@ export function richInsights(): InsightsResponse {
   }
   total.byPlace.sort((a, b) => b.deaths - a.deaths);
   return {
-    rules, steamId: ME, demos, radars: {}, summary: total, aim: { overall: aimMetrics(), byClass: { rifle: aimMetrics() } }, reanalysing: [], noMapData: [],
+    rules,
+    steamId: ME,
+    demos,
+    radars: {},
+    summary: total,
+    aim: { overall: aimMetrics(), byClass: { rifle: aimMetrics() } },
+    reanalysing: [],
+    noMapData: [],
   };
 }
 

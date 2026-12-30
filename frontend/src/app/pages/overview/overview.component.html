@@ -135,7 +135,13 @@
                 <p [class]="eyebrow">K / D, last {{ t.kd.bars.length }} matches</p>
                 <span class="font-display text-[22px] font-bold">{{ t.kd.latest }}</span>
               </div>
-              <div class="mt-3.5 mb-2 flex h-24 items-end gap-1.5" role="img" [attr.aria-label]="'K / D per match, oldest to newest: ' + t.kd.oldest + ' to ' + t.kd.latest">
+              <div
+                class="mt-3.5 mb-2 flex h-24 items-end gap-1.5"
+                role="img"
+                [attr.aria-label]="
+                  'K / D per match, oldest to newest: ' + t.kd.oldest + ' to ' + t.kd.latest
+                "
+              >
                 @for (b of t.kd.bars; track $index) {
                   <div
                     class="min-w-0 max-w-12 flex-1 rounded-t bg-win"
@@ -157,7 +163,13 @@
                   <p [class]="eyebrow">{{ g.label }} deaths, % per match</p>
                   <span class="font-display text-[22px] font-bold">{{ g.latest }}</span>
                 </div>
-                <div class="mt-3.5 mb-2 flex h-24 items-end gap-1.5" role="img" [attr.aria-label]="g.label + ' deaths per match, oldest to newest: ' + g.oldest + ' to ' + g.latest">
+                <div
+                  class="mt-3.5 mb-2 flex h-24 items-end gap-1.5"
+                  role="img"
+                  [attr.aria-label]="
+                    g.label + ' deaths per match, oldest to newest: ' + g.oldest + ' to ' + g.latest
+                  "
+                >
                   @for (b of g.bars; track $index) {
                     <div
                       class="min-w-0 max-w-12 flex-1 rounded-t bg-accent"

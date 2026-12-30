@@ -9,7 +9,8 @@
   <header>
     <p [class]="eyebrow">
       @if (data(); as d) {
-        {{ d.demos.length }} {{ d.demos.length === 1 ? 'match' : 'matches' }}, {{ d.summary.totalDeaths }}
+        {{ d.demos.length }} {{ d.demos.length === 1 ? 'match' : 'matches' }},
+        {{ d.summary.totalDeaths }}
         {{ d.summary.totalDeaths === 1 ? 'death' : 'deaths' }}
       }
     </p>

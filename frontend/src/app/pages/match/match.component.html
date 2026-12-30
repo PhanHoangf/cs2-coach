@@ -1,4 +1,6 @@
-<a routerLink="/matches" class="text-sm text-muted hover:text-ink hover:no-underline">← All matches</a>
+<a routerLink="/matches" class="text-sm text-muted hover:text-ink hover:no-underline"
+  >← All matches</a
+>
 @if (error()) {
   <p class="loss">{{ error() }}</p>
 }
@@ -9,7 +11,9 @@
       <h1 class="mb-2 text-3xl leading-none font-bold tracking-tight min-[721px]:text-4xl">
         {{ prettyMap(m.map) }}
       </h1>
-      <div class="muted text-xs font-semibold uppercase tracking-widest">{{ m.meta.fileName }}, {{ m.rounds.length }} rounds</div>
+      <div class="muted text-xs font-semibold uppercase tracking-widest">
+        {{ m.meta.fileName }}, {{ m.rounds.length }} rounds
+      </div>
     </div>
     @if (viewed() && score(); as sc) {
       <div
@@ -40,27 +44,51 @@
     </div>
   } @else {
     @let who = viewed()!;
-    @let tabBtn = '-mb-px min-h-11 rounded-none border-0 border-b-2 bg-transparent px-4 text-sm font-semibold hover:text-ink';
+    @let tabBtn =
+      '-mb-px min-h-11 rounded-none border-0 border-b-2 bg-transparent px-4 text-sm font-semibold hover:text-ink';
     @let tabOn = 'border-accent text-ink';
     @let tabOff = 'border-transparent text-muted';
     <div class="tabs mb-5 flex flex-wrap gap-1 border-b border-line-soft">
-      <button [class]="tabBtn + ' ' + (tab() === 'overview' ? tabOn : tabOff)" [class.on]="tab() === 'overview'" (click)="openTab('overview')">
+      <button
+        [class]="tabBtn + ' ' + (tab() === 'overview' ? tabOn : tabOff)"
+        [class.on]="tab() === 'overview'"
+        (click)="openTab('overview')"
+      >
         Overview
       </button>
-      <button [class]="tabBtn + ' ' + (tab() === 'deaths' ? tabOn : tabOff)" [class.on]="tab() === 'deaths'" (click)="openTab('deaths')">
+      <button
+        [class]="tabBtn + ' ' + (tab() === 'deaths' ? tabOn : tabOff)"
+        [class.on]="tab() === 'deaths'"
+        (click)="openTab('deaths')"
+      >
         {{ who.isYou ? 'My deaths' : 'Deaths' }}
       </button>
-      <button [class]="tabBtn + ' ' + (tab() === 'aim' ? tabOn : tabOff)" [class.on]="tab() === 'aim'" (click)="openTab('aim')">
+      <button
+        [class]="tabBtn + ' ' + (tab() === 'aim' ? tabOn : tabOff)"
+        [class.on]="tab() === 'aim'"
+        (click)="openTab('aim')"
+      >
         Stats
       </button>
-      <button [class]="tabBtn + ' ' + (tab() === 'utility' ? tabOn : tabOff)" [class.on]="tab() === 'utility'" (click)="openTab('utility')">
+      <button
+        [class]="tabBtn + ' ' + (tab() === 'utility' ? tabOn : tabOff)"
+        [class.on]="tab() === 'utility'"
+        (click)="openTab('utility')"
+      >
         Utility
       </button>
-      <button [class]="tabBtn + ' ' + (tab() === 'coach' ? tabOn : tabOff)" [class.on]="tab() === 'coach'" (click)="openTab('coach')">
+      <button
+        [class]="tabBtn + ' ' + (tab() === 'coach' ? tabOn : tabOff)"
+        [class.on]="tab() === 'coach'"
+        (click)="openTab('coach')"
+      >
         Coach
       </button>
       @if (!who.isYou) {
-        <button [class]="tabBtn + ' ' + tabOff + ' link ml-auto text-[12.5px]'" (click)="viewAs.set(null)">
+        <button
+          [class]="tabBtn + ' ' + tabOff + ' link ml-auto text-[12.5px]'"
+          (click)="viewAs.set(null)"
+        >
           Viewing as {{ who.name }} · change
         </button>
       }
@@ -84,7 +112,8 @@
         }
         <div class="card">
           <h2>Rounds</h2>
-          @let tile = 'rd relative flex h-[52px] w-9 flex-col items-center justify-center gap-0.5 rounded-[5px] border border-t-[3px] text-[11px]';
+          @let tile =
+            'rd relative flex h-[52px] w-9 flex-col items-center justify-center gap-0.5 rounded-[5px] border border-t-[3px] text-[11px]';
           @let tileWon = 'border-win-line border-t-win bg-win-wash';
           @let tileLost = 'border-loss-line border-t-loss bg-loss-wash';
           <div class="mt-2 mb-3.5 flex flex-wrap gap-[5px]">
@@ -92,11 +121,29 @@
               @let won = r.winnerTeam === meTeam();
               @let side = mySide(r.number);
               @let b = buy(r);
-              @let fill = b.cls.startsWith('full') ? 'bg-ink' : b.cls === 'eco' ? 'bg-warn' : 'bg-muted';
+              @let fill =
+                b.cls.startsWith('full') ? 'bg-ink' : b.cls === 'eco' ? 'bg-warn' : 'bg-muted';
               @if (diedIn().has(r.number)) {
                 <button
-                  [class]="tile + ' ' + (won ? tileWon : tileLost) + ' cursor-pointer overflow-visible p-0 font-normal text-inherit transition-transform hover:-translate-y-0.5'"
-                  [title]="'R' + r.number + ' ' + (side ?? '') + ' · ' + r.reason + ' · ' + b.cls + ' $' + b.value + ' · open this death'"
+                  [class]="
+                    tile +
+                    ' ' +
+                    (won ? tileWon : tileLost) +
+                    ' cursor-pointer overflow-visible p-0 font-normal text-inherit transition-transform hover:-translate-y-0.5'
+                  "
+                  [title]="
+                    'R' +
+                    r.number +
+                    ' ' +
+                    (side ?? '') +
+                    ' · ' +
+                    r.reason +
+                    ' · ' +
+                    b.cls +
+                    ' $' +
+                    b.value +
+                    ' · open this death'
+                  "
                   (click)="openRound(r.number)"
                 >
                   <span class="font-display text-sm font-bold">{{ r.number }}</span>
@@ -112,7 +159,18 @@
               } @else {
                 <div
                   [class]="tile + ' ' + (won ? tileWon : tileLost)"
-                  [title]="'R' + r.number + ' ' + (side ?? '') + ' · ' + r.reason + ' · ' + b.cls + ' $' + b.value"
+                  [title]="
+                    'R' +
+                    r.number +
+                    ' ' +
+                    (side ?? '') +
+                    ' · ' +
+                    r.reason +
+                    ' · ' +
+                    b.cls +
+                    ' $' +
+                    b.value
+                  "
                 >
                   <span class="font-display text-sm font-bold">{{ r.number }}</span>
                   <span class="side-{{ side }}">{{ side }}</span>
@@ -131,8 +189,8 @@
             Green = {{ who.possessive }} team won · ✕ = {{ who.name }} died that round
           </div>
           <div class="muted mt-1 text-[12.5px]">
-            Bar under a round: buy size (eco, force buy, full buy). Click a round with ✕ to open that
-            death.
+            Bar under a round: buy size (eco, force buy, full buy). Click a round with ✕ to open
+            that death.
           </div>
         </div>
 
@@ -168,7 +226,11 @@
                 @for (p of playersOf(team); track p.steamId) {
                   <tr
                     [class.me]="p.steamId === who.steamId"
-                    [class]="p.steamId === who.steamId ? '[&>td]:bg-accent-wash [&>td]:font-semibold [&>td]:text-accent' : ''"
+                    [class]="
+                      p.steamId === who.steamId
+                        ? '[&>td]:bg-accent-wash [&>td]:font-semibold [&>td]:text-accent'
+                        : ''
+                    "
                   >
                     <td class="overflow-hidden text-ellipsis">{{ p.name }}</td>
                     <td class="num">{{ p.kills }}</td>

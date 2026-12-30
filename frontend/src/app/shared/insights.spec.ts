@@ -44,7 +44,12 @@ describe('byMap and worstSpot', () => {
       ['de_mirage', 2, 10],
       ['de_nuke', 1, 5],
     ]);
-    expect(worstSpot(maps)).toEqual({ place: 'Jungle', map: 'de_mirage', deaths: 3, mapDeaths: 10 });
+    expect(worstSpot(maps)).toEqual({
+      place: 'Jungle',
+      map: 'de_mirage',
+      deaths: 3,
+      mapDeaths: 10,
+    });
   });
 });
 

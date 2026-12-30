@@ -10,7 +10,11 @@ import { AimSummaryComponent } from './aim-summary/aim-summary.component';
 function change(now: number, was: number, text: (n: number) => string) {
   if (now === was) return { arrow: '', text: 'same as before', cls: 'text-muted' };
   const up = now > was;
-  return { arrow: up ? '▲' : '▼', text: `${up ? 'up' : 'down'} from ${text(was)}`, cls: up ? 'text-win' : 'text-loss' };
+  return {
+    arrow: up ? '▲' : '▼',
+    text: `${up ? 'up' : 'down'} from ${text(was)}`,
+    cls: up ? 'text-win' : 'text-loss',
+  };
 }
 
 @Component({
@@ -66,7 +70,10 @@ export class OverviewComponent {
       adr: String(adr),
       adrNote: before ? change(adr, Math.round(before.adr), String) : null,
       accuracy: acc?.pct == null ? '–' : `${Math.round(acc.pct)}%`,
-      accuracyNote: acc?.pct == null ? 'not enough data' : `${acc.hits.toLocaleString('en-US')} of ${acc.shots.toLocaleString('en-US')} shots`,
+      accuracyNote:
+        acc?.pct == null
+          ? 'not enough data'
+          : `${acc.hits.toLocaleString('en-US')} of ${acc.shots.toLocaleString('en-US')} shots`,
     };
   });
 
@@ -89,7 +96,14 @@ export class OverviewComponent {
     const fmtPct = (v: number) => `${Math.round(v)}%`;
     return {
       kd: { bars: bars(kd, fmtKd), oldest: fmtKd(kd[0].v), latest: fmtKd(kd.at(-1)!.v) },
-      tag: tag ? { label: tag.label, bars: bars(pct, fmtPct), oldest: fmtPct(pct[0].v), latest: fmtPct(pct.at(-1)!.v) } : null,
+      tag: tag
+        ? {
+            label: tag.label,
+            bars: bars(pct, fmtPct),
+            oldest: fmtPct(pct[0].v),
+            latest: fmtPct(pct.at(-1)!.v),
+          }
+        : null,
     };
   });
 
