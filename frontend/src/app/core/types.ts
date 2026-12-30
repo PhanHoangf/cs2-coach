@@ -244,6 +244,8 @@ export interface PlayerStats {
   tradedDeathPct: number; // % of deaths that got traded
   utilityThrown: number;
   utility: UtilityStats;
+  trades: TradeStats;
+  clutches: Clutch[];
 }
 
 /** What one player's grenades did (`analysis/utility.ts`). Every field is a sum, so matches can be added up. */
@@ -259,6 +261,39 @@ export interface UtilityStats {
   fireDamage: number;
   /** HE and fire damage to teammates. */
   teamDamage: number;
+}
+
+/** How one player answered their teammates' deaths (`analysis/trades.ts`). Every field is a sum, so matches can be added up. */
+export interface TradeStats {
+  /** Teammates killed by an enemy while the player was alive. */
+  chances: number;
+  /** Chances the player traded themselves. */
+  traded: number;
+  tradedByMates: number;
+  /** Chances with the player near the victim (`isolatedDist`). */
+  closeChances: number;
+  /** Close chances the player traded themselves. */
+  closeTraded: number;
+  /** Close chances nobody traded. */
+  closeUntraded: number;
+}
+
+/** A round in which the player was the last one alive on their team against `versus` enemies (`analysis/clutches.ts`). */
+export interface Clutch {
+  round: number;
+  side: Side;
+  versus: number;
+  /** Enemies the player killed from then until the round ended. */
+  kills: number;
+  won: boolean;
+}
+
+/** One player's kills and deaths at a place on one side (`analysis/callouts.ts`). `place` is empty when the demo names none. */
+export interface PlaceStats {
+  place: string;
+  side: Side;
+  kills: number;
+  deaths: number;
 }
 
 export interface DeathSummary {
@@ -359,6 +394,9 @@ export interface InsightsResponse {
     aim: AimMetrics;
     mapData: boolean;
     utility: UtilityStats;
+    trades: TradeStats;
+    clutches: Clutch[];
+    places: PlaceStats[];
     spots: DeathSpot[];
   }[];
   /** Radar placement of every map in `demos`, or null when the map has no radar image installed. */

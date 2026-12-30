@@ -1,6 +1,8 @@
 import { AnalyzedDeath, DeathSpot, DeathSummary, DeathTag, MatchData, PlayerStats } from '../types';
+import { clutches } from './clutches';
 import { ALL_TAGS } from './death-tags';
 import { cappedDamage, openingKills, sideInRound, tradeOf } from './match-facts';
+import { tradeStats } from './trades';
 import { utilityStats } from './utility';
 
 export function summarizeDeaths(deaths: AnalyzedDeath[]): DeathSummary {
@@ -67,6 +69,8 @@ export function playerStats(match: MatchData): PlayerStats[] {
       tradedDeathPct: deaths.length ? Math.round((traded / deaths.length) * 100) : 0,
       utilityThrown: match.utility.filter((u) => u.thrower === p.steamId).length,
       utility: utilityStats(match, p.steamId),
+      trades: tradeStats(match, p.steamId),
+      clutches: clutches(match, p.steamId),
     };
   });
 }

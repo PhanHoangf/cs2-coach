@@ -1,4 +1,4 @@
-import { Hurt, Kill, MatchData, Side } from '../types';
+import { Hurt, Kill, MatchData, Pos, Side } from '../types';
 import { THRESHOLDS } from './death-tags';
 
 /** True when both players are on the same team (a player is on their own). */
@@ -7,6 +7,11 @@ export function sameTeam(match: MatchData, a: string, b: string): boolean {
   const teamOf = (s: string) => match.players.find((p) => p.steamId === s)?.team;
   const team = teamOf(a);
   return team !== undefined && team === teamOf(b);
+}
+
+/** Distance between two players over the ground, in whole units. Height is left out. */
+export function groundDistance(a: Pos, b: Pos): number {
+  return Math.round(Math.hypot(a.x - b.x, a.y - b.y));
 }
 
 /** The side a player was on in a round, if they were in it. */

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as path from 'path';
+import { playerStats } from '../../src/analysis/aggregate';
 import { DIRS } from '../../src/common/storage';
 import { DemosController } from '../../src/demos/demos.controller';
 import { DemosService } from '../../src/demos/demos.service';
@@ -38,6 +39,29 @@ test('insights leaves out a death whose snapshot misses the victim, and still co
   const { demos } = await insights({ a: aimMatch({ kills }) });
   assert.deepEqual(demos[0].spots, []);
   assert.equal(demos[0].deaths, 1);
+});
+
+test('the match overview and insights carry the trades, clutches and places of a player', async () => {
+  const kills = [
+    kill({ tick: sec(30), victim: MATE, attacker: E1 }),
+    kill({ tick: sec(31), victim: E1, attacker: ME, victimSide: 'CT', attackerSide: 'T' }),
+    kill({ tick: sec(40), victim: ME, attacker: E2, victimPlace: 'Palace' }),
+  ];
+  const trades = { chances: 1, traded: 1, tradedByMates: 0, closeChances: 1, closeTraded: 1, closeUntraded: 0 };
+  const clutches = [{ round: 1, side: 'T', versus: 2, kills: 1, won: false }];
+  const m = aimMatch({ kills });
+
+  const [demo] = (await insights({ a: m })).demos;
+  assert.deepEqual(demo.trades, trades);
+  assert.deepEqual(demo.clutches, clutches);
+  assert.deepEqual(demo.places, [
+    { place: 'Mid', side: 'T', kills: 1, deaths: 0 },
+    { place: 'Palace', side: 'T', kills: 0, deaths: 1 },
+  ]);
+
+  const mine = playerStats(m).find((p) => p.steamId === ME)!;
+  assert.deepEqual(mine.trades, trades);
+  assert.deepEqual(mine.clutches, clutches);
 });
 
 test('insights carries the radar placement of every map played', async () => {

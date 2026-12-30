@@ -9,9 +9,12 @@ import type {
   GameRules,
   InsightsResponse,
   MatchOverview,
+  PlaceStats,
   PlayerInfo,
   PlayerSnapshot,
   PlayerStats,
+  Side,
+  TradeStats,
   UtilityStats,
   ValveStatus,
 } from '../../src/app/core/types';
@@ -101,6 +104,30 @@ export function noUtility(): UtilityStats {
   };
 }
 
+export function trades(over: Partial<TradeStats> = {}): TradeStats {
+  return {
+    chances: 12,
+    traded: 3,
+    tradedByMates: 4,
+    closeChances: 7,
+    closeTraded: 2,
+    closeUntraded: 1,
+    ...over,
+  };
+}
+
+/** A player who was never alive when a teammate died. */
+export function noTrades(): TradeStats {
+  return {
+    chances: 0,
+    traded: 0,
+    tradedByMates: 0,
+    closeChances: 0,
+    closeTraded: 0,
+    closeUntraded: 0,
+  };
+}
+
 const stats = (p: PlayerInfo): PlayerStats => ({
   ...p,
   kills: 10,
@@ -113,6 +140,8 @@ const stats = (p: PlayerInfo): PlayerStats => ({
   tradedDeathPct: 0,
   utilityThrown: 5,
   utility: utility(),
+  trades: trades(),
+  clutches: [],
 });
 
 export function match(over: Partial<DemoMeta> = {}): MatchOverview {
@@ -317,6 +346,9 @@ export function insights(matches: number): InsightsResponse {
     aim: emptyMetrics(),
     mapData: true,
     utility: utility(),
+    trades: trades(),
+    clutches: [],
+    places: [{ place: 'Palace', side: 'T' as const, kills: 10, deaths: 13 }],
     spots: [],
   }));
   return {
@@ -389,20 +421,26 @@ export function richInsights(): InsightsResponse {
     'de_inferno',
     'de_mirage',
   ];
-  const places: Record<string, { place: string; deaths: number }[]> = {
+  const at = (place: string, side: Side, kills: number, deaths: number): PlaceStats => ({
+    place,
+    side,
+    kills,
+    deaths,
+  });
+  const places: Record<string, PlaceStats[]> = {
     de_mirage: [
-      { place: 'Palace', deaths: 6 },
-      { place: 'Connector', deaths: 3 },
-      { place: 'A Ramp', deaths: 1 },
+      at('Palace', 'T', 2, 6),
+      at('Palace', 'CT', 1, 0),
+      at('Connector', 'CT', 1, 3),
+      at('A Ramp', 'CT', 0, 1),
+      at('', 'T', 1, 0),
     ],
-    de_inferno: [
-      { place: 'Banana', deaths: 6 },
-      { place: 'Mid', deaths: 4 },
-    ],
+    de_inferno: [at('Banana', 'T', 3, 6), at('Mid', 'CT', 2, 4)],
     de_nuke: [
-      { place: 'Outside', deaths: 5 },
-      { place: 'Ramp', deaths: 3 },
-      { place: 'Lobby', deaths: 2 },
+      at('Outside', 'T', 1, 5),
+      at('Ramp', 'CT', 2, 2),
+      at('Ramp', 'T', 0, 1),
+      at('Lobby', 'CT', 0, 2),
     ],
   };
   const demos = Array.from({ length: 14 }, (_, i) => {
@@ -411,7 +449,12 @@ export function richInsights(): InsightsResponse {
     s.tagCounts.untraded = i < 7 ? 5 : 3;
     s.tagCounts.isolated = 2;
     s.tagCounts.unused_util = 1;
-    s.byPlace = places[map];
+    s.byPlace = [...new Set(places[map].map((p) => p.place))]
+      .map((place) => ({
+        place,
+        deaths: places[map].reduce((n, p) => n + (p.place === place ? p.deaths : 0), 0),
+      }))
+      .filter((p) => p.deaths > 0);
     s.bySide = { T: 6, CT: 4 };
     s.byTime = [
       { bucket: '0-20s', deaths: 2 },
@@ -430,6 +473,9 @@ export function richInsights(): InsightsResponse {
       aim: aimMetrics(),
       mapData: true,
       utility: utility(),
+      trades: trades(),
+      clutches: [],
+      places: places[map],
       spots: [],
     };
   });
