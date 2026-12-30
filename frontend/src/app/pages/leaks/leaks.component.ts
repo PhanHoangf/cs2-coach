@@ -3,11 +3,12 @@ import { RouterLink } from '@angular/router';
 import { byMap, deathsByTime, injectInsights, worstSpot } from '../../shared/insights';
 import { prettyMap } from '../../shared/map-format';
 import { weakerSide } from '../../shared/verdict';
+import { CalloutReportComponent } from './callout-report/callout-report.component';
 import { DeathHeatmapComponent } from './death-heatmap/death-heatmap.component';
 
 @Component({
   selector: 'app-leaks',
-  imports: [DeathHeatmapComponent, RouterLink],
+  imports: [CalloutReportComponent, DeathHeatmapComponent, RouterLink],
   templateUrl: './leaks.component.html',
 })
 export class LeaksComponent {
@@ -15,24 +16,6 @@ export class LeaksComponent {
   protected data = this.insights.data;
   protected failed = this.insights.failed;
   private grouped = computed(() => byMap(this.data()?.demos ?? []));
-
-  /** One card per map, busiest first: its matches, deaths and top 4 places. */
-  protected maps = computed(() =>
-    this.grouped()
-      .filter((m) => m.deaths > 0)
-      .map((m) => ({
-        map: m.map,
-        name: prettyMap(m.map),
-        matches: m.matches,
-        deaths: m.deaths,
-        places: m.places.slice(0, 4).map((p, i) => ({
-          ...p,
-          pct: Math.round((p.deaths / m.deaths) * 100),
-          width: (p.deaths / m.places[0].deaths) * 100,
-          top: i === 0,
-        })),
-      })),
-  );
 
   /** The place and map with the most deaths. Null when no death has a named place. */
   protected worst = computed(() => {

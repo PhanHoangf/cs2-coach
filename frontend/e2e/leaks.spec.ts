@@ -3,7 +3,7 @@ import type { DeathSpot, InsightsResponse, RadarView } from '../src/app/core/typ
 import { insights, richInsights, signedIn } from './support/data';
 import { expect, FakeApi, test } from './support/fixtures';
 
-test('Leak map: headline, tiles and one card per map', async ({ page, api }) => {
+test('Leak map: headline, tiles and times', async ({ page, api }) => {
   api.auth(signedIn());
   api.on('GET /api/insights', { json: richInsights() });
   await page.goto('/leaks');
@@ -20,19 +20,7 @@ test('Leak map: headline, tiles and one card per map', async ({ page, api }) => 
   await expect(tile('Riskiest time')).toContainText('20-45s');
   await expect(tile('Riskiest time')).toContainText('50% of deaths');
 
-  const cards = page.locator('section', {
-    has: page.getByRole('heading', { name: 'Where you die, by map' }),
-  });
-  await expect(cards.getByRole('heading', { level: 3 })).toHaveText(['Mirage', 'Inferno', 'Nuke']);
-  await expect(cards).toContainText('8 matches · 80 deaths');
-  // At most 4 places per map, Mirage has 3.
-  const mirage = cards.locator('div.rounded-2xl', {
-    has: page.getByRole('heading', { name: 'Mirage' }),
-  });
-  await expect(mirage.locator('.bar-row')).toHaveCount(3);
-  await expect(mirage.locator('.bar-row').first()).toContainText('Palace');
-  await expect(mirage.locator('.bar-row').first()).toContainText('48 · 60%');
-
+  await expect(page.getByRole('heading', { name: 'Where you die, by map' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'When you die' })).toBeVisible();
   await expect(page.locator('.bar-row', { hasText: '20-45s' })).toContainText('50%');
 });
@@ -52,6 +40,98 @@ test('Leak map: no matches', async ({ page, api }) => {
   await page.goto('/leaks');
   await expect(page.getByText('No deaths to map yet.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Add a match' })).toBeVisible();
+});
+
+// ---- callout report ----
+
+/** Opens the Leak map and returns its callout report. */
+async function openCallouts(page: Page, api: FakeApi, data: InsightsResponse) {
+  api.auth(signedIn());
+  api.on('GET /api/insights', { json: data });
+  await page.goto('/leaks');
+  const report = page.getByRole('region', { name: 'Kills and deaths by callout' });
+  await expect(report).toBeVisible();
+  const card = (map: string) =>
+    report.locator('.callout-card', { has: page.getByRole('heading', { name: map, exact: true }) });
+  return {
+    report,
+    card,
+    side: (name: string) => report.getByRole('button', { name, exact: true }),
+    /** The cells of every row of a map's table. */
+    rows: (map: string) =>
+      card(map)
+        .locator('tbody tr')
+        .evaluateAll((trs) =>
+          trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent!.trim())),
+        ),
+  };
+}
+
+test('Callout report: one card per map with kills, deaths and share of deaths', async ({
+  page,
+  api,
+}) => {
+  const { report, card, side, rows } = await openCallouts(page, api, richInsights());
+  await expect(report.getByRole('heading', { level: 3 })).toHaveText(['Mirage', 'Inferno', 'Nuke']);
+  await expect(side('All')).toHaveAttribute('aria-pressed', 'true');
+  await expect(card('Mirage')).toContainText('8 matches · 80 deaths');
+  await expect(card('Mirage').locator('th')).toHaveText(['Place', 'Kills', 'Deaths', 'Share']);
+  // The kills at an unnamed place are not listed.
+  expect(await rows('Mirage')).toEqual([
+    ['Palace', '24', '48', '60%'],
+    ['Connector', '8', '24', '30%'],
+    ['A Ramp', '0', '8', '10%'],
+  ]);
+});
+
+test('Callout report: the side toggle', async ({ page, api }) => {
+  const { report, card, side, rows } = await openCallouts(page, api, richInsights());
+  await side('T').click();
+  await expect(side('T')).toHaveAttribute('aria-pressed', 'true');
+  await expect(side('All')).toHaveAttribute('aria-pressed', 'false');
+  await expect(card('Mirage')).toContainText('8 matches · 48 deaths');
+  await expect(report).toContainText('your deaths on the map on T side.');
+  expect(await rows('Mirage')).toEqual([['Palace', '16', '48', '100%']]);
+
+  await side('CT').click();
+  expect(await rows('Mirage')).toEqual([
+    ['Connector', '8', '24', '75%'],
+    ['A Ramp', '0', '8', '25%'],
+    ['Palace', '8', '0', '0%'],
+  ]);
+  // The tiles keep counting both sides.
+  await expect(page.locator('.leak-tile').first()).toContainText('48 deaths, Mirage');
+});
+
+test('Callout report: a side without kills or deaths, and a map without named places', async ({
+  page,
+  api,
+}) => {
+  const data = insights(2);
+  Object.assign(data.demos[1], {
+    map: 'de_nuke',
+    places: [{ place: '', side: 'T', kills: 1, deaths: 2 }],
+  });
+  const { report, card, side } = await openCallouts(page, api, data);
+  await expect(card('Nuke')).toContainText('1 match · 2 deaths');
+  await expect(card('Nuke')).toContainText('No named places.');
+  await side('CT').click();
+  await expect(report).toContainText('No kills or deaths on this side yet.');
+  await expect(report).not.toContainText('NaN');
+});
+
+test('Callout report: no sideways scrolling on a phone', async ({ page, api }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const data = richInsights();
+  for (const d of data.demos)
+    d.places = d.places.map((p) => ({ ...p, place: p.place && `${p.place} LongPlaceName` }));
+  const { card } = await openCallouts(page, api, data);
+  await expect(card('Mirage')).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    ),
+  ).toBe(false);
 });
 
 // ---- death heatmap ----
