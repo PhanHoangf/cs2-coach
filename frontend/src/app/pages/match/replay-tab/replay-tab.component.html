@@ -1,0 +1,172 @@
+@let h2 = 'm-0 text-lg font-bold tracking-tight';
+
+<section class="card" aria-labelledby="replay-rounds">
+  <div class="mb-3 flex flex-wrap items-baseline justify-between gap-3">
+    <h2 id="replay-rounds" [class]="h2">Rounds</h2>
+    <span class="text-xs text-muted"
+      >Green = won · red dot = {{ viewed().name }} died · click a round to replay it</span
+    >
+  </div>
+  <div class="overflow-x-auto">
+    <div class="flex min-w-[640px] gap-1">
+      @for (r of rounds(); track r.number) {
+        <button
+          type="button"
+          class="min-h-0 min-w-0 flex-1 flex-col items-stretch gap-1 rounded-lg p-0.5 text-center font-normal"
+          [class]="
+            r.number === number()
+              ? 'border-loss bg-sunk text-ink'
+              : 'border-transparent bg-transparent text-muted'
+          "
+          [attr.aria-pressed]="r.number === number()"
+          [attr.aria-label]="r.label"
+          (click)="open(r.number)"
+        >
+          <span class="block h-8 rounded-md" [class]="r.won ? 'bg-win' : 'bg-slate-600'"></span>
+          <span class="text-xs tabular-nums">{{ r.number }}</span>
+          <span class="mx-auto block size-2 rounded-full" [class]="r.died ? 'bg-loss' : ''"></span>
+        </button>
+        @if (r.number === 12) {
+          <div class="w-px self-stretch bg-white/20"></div>
+        }
+      }
+    </div>
+  </div>
+</section>
+
+@if (replay(); as play) {
+  <div class="flex flex-wrap items-start gap-4">
+    <section class="card min-w-0 flex-[3_1_480px]" aria-label="Replay">
+      <div class="relative aspect-square" role="img" [attr.aria-label]="label()">
+        @if (radar(); as r) {
+          <app-radar-canvas
+            aria-hidden="true"
+            [map]="match().map"
+            [radar]="r"
+            [lower]="lower()"
+            label=""
+          />
+        } @else if (outline(); as o) {
+          <svg aria-hidden="true" viewBox="0 0 1024 1024" class="absolute inset-0 size-full">
+            <path [attr.d]="o.floor" class="fill-sunk" />
+            <path [attr.d]="o.walls" class="fill-none stroke-slate-500" stroke-width="2" />
+          </svg>
+        }
+        <svg aria-hidden="true" viewBox="0 0 1024 1024" class="absolute inset-0 size-full">
+          @for (g of grenades(); track $index) {
+            <circle
+              class="grenade"
+              [attr.cx]="g.cx"
+              [attr.cy]="g.cy"
+              [attr.r]="g.r"
+              [style.fill]="g.colour"
+              [style.stroke]="g.colour"
+              fill-opacity="0.3"
+              stroke-width="2"
+              [attr.opacity]="g.faded ? 0.3 : 1"
+            >
+              <title>{{ g.label }}</title>
+            </circle>
+          }
+          @for (p of markers(); track p.steamId) {
+            <g
+              class="marker"
+              [class]="p.who"
+              [class.dead]="!p.alive"
+              [attr.transform]="p.place"
+              [attr.opacity]="p.faded ? 0.3 : 1"
+            >
+              @if (p.alive) {
+                <path
+                  d="M4 -9L30 0L4 9Z"
+                  [class]="p.fill"
+                  opacity="0.75"
+                  [attr.transform]="p.turn"
+                />
+                <circle r="13" [class]="p.fill + ' stroke-paper'" stroke-width="2.5" />
+              } @else {
+                <circle r="11" class="fill-slate-500" />
+                <path d="M-5 -5L5 5M5 -5L-5 5" class="stroke-paper" stroke-width="3" />
+              }
+              <text
+                y="-19"
+                text-anchor="middle"
+                paint-order="stroke"
+                stroke-width="4"
+                class="stroke-paper text-[19px] font-semibold"
+                [class]="p.alive ? 'fill-ink' : 'fill-muted'"
+              >
+                {{ p.name.slice(0, 14) }}
+              </text>
+            </g>
+          }
+        </svg>
+        @if (failed()) {
+          <p class="loss absolute inset-0 m-0 grid place-content-center" role="alert">
+            Could not load this round.
+          </p>
+        } @else if (!moves()) {
+          <p class="muted absolute inset-0 m-0 grid place-content-center">Loading round…</p>
+        }
+      </div>
+
+      <div class="mt-4 flex flex-wrap items-center gap-3">
+        <button type="button" class="primary w-24" [disabled]="!moves()" (click)="toggle()">
+          {{ playing() ? 'Pause' : 'Play' }}
+        </button>
+        <input
+          #slider
+          type="range"
+          aria-label="Time in round"
+          min="0"
+          step="0.1"
+          class="min-h-11 min-w-0 flex-1 accent-accent"
+          [max]="play.seconds"
+          [value]="time()"
+          [attr.aria-valuetext]="clock(time())"
+          (input)="seek(+slider.value)"
+        />
+        <span class="min-w-24 text-right text-sm font-semibold whitespace-nowrap tabular-nums"
+          >{{ clock(time()) }} / {{ clock(play.seconds) }}</span
+        >
+      </div>
+      <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+        <span><span class="text-accent">●</span> {{ viewed().Name }}</span>
+        <span><span class="text-side-ct">●</span> {{ viewed().Possessive }} team</span>
+        <span><span class="text-loss">●</span> Enemies</span>
+        <span>✕ Dead</span>
+        @for (g of grenadeLegend; track g.label) {
+          <span><span [style.color]="'var(' + g.token + ')'">○</span> {{ g.label }}</span>
+        }
+        @if (radar()?.hasLower) {
+          <span>{{ lower() ? 'Lower' : 'Upper' }} level, players on the other one are faded</span>
+        }
+      </div>
+    </section>
+
+    <section class="card min-w-0 flex-[2_1_300px]" aria-labelledby="replay-events">
+      <h2
+        id="replay-events"
+        class="m-0 font-body text-xs font-semibold tracking-widest text-muted uppercase"
+      >
+        Round {{ number() }} events
+      </h2>
+      <ol class="m-0 mt-3 flex list-none flex-col gap-1 p-0">
+        @for (e of play.events; track $index) {
+          <li>
+            <button
+              type="button"
+              class="w-full justify-start gap-3 border-0 px-3 text-left font-normal"
+              [class]="time() >= e.sec ? 'bg-sunk' : 'bg-transparent'"
+              [attr.aria-current]="time() >= e.sec ? 'true' : null"
+              (click)="seek(e.sec)"
+            >
+              <span class="w-12 text-muted tabular-nums">{{ clock(e.sec) }}</span>&ngsp;
+              <span class="min-w-0 flex-1">{{ e.text }}</span>
+            </button>
+          </li>
+        }
+      </ol>
+    </section>
+  </div>
+}

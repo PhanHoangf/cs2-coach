@@ -71,6 +71,13 @@
         Heat map
       </button>
       <button
+        [class]="tabBtn + ' ' + (tab() === 'replay' ? tabOn : tabOff)"
+        [class.on]="tab() === 'replay'"
+        (click)="openTab('replay')"
+      >
+        2D breakdown
+      </button>
+      <button
         [class]="tabBtn + ' ' + (tab() === 'aim' ? tabOn : tabOff)"
         [class.on]="tab() === 'aim'"
         (click)="openTab('aim')"
@@ -276,6 +283,9 @@
       }
       @case ('heatmap') {
         <app-heatmap-tab [demoId]="id()" [viewed]="who" [match]="m" />
+      }
+      @case ('replay') {
+        <app-replay-tab [demoId]="id()" [viewed]="who" [match]="m" [diedRounds]="diedIn()" />
       }
       @case ('aim') {
         <app-aim-tab [demoId]="id()" [viewed]="who" [match]="m" />
