@@ -156,3 +156,11 @@ test('TS-138: Insights with no ready demos but some re-analysing', async ({ page
   await expect(page.getByText('Re-analysing: Nuke')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Aim', exact: true })).toHaveCount(0);
 });
+
+test('Insights: a failed load says so', async ({ page, api }) => {
+  api.auth(signedIn());
+  api.expectStatus(500);
+  api.on('GET /api/insights', { status: 500, json: {} });
+  await page.goto('/overview');
+  await expect(page.getByRole('alert')).toHaveText(/Could not load your matches/);
+});

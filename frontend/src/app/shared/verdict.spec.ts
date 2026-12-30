@@ -25,3 +25,13 @@ describe('verdict', () => {
     expect(verdict(summary({ totalDeaths: 0 }))).toBeNull();
   });
 });
+
+describe('verdict places', () => {
+  it('never names an unknown place', () => {
+    const byPlace = [
+      { place: 'Unknown', deaths: 3 },
+      { place: 'Jungle', deaths: 1 },
+    ];
+    expect(verdict(summary({ byPlace }))?.where).toContain('Most often at Jungle (1)');
+  });
+});

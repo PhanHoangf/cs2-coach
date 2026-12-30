@@ -1,8 +1,9 @@
-import { Component, computed, effect, HostListener, inject, signal, untracked } from '@angular/core';
+import { Component, computed, HostListener, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { demoScore, teamScore } from '../../shared/viewed-player';
 import { injectActivity } from '../../core/activity';
+import { injectInsights } from '../../shared/insights';
 import { ApiService } from '../../core/api.service';
 import { DemoMeta } from '../../core/types';
 
@@ -25,30 +26,22 @@ export class MatchesComponent {
       this.actionError() ??
       (this.activity.demosError() ? 'Backend not reachable. Is it running on port 3100?' : null),
   );
-  /** My kills, deaths and ADR per demo, from the insights. Missing until they load. */
-  stats = signal<Record<string, { kd: string; adr: number }>>({});
-  /** Null until the demo list arrives. */
-  private readyCount = computed(
-    () => this.activity.demos()?.filter((d) => d.status === 'ready').length ?? null,
+  /** Asks for the numbers again when the number of ready demos changes. */
+  private insights = injectInsights(
+    computed(() => this.activity.demos()?.filter((d) => d.status === 'ready').length ?? null),
   );
-
-  constructor() {
-    effect(() => {
-      if (this.readyCount() !== null) untracked(() => this.loadStats());
-    });
-  }
-
-  /** Reloads the per-match numbers when the number of ready demos changes. */
-  private async loadStats() {
-    const me = this.api.me();
-    if (!me) return;
-    try {
-      const r = await this.api.insights(me);
-      this.stats.set(Object.fromEntries(r.demos.map((m) => [m.id, { kd: `${m.kills} / ${m.deaths}`, adr: Math.round(m.adr) }])));
-    } catch {
-      // The numbers are optional here: the history works without them.
-    }
-  }
+  /**
+   * My kills, deaths and ADR per demo. Missing until they load, and if they fail: the history works
+   * without them.
+   */
+  stats = computed(() =>
+    Object.fromEntries(
+      (this.insights.data()?.demos ?? []).map((m) => [
+        m.id,
+        { kd: `${m.kills} / ${m.deaths}`, adr: Math.round(m.adr) },
+      ]),
+    ),
+  );
 
   /** Demos that are still being read, plus the Valve download in flight. */
   queue = computed(() => {

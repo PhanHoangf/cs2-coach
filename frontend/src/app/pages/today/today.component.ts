@@ -1,12 +1,10 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { ApiService } from '../../core/api.service';
-import { InsightsResponse } from '../../core/types';
+import { injectInsights, newestFirst } from '../../shared/insights';
+import { prettyMap } from '../../shared/map-format';
 import { TAG_LABELS, tagHelp } from '../../shared/death-tags';
 import { verdict } from '../../shared/verdict';
-
-const prettyMap = (m: string) => m.replace(/^de_/, '').replace(/^\w/, (c) => c.toUpperCase());
 
 @Component({
   selector: 'app-today',
@@ -14,9 +12,9 @@ const prettyMap = (m: string) => m.replace(/^de_/, '').replace(/^\w/, (c) => c.t
   templateUrl: './today.component.html',
 })
 export class TodayComponent {
-  protected api = inject(ApiService);
-  protected data = signal<InsightsResponse | null>(null);
-  protected failed = signal(false);
+  private insights = injectInsights();
+  protected data = this.insights.data;
+  protected failed = this.insights.failed;
   protected labels = TAG_LABELS;
   protected help = computed(() => {
     const rules = this.data()?.rules;
@@ -34,8 +32,7 @@ export class TodayComponent {
     return f && total ? Math.round((f.count / total) * 100) : 0;
   });
   protected recent = computed(() =>
-    [...(this.data()?.demos ?? [])]
-      .sort((a, b) => b.playedAt.localeCompare(a.playedAt))
+    newestFirst(this.data()?.demos ?? [])
       .slice(0, 5)
       .map((m) => ({
         id: m.id,
@@ -45,15 +42,4 @@ export class TodayComponent {
         adr: Math.round(m.adr),
       })),
   );
-
-  constructor() {
-    effect(() => {
-      const sid = this.api.me();
-      if (sid)
-        this.api
-          .insights(sid)
-          .then((d) => this.data.set(d))
-          .catch(() => this.failed.set(true));
-    });
-  }
 }

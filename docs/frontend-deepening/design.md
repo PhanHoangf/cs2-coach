@@ -52,7 +52,8 @@ Vitest through `ng test`. Calculations are tested directly; the Playwright tests
 - It returns facts. Pages keep names, rounding, colours and sentences. No cache between pages.
 - Aim numbers and the "re-analysing" and "no map data" lists pass through unchanged.
 - `shared/verdict.ts` keeps the verdict sentences and holds the one ranking of bad Death Tags, used
-  by the verdict, Overview and the Deaths tab.
+  by the verdict and Overview. The Deaths tab lists every tag, not only the bad ones, so it keeps
+  its own list.
 - Fixes: the verdict never names `Unknown`, Overview shows an error instead of loading forever, and
   a late answer for a previous player is ignored.
 

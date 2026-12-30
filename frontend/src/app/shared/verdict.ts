@@ -3,6 +3,19 @@ import { DeathSummary, DeathTag } from '../core/types';
 /** Tags that point at something the player can change. The neutral ones (opening, early, crossfire, flashed) are left out. */
 export const BAD_TAGS: DeathTag[] = ['untraded', 'team_flashed', 'isolated', 'moving', 'unused_util', 'eco_loss', 'late'];
 
+/** The changeable tags that occurred, most common first. */
+export const rankBadTags = (s: DeathSummary) =>
+  BAD_TAGS.map((tag) => ({ tag, count: s.tagCounts[tag] ?? 0 }))
+    .filter((r) => r.count > 0)
+    .sort((a, b) => b.count - a.count);
+
+/** False for deaths the demo gave no place for: they count, but are never shown as a spot. */
+export const isNamedPlace = (place: string) => !!place && place !== 'Unknown';
+
+/** The side with more deaths, or null when even. */
+export const weakerSide = ({ T, CT }: DeathSummary['bySide']) =>
+  T === CT ? null : T > CT ? ('T' as const) : ('CT' as const);
+
 /** Verb phrases that follow "N of M deaths" or "Another N". */
 const PHRASE: Record<DeathTag, string> = {
   untraded: 'went untraded',
@@ -31,28 +44,25 @@ export interface Verdict {
 /** The one thing worth fixing first, worded from a death summary. Null when there is nothing to say. */
 export function verdict(s: DeathSummary): Verdict | null {
   if (!s.totalDeaths) return null;
-  const ranked = BAD_TAGS.map((tag) => ({ tag, n: s.tagCounts[tag] ?? 0 }))
-    .filter((r) => r.n > 0)
-    .sort((a, b) => b.n - a.n);
-  const [top, next] = ranked;
+  const [top, next] = rankBadTags(s);
   if (!top) return null;
 
-  const place = s.byPlace.find((p) => p.place);
-  const side = s.bySide.T === s.bySide.CT ? null : s.bySide.T > s.bySide.CT ? 'T' : 'CT';
+  const place = s.byPlace.find((p) => isNamedPlace(p.place));
+  const side = weakerSide(s.bySide);
   const parts: string[] = [];
   if (place) parts.push(`Most often at ${place.place} (${place.deaths})`);
   if (side) parts.push(`${place ? 'mostly' : 'Mostly'} on ${side} side (${s.bySide[side]} of ${s.totalDeaths})`);
 
   return {
     tag: top.tag,
-    count: top.n,
+    count: top.count,
     headline:
-      top.n < s.totalDeaths
-        ? `${top.n} of ${s.totalDeaths} deaths ${PHRASE[top.tag]}`
+      top.count < s.totalDeaths
+        ? `${top.count} of ${s.totalDeaths} deaths ${PHRASE[top.tag]}`
         : s.totalDeaths === 1
           ? `The only death ${PHRASE[top.tag]}`
           : `All ${s.totalDeaths} deaths ${PHRASE[top.tag]}`,
-    second: next ? `Another ${next.n} ${PHRASE[next.tag]}` : null,
+    second: next ? `Another ${next.count} ${PHRASE[next.tag]}` : null,
     where: parts.length ? `${parts.join(', ')}.` : null,
   };
 }
