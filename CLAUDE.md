@@ -23,7 +23,7 @@ Frontend (Angular 22, run from `frontend/`):
 - `npm start` starts `ng serve` on http://localhost:4310 and proxies `/api` to `:3100` via `proxy.conf.json`.
 - `npm run build` runs a production build.
 - `npm run e2e` runs the Playwright UI tests in `e2e/`. It starts its own dev server on port 4311 and uses the installed Chrome. One test: `npm run e2e -- -g "TS-42"`. `npm run e2e:typecheck` typechecks them.
-- `angular.json` has no test target, so `npm test` won't work.
+- `npm test` runs the unit tests (`src/**/*.spec.ts`, Vitest through `ng test`).
 - Prettier config: `.prettierrc` (100 cols, single quotes).
 
 Environment: the AI coach needs `ANTHROPIC_API_KEY` in `backend/.env`, loaded by `main.ts` through `process.loadEnvFile`. `STEAM_API_KEY` is needed for Valve matches, `APP_ORIGIN` (default `http://localhost:4310`) is the browser origin the guard allows, and `HOST` (default `127.0.0.1`) is the bind address. `DATABASE_URL` (required) and `DATABASE_SCHEMA` (optional, default `public`) select the PostgreSQL database, `STEAM_SECRET_KEY` (required, 32 random bytes in base64) encrypts the stored Steam login, and `TEST_DATABASE_URL` is the database the tests use. `DATA_DIR` and `PORT` can override the defaults. `CS2_DIR` (optional) is the CS2 install folder, read only by `maps:setup`/`maps:status` through `cs2Dir()` in `config/env.ts` to record and compare the game version. **Read env vars at call time** (inside the function, through `backend/src/config/env.ts`), never at module load, so tests and a changed `.env` behave.
