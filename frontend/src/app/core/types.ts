@@ -236,6 +236,22 @@ export interface PlayerStats {
   openingDeaths: number;
   tradedDeathPct: number; // % of deaths that got traded
   utilityThrown: number;
+  utility: UtilityStats;
+}
+
+/** What one player's grenades did (`analysis/utility.ts`). Every field is a sum, so matches can be added up. */
+export interface UtilityStats {
+  flashesThrown: number;
+  enemiesFlashed: number;
+  enemyBlindSec: number;
+  teammatesFlashed: number;
+  teammateBlindSec: number;
+  /** Flashbangs with a blinded enemy that the thrower's team killed before the blind wore off. */
+  killFlashes: number;
+  heDamage: number;
+  fireDamage: number;
+  /** HE and fire damage to teammates. */
+  teamDamage: number;
 }
 
 export interface DeathSummary {
@@ -252,6 +268,7 @@ export interface GameRules {
   isolatedDist: number;
   crossfireWindowSec: number;
   flashWindowSec: number;
+  blindMinSec: number;
   earlySec: number;
   lateRemainingSec: number;
   roundLengthSec: number;
@@ -334,6 +351,7 @@ export interface InsightsResponse {
     summary: DeathSummary;
     aim: AimMetrics;
     mapData: boolean;
+    utility: UtilityStats;
   }[];
   summary: DeathSummary;
   aim: AimBreakdown | null; // pooled raw samples over the listed demos

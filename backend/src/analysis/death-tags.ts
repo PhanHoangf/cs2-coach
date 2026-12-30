@@ -6,6 +6,8 @@ export const THRESHOLDS = {
   isolatedDist: 900,
   crossfireWindowSec: 3,
   flashWindowSec: 2,
+  /** A blind counts only when it lasts longer than this. */
+  blindMinSec: 0.5,
   earlySec: 20,
   lateRemainingSec: 15,
   roundLengthSec: 115,

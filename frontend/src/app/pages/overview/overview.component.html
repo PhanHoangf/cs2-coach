@@ -84,6 +84,49 @@
       }
 
       <section>
+        <div class="flex items-baseline gap-2">
+          <h2 [class]="h2">Utility</h2>
+          <span class="text-[13px] text-muted"
+            >per match, {{ d.demos.length }} {{ d.demos.length === 1 ? 'match' : 'matches' }}</span
+          >
+        </div>
+        <div class="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-4">
+          @for (t of utilityTiles(); track t.label) {
+            <div [class]="tile + ' util'">
+              <p [class]="eyebrow">{{ t.label }}</p>
+              <div [class]="bigNum + ' mt-1 text-4xl leading-[1.1]'">{{ t.value }}</div>
+              <div class="mt-1 text-xs text-muted">{{ t.note }}</div>
+            </div>
+          }
+        </div>
+        <div class="card mt-4">
+          <h3 [class]="h2">Utility by map</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Map</th>
+                <th class="num">Matches</th>
+                @for (c of utilityColumns; track c.label) {
+                  <th class="num">{{ c.label }}</th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (m of byMap(); track m.map) {
+                <tr>
+                  <td>{{ m.name }}</td>
+                  <td class="num">{{ m.matches }}</td>
+                  @for (v of m.utility; track $index) {
+                    <td class="num">{{ v }}</td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section>
         <h2 [class]="h2">Are you improving?</h2>
         @if (trend(); as t) {
           <div class="grid grid-cols-1 gap-4 min-[900px]:grid-cols-2">

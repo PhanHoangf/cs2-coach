@@ -19,7 +19,7 @@ const FORBIDDEN = /time to first hit|time to kill|\bTTK\b|leetify/i;
 
 test('TS-207: Aim tab shows six aim stats', async ({ page, api }) => {
   await openMine(page, api, aim(ME));
-  await expect(page.locator('.tabs button')).toHaveText(['Overview', 'My deaths', 'Stats', 'Coach']);
+  await expect(page.locator('.tabs button')).toHaveText(['Overview', 'My deaths', 'Stats', 'Utility', 'Coach']);
   expect(api.calls.some((c) => c.includes('/aim'))).toBe(false);
 
   await page.getByRole('button', { name: 'Stats', exact: true }).click();

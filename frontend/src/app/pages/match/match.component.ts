@@ -7,15 +7,16 @@ import { verdict } from '../../shared/verdict';
 import { DeathsTabComponent } from './deaths-tab/deaths-tab.component';
 import { CoachTabComponent } from './coach-tab/coach-tab.component';
 import { AimTabComponent } from './aim-tab/aim-tab.component';
+import { UtilityTabComponent } from './utility-tab/utility-tab.component';
 
-type Tab = 'overview' | 'deaths' | 'aim' | 'coach';
+type Tab = 'overview' | 'deaths' | 'aim' | 'utility' | 'coach';
 
 /** Equipment value that fills the buy bar under a round, in dollars. */
 const MAX_BUY = 5500;
 
 @Component({
   selector: 'app-match',
-  imports: [RouterLink, DeathsTabComponent, CoachTabComponent, AimTabComponent],
+  imports: [RouterLink, DeathsTabComponent, CoachTabComponent, AimTabComponent, UtilityTabComponent],
   templateUrl: './match.component.html',
 })
 export class MatchComponent {

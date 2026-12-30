@@ -126,6 +126,7 @@ export class DemosController {
         mapData,
         id, map: m.map, playedAt: meta.playedAt ?? meta.uploadedAt, deaths: report.deaths.length,
         kills: report.stats?.kills ?? 0, adr: report.stats?.adr ?? 0, summary: report.summary, aim: report.aim!.overall,
+        utility: report.stats!.utility,
       });
     }
     for (const meta of this.demos.list()) {

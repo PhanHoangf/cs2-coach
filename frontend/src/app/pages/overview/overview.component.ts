@@ -1,7 +1,8 @@
 import { Component, computed } from '@angular/core';
-import { byMap, DemoInsight, form, injectInsights, trend } from '../../shared/insights';
+import { byMap, DemoInsight, form, injectInsights, totals, trend } from '../../shared/insights';
 import { prettyMap } from '../../shared/map-format';
 import { TAG_LABELS, tagHelp } from '../../shared/death-tags';
+import { perMatchTiles, UTILITY_COLUMNS } from '../../shared/utility-stats';
 import { rankBadTags } from '../../shared/verdict';
 import { AimSummaryComponent } from './aim-summary/aim-summary.component';
 
@@ -92,6 +93,14 @@ export class OverviewComponent {
     };
   });
 
+  /** Per match, over every match. */
+  utilityTiles = computed(() => {
+    const { utility, matches } = totals(this.data()?.demos ?? []);
+    return perMatchTiles(utility, matches);
+  });
+
+  protected utilityColumns = UTILITY_COLUMNS.filter((c) => c.perMatch);
+
   /** One row per map, busiest first. */
   byMap = computed(() =>
     byMap(this.data()?.demos ?? [])
@@ -99,6 +108,7 @@ export class OverviewComponent {
         map: m.map,
         name: prettyMap(m.map),
         matches: m.matches,
+        utility: UTILITY_COLUMNS.flatMap((c) => c.perMatch?.(m.utility, m.matches) ?? []),
         kd: m.kd.toFixed(2),
         bad: m.kd < 1,
         adr: Math.round(m.adr),

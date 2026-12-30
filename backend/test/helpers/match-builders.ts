@@ -1,5 +1,5 @@
 import { MATCH_DATA_VERSION } from '../../src/parser/constants';
-import { Hurt, Kill, MatchData, PlayerSnapshot, Shot, Side, Sighting } from '../../src/types';
+import { Blind, Hurt, Kill, MatchData, PlayerSnapshot, Shot, Side, Sighting } from '../../src/types';
 
 export const ME = 'me', MATE = 'mate', E1 = 'e1', E2 = 'e2';
 export const START = 1000;
@@ -31,6 +31,10 @@ export function match(kills: Kill[], extra: Partial<MatchData> = {}): MatchData 
 
 export function hurt(p: Partial<Hurt> & Pick<Hurt, 'tick' | 'attacker' | 'victim'>): Hurt {
   return { round: 1, damage: 27, weapon: 'ak47', hitgroup: 'chest', ...p };
+}
+
+export function blind(p: Partial<Blind> & Pick<Blind, 'tick' | 'attacker' | 'victim'>): Blind {
+  return { round: 1, duration: 2, ...p };
 }
 
 export function shot(p: Partial<Shot> & Pick<Shot, 'tick' | 'shooter'>): Shot {

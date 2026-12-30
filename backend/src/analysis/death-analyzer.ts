@@ -48,11 +48,11 @@ export function analyzeDeath(match: MatchData, k: Kill): AnalyzedDeath {
 
   // Flashed: split by who threw the flash. Own team and self-flashes are a separate tag.
   const recentBlinds = match.blinds.filter(
-    (b) => b.victim === victim && b.round === k.round && b.tick <= k.tick && k.tick - b.tick <= T.flashWindowSec * tr && b.duration > 0.5 && b.attacker,
+    (b) => b.victim === victim && b.round === k.round && b.tick <= k.tick && k.tick - b.tick <= T.flashWindowSec * tr && b.duration > T.blindMinSec && b.attacker,
   );
   const enemyFlash = recentBlinds.some((b) => !ownSide(b.attacker!));
   const teamFlash = recentBlinds.some((b) => ownSide(b.attacker!));
-  if (enemyFlash || (!teamFlash && k.victimFlashDuration > 0.5)) tags.push('flashed');
+  if (enemyFlash || (!teamFlash && k.victimFlashDuration > T.blindMinSec)) tags.push('flashed');
   if (teamFlash) tags.push('team_flashed');
 
   // Opening.

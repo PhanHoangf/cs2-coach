@@ -1,6 +1,6 @@
 import { computed, inject, linkedSignal, resource } from '@angular/core';
 import { ApiService } from '../core/api.service';
-import { DeathSummary, DeathTag, InsightsResponse } from '../core/types';
+import { DeathSummary, DeathTag, InsightsResponse, UtilityStats } from '../core/types';
 import { isNamedPlace } from './verdict';
 
 export type DemoInsight = InsightsResponse['demos'][number];
@@ -40,7 +40,19 @@ export function injectInsights(revision: () => number | null = () => 0) {
 const sum = (demos: DemoInsight[], pick: (d: DemoInsight) => number) =>
   demos.reduce((n, d) => n + pick(d), 0);
 
-/** Kills, deaths, K/D and mean ADR over some matches. */
+const sumUtility = (demos: DemoInsight[]): UtilityStats => ({
+  flashesThrown: sum(demos, (d) => d.utility.flashesThrown),
+  enemiesFlashed: sum(demos, (d) => d.utility.enemiesFlashed),
+  enemyBlindSec: sum(demos, (d) => d.utility.enemyBlindSec),
+  teammatesFlashed: sum(demos, (d) => d.utility.teammatesFlashed),
+  teammateBlindSec: sum(demos, (d) => d.utility.teammateBlindSec),
+  killFlashes: sum(demos, (d) => d.utility.killFlashes),
+  heDamage: sum(demos, (d) => d.utility.heDamage),
+  fireDamage: sum(demos, (d) => d.utility.fireDamage),
+  teamDamage: sum(demos, (d) => d.utility.teamDamage),
+});
+
+/** Kills, deaths, K/D, mean ADR and summed utility over some matches. */
 export function totals(demos: DemoInsight[]) {
   const kills = sum(demos, (d) => d.kills);
   const deaths = sum(demos, (d) => d.deaths);
@@ -50,6 +62,7 @@ export function totals(demos: DemoInsight[]) {
     deaths,
     kd: kills / Math.max(1, deaths),
     adr: sum(demos, (d) => d.adr) / Math.max(1, demos.length),
+    utility: sumUtility(demos),
   };
 }
 
