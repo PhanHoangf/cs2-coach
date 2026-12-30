@@ -1,14 +1,14 @@
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { demoScore } from '../../shared/viewed-player';
+import { injectActivity } from '../../core/activity';
 import { ApiService } from '../../core/api.service';
 import { ValveConnectComponent } from './valve-connect/valve-connect.component';
-import { DemoMeta, ValveMatchStatus, ValveMode, ValveStatus } from '../../core/types';
+import { ValveMatchStatus, ValveMode } from '../../core/types';
 
-const POLL_MS = 1500;
 /** After this long without a check, matches may be lost. */
 const STALE_MS = 7 * 86_400_000;
 
@@ -20,8 +20,13 @@ const STALE_MS = 7 * 86_400_000;
 export class SettingsComponent {
   private api = inject(ApiService);
 
-  protected status = signal<ValveStatus | null>(null);
-  protected loadError = signal('');
+  private activity = injectActivity();
+  protected status = this.activity.valve;
+  /** Why there is no status to show. Once there is one, a failed poll keeps it. */
+  protected loadError = computed(() => {
+    const error = this.activity.valveError();
+    return error && !this.status() ? errorMessage(error) : '';
+  });
   protected saving = signal(false);
   /** True while saved codes are being replaced. */
   protected editing = signal(false);
@@ -53,10 +58,9 @@ export class SettingsComponent {
 
   /** The newest match Valve told us about. */
   protected latest = computed(() => this.status()?.matches[0] ?? null);
-  private demos = signal<DemoMeta[]>([]);
   protected latestScore = computed(() => {
     const id = this.latest()?.demoId;
-    const d = id ? this.demos().find((x) => x.id === id) : null;
+    const d = id ? this.activity.demos()?.find((x) => x.id === id) : null;
     return d ? demoScore(d, this.api.me()) : null;
   });
   /** Matches Valve listed that are not in the library yet. */
@@ -81,56 +85,9 @@ export class SettingsComponent {
     const last = this.status()?.lastCheckAt;
     return !!last && Date.now() - Date.parse(last) > STALE_MS;
   });
-  /** True while the backend works on something that changes the status. */
-  private active = computed(() => {
-    const s = this.status();
-    if (!s) return false;
-    const downloading = s.matches.some((m) => m.status === 'queued' || m.status === 'downloading');
-    const parsing = s.matches.some((m) => m.parsing);
-    return s.checking || !!s.download || downloading || parsing;
-  });
-
-  private polling = false;
-  /** Goes up with every change that isn't from a poll, so an older poll answer can't undo it. */
-  private changes = 0;
-
-  constructor() {
-    this.load();
-    effect((onCleanup) => {
-      if (!this.active()) return;
-      const timer = setInterval(() => this.poll(), POLL_MS);
-      onCleanup(() => clearInterval(timer));
-    });
-  }
-
-  protected async load() {
-    this.loadError.set('');
-    try {
-      this.setStatus(await this.api.valveStatus());
-    } catch (e) {
-      this.loadError.set(errorMessage(e));
-      return;
-    }
-    if (this.latest()?.demoId) this.demos.set(await this.api.demos().catch(() => []));
-  }
-
-  /** A failed poll keeps the last status, and the next one tries again. */
-  private async poll() {
-    if (this.polling) return;
-    this.polling = true;
-    const before = this.changes;
-    try {
-      const status = await this.api.valveStatus();
-      if (before === this.changes) this.status.set(status);
-    } catch {
-    } finally {
-      this.polling = false;
-    }
-  }
-
-  private setStatus(status: ValveStatus) {
-    this.changes++;
-    this.status.set(status);
+  protected load() {
+    this.activity.refreshValve();
+    this.activity.refreshDemos();
   }
 
   protected async checkNow() {
@@ -138,7 +95,7 @@ export class SettingsComponent {
     this.checkError.set('');
     this.starting.set(true);
     try {
-      this.setStatus(await this.api.checkNow());
+      this.activity.setValve(await this.api.checkNow());
     } catch (e) {
       this.checkError.set(errorMessage(e));
     } finally {
@@ -151,11 +108,11 @@ export class SettingsComponent {
     this.setRowError(shareCode, '');
     this.requesting.set(shareCode);
     try {
-      this.setStatus(await this.api.downloadMatch(shareCode));
+      this.activity.setValve(await this.api.downloadMatch(shareCode));
     } catch (e) {
       this.setRowError(shareCode, errorMessage(e));
       // The match may have changed in another tab.
-      this.poll();
+      this.activity.refreshValve();
     } finally {
       this.requesting.set(null);
     }
@@ -184,7 +141,7 @@ export class SettingsComponent {
     this.saving.set(true);
     try {
       // Share codes are case-sensitive, auth codes are always uppercase.
-      this.setStatus(
+      this.activity.setValve(
         await this.api.saveValveConfig(
           this.authCode().trim().toUpperCase(),
           this.shareCode().trim(),

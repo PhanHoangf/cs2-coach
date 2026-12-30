@@ -1,6 +1,6 @@
 import { ViewedPlayer } from '../../../shared/viewed-player';
 import { DecimalPipe } from '@angular/common';
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, resource } from '@angular/core';
 import { ApiService } from '../../../core/api.service';
 import {
   ACCURACY_TIP,
@@ -34,6 +34,8 @@ function tone(own: number | null, avg: number | null): Tile['tone'] {
   return own < avg ? 'good' : 'bad';
 }
 
+const REANALYSING_POLL_MS = 1500;
+
 @Component({
   selector: 'app-aim-tab',
   imports: [AimTableComponent, DecimalPipe],
@@ -47,9 +49,14 @@ export class AimTabComponent {
   private subject = computed(() => this.viewed().steamId);
   match = input<MatchOverview | null>(null);
 
-  data = signal<AimResponse | null>(null);
-  error = signal<string | null>(null);
-  loading = signal(true);
+  private response = resource({
+    params: () => ({ id: this.demoId(), sid: this.subject() }),
+    loader: ({ params }) => this.api.aim(params.id, params.sid),
+  });
+  data = computed(() => (this.response.hasValue() ? this.response.value() : null));
+  error = computed(() => (this.response.error() ? 'Could not load aim stats.' : null));
+  /** Only before the first answer: a reload keeps what is on screen. */
+  loading = computed(() => this.response.isLoading() && !this.response.hasValue());
 
   classRows = computed<AimRow[]>(() => classRows(this.data()?.viewed?.byClass ?? {}));
 
@@ -152,24 +159,11 @@ export class AimTabComponent {
   });
 
   constructor() {
-    effect(() => {
-      const id = this.demoId();
-      const sid = this.subject();
-      this.data.set(null);
-      this.error.set(null);
-      this.loading.set(true);
-      this.api
-        .aim(id, sid)
-        .then((d) => {
-          if (this.subject() !== sid) return;
-          this.data.set(d);
-          this.loading.set(false);
-        })
-        .catch(() => {
-          if (this.subject() !== sid) return;
-          this.error.set('Could not load aim stats.');
-          this.loading.set(false);
-        });
+    // Ask again while the demo is being parsed for its aim stats.
+    effect((onCleanup) => {
+      if (this.data()?.status !== 'reanalysing') return;
+      const timer = setTimeout(() => this.response.reload(), REANALYSING_POLL_MS);
+      onCleanup(() => clearTimeout(timer));
     });
   }
 }

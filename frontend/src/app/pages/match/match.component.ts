@@ -1,7 +1,7 @@
-import { Component, computed, effect, inject, input, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, input, resource, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
-import { DeathTag, DeathsResponse, MatchOverview, PlayerStats, Round } from '../../core/types';
+import { DeathTag, PlayerStats, Round } from '../../core/types';
 import { teamScore, viewedPlayer } from '../../shared/viewed-player';
 import { verdict } from '../../shared/verdict';
 import { DeathsTabComponent } from './deaths-tab/deaths-tab.component';
@@ -18,11 +18,22 @@ const MAX_BUY = 5500;
   imports: [RouterLink, DeathsTabComponent, CoachTabComponent, AimTabComponent],
   templateUrl: './match.component.html',
 })
-export class MatchComponent implements OnInit {
+export class MatchComponent {
   protected api = inject(ApiService);
   id = input.required<string>();
-  data = signal<MatchOverview | null>(null);
-  error = signal<string | null>(null);
+  private overview = resource({
+    params: () => this.id(),
+    loader: ({ params }) => this.api.match(params),
+  });
+  data = computed(() => {
+    const m = this.overview.hasValue() ? this.overview.value() : undefined;
+    return m?.meta.status === 'ready' ? m : null;
+  });
+  error = computed(() => {
+    if (this.overview.error()) return 'Could not load this demo.';
+    const status = this.overview.hasValue() ? this.overview.value().meta.status : 'ready';
+    return status === 'ready' ? null : `This demo is ${status}.`;
+  });
   tab = signal<Tab>('overview');
 
   /** Player picked for a demo the signed-in account isn't in. Never saved. */
@@ -43,8 +54,15 @@ export class MatchComponent implements OnInit {
   diedIn = computed(() => new Set(this.data()?.kills.filter((k) => k.victim === this.subject()).map((k) => k.round) ?? []));
 
   /** Loaded once per viewed player: the overview verdict and the Deaths tab both read it. */
-  deaths = signal<DeathsResponse | null>(null);
-  deathsError = signal<string | null>(null);
+  private analysis = resource({
+    params: () => {
+      const sid = this.subject();
+      return sid ? { id: this.id(), sid } : undefined;
+    },
+    loader: ({ params }) => this.api.deaths(params.id, params.sid),
+  });
+  deaths = computed(() => (this.analysis.hasValue() ? this.analysis.value() : null));
+  deathsError = computed(() => (this.analysis.error() ? 'Could not analyze deaths.' : null));
   verdict = computed(() => {
     const d = this.deaths();
     return d ? verdict(d.summary) : null;
@@ -54,34 +72,10 @@ export class MatchComponent implements OnInit {
   /** Round the Deaths tab opens on, set by clicking a round or a round link in the coach text. */
   focusRound = signal<number | null>(null);
 
-  constructor() {
-    effect(() => {
-      const sid = this.subject();
-      const id = this.id();
-      this.deaths.set(null);
-      this.deathsError.set(null);
-      if (!sid) return;
-      this.api
-        .deaths(id, sid)
-        .then((d) => this.subject() === sid && this.deaths.set(d))
-        .catch(() => this.deathsError.set('Could not analyze deaths.'));
-    });
-  }
-
   openTab(tab: Tab, focus: DeathTag | null = null, round: number | null = null) {
     this.focusTag.set(focus);
     this.focusRound.set(round);
     this.tab.set(tab);
-  }
-
-  async ngOnInit() {
-    try {
-      const m = await this.api.match(this.id());
-      if (m.meta.status !== 'ready') this.error.set(`This demo is ${m.meta.status}.`);
-      else this.data.set(m);
-    } catch {
-      this.error.set('Could not load this demo.');
-    }
   }
 
   playersOf(team: string): PlayerStats[] {

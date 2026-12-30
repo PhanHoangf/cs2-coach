@@ -1,65 +1,47 @@
-import { Component, computed, HostListener, inject, OnDestroy, OnInit, signal } from '@angular/core';
+import { Component, computed, effect, HostListener, inject, signal, untracked } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { demoScore, teamScore } from '../../shared/viewed-player';
+import { injectActivity } from '../../core/activity';
 import { ApiService } from '../../core/api.service';
-import { DemoMeta, ValveStatus } from '../../core/types';
+import { DemoMeta } from '../../core/types';
 
 @Component({
   selector: 'app-matches',
   imports: [RouterLink, DatePipe],
   templateUrl: './matches.component.html',
 })
-export class MatchesComponent implements OnInit, OnDestroy {
+export class MatchesComponent {
   private api = inject(ApiService);
-  demos = signal<DemoMeta[]>([]);
+  private activity = injectActivity();
+  demos = computed(() => this.activity.demos() ?? []);
+  valve = this.activity.valve;
   dragOver = signal(false);
   uploading = signal<number | null>(null);
-  error = signal<string | null>(null);
-  private timer?: ReturnType<typeof setInterval>;
-  valve = signal<ValveStatus | null>(null);
+  /** A failed upload or delete. */
+  private actionError = signal<string | null>(null);
+  error = computed(
+    () =>
+      this.actionError() ??
+      (this.activity.demosError() ? 'Backend not reachable. Is it running on port 3100?' : null),
+  );
   /** My kills, deaths and ADR per demo, from the insights. Missing until they load. */
   stats = signal<Record<string, { kd: string; adr: number }>>({});
-  private readyCount = -1;
-  private valveActive = computed(
-    () =>
-      !!this.valve()?.download ||
-      !!this.valve()?.matches.some((m) => m.status === 'queued' || m.status === 'downloading'),
-  );
-  private busy = computed(
-    () =>
-      this.demos().some((d) => d.status === 'queued' || d.status === 'parsing') ||
-      this.valveActive(),
+  /** Null until the demo list arrives. */
+  private readyCount = computed(
+    () => this.activity.demos()?.filter((d) => d.status === 'ready').length ?? null,
   );
 
-  async ngOnInit() {
-    await Promise.all([this.refresh(), this.refreshValve()]);
-    this.timer = setInterval(() => {
-      if (this.busy()) {
-        this.refresh();
-        this.refreshValve();
-      }
-    }, 1500);
-  }
-  ngOnDestroy() {
-    clearInterval(this.timer);
-  }
-
-  async refresh() {
-    try {
-      this.demos.set(await this.api.demos());
-      this.loadStats();
-    } catch {
-      this.error.set('Backend not reachable. Is it running on port 3100?');
-    }
+  constructor() {
+    effect(() => {
+      if (this.readyCount() !== null) untracked(() => this.loadStats());
+    });
   }
 
   /** Reloads the per-match numbers when the number of ready demos changes. */
   private async loadStats() {
-    const ready = this.demos().filter((d) => d.status === 'ready').length;
     const me = this.api.me();
-    if (!me || ready === this.readyCount) return;
-    this.readyCount = ready;
+    if (!me) return;
     try {
       const r = await this.api.insights(me);
       this.stats.set(Object.fromEntries(r.demos.map((m) => [m.id, { kd: `${m.kills} / ${m.deaths}`, adr: Math.round(m.adr) }])));
@@ -98,14 +80,6 @@ export class MatchesComponent implements OnInit, OnDestroy {
   });
   history = computed(() => this.demos().filter((d) => d.status === 'ready' || d.status === 'error'));
 
-  async refreshValve() {
-    try {
-      this.valve.set(await this.api.valveStatus());
-    } catch {
-      // The Valve status is optional here: the Library works without it.
-    }
-  }
-
   // The whole page takes a drop, not just the box.
   @HostListener('document:dragover', ['$event'])
   onDragOver(e: DragEvent) {
@@ -133,24 +107,29 @@ export class MatchesComponent implements OnInit, OnDestroy {
     // Also accept duplicate-download names like "match.dem 2".
     const dems = files.filter((f) => /\.dem( \d+)?$/i.test(f.name));
     if (!dems.length) {
-      this.error.set('Only .dem files are supported.');
+      this.actionError.set('Only .dem files are supported.');
       return;
     }
-    this.error.set(null);
+    this.actionError.set(null);
     this.uploading.set(0);
     try {
       await this.api.upload(dems, (p) => this.uploading.set(p));
     } catch (e: any) {
-      this.error.set(e?.error?.message ?? 'Upload failed');
+      this.actionError.set(e?.error?.message ?? 'Upload failed');
     }
     this.uploading.set(null);
-    this.refresh();
+    this.activity.refreshDemos();
   }
 
   async remove(d: DemoMeta) {
     if (!confirm(`Delete ${d.fileName} and its analysis?`)) return;
-    await this.api.deleteDemo(d.id);
-    this.refresh();
+    this.actionError.set(null);
+    try {
+      await this.api.deleteDemo(d.id);
+    } catch (e: any) {
+      this.actionError.set(e?.error?.message ?? `Could not delete ${d.fileName}`);
+    }
+    this.activity.refreshDemos();
   }
 
   prettyMap(m?: string) {
