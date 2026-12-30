@@ -462,7 +462,7 @@ export function insightsAllNoMapData(): InsightsResponse {
  * 14 matches on three maps, 10 deaths each, one a day (oldest first in the list).
  * Mirage 8 matches (Palace 6 deaths each), Inferno 4 (Banana 6), Nuke 2 (Outside 5).
  * Rounds per match: Mirage 6 (3 won), Inferno 2 (1 won), Nuke 2 (1 won).
- * Won, lost, won, drawn, and so on: the last 12 are 6 won, 3 lost, 3 drawn.
+ * Won: Mirage 6 of 8, Inferno 1 of 4, Nuke 1 of 2 (the other one drawn).
  * Untraded is the top tag: 5 per match in the first 7 matches, 3 in the rest.
  */
 export function richInsights(): InsightsResponse {
@@ -515,12 +515,12 @@ export function richInsights(): InsightsResponse {
     de_inferno: [round('T', true, 'full', 'A'), round('CT', false, 'force')],
     de_nuke: [round('CT', true, 'full'), round('T', false, 'eco')],
   };
-  const scores = [
-    { mine: 13, theirs: 7 },
-    { mine: 9, theirs: 13 },
-    { mine: 13, theirs: 7 },
-    { mine: 12, theirs: 12 },
-  ];
+  const scores = {
+    W: { mine: 13, theirs: 7 },
+    L: { mine: 9, theirs: 13 },
+    D: { mine: 12, theirs: 12 },
+  };
+  const results = [...'WLWDWLLWLWWWWL'] as (keyof typeof scores)[];
   const demos = Array.from({ length: 14 }, (_, i) => {
     const map = maps[i % maps.length];
     const s = summary(10);
@@ -544,7 +544,7 @@ export function richInsights(): InsightsResponse {
       id: `demo${i}`,
       map,
       playedAt: `2026-12-${String(i + 1).padStart(2, '0')}T10:00:00.000Z`,
-      score: scores[i % scores.length],
+      score: scores[results[i]],
       ...tally({ kills: 8 + (i % 5), deaths: 10, damage: (70 + i) * 20 }),
       lobby: lobby(),
       adr: 70 + i,

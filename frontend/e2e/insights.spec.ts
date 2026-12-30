@@ -109,7 +109,8 @@ test('Insights: sections in order, priorities, trend and map table', async ({ pa
   await expect(rows.first().locator('td').nth(1)).toHaveText('8');
   await expect(rows.nth(1)).toContainText('Inferno');
   await expect(rows.nth(2)).toContainText('Nuke');
-  await expect(rows.first().locator('td').nth(4)).toHaveText(/\d+%/);
+  await expect(rows.locator('td:nth-child(3)')).toHaveText(['75%', '25%', '50%']);
+  await expect(rows.first().locator('td').nth(5)).toHaveText(/\d+%/);
   for (const name of ['Why you die', 'Where you die', 'When you die', 'Per match']) {
     await expect(page.getByRole('heading', { name, exact: true })).toHaveCount(0);
   }
@@ -159,6 +160,34 @@ test('Insights: a picked map narrows the whole page to its matches', async ({ pa
   await expect(page.getByText(/14 matches, 140 deaths/)).toBeVisible();
   await expect(page.getByRole('heading', { name: /by map$/i })).toHaveCount(2);
   expect(api.calls.filter((c) => c.startsWith('GET /api/insights'))).toHaveLength(1);
+});
+
+test('Insights: win rate and the results of the last 12 matches', async ({ page, api }) => {
+  api.auth(signedIn());
+  api.on('GET /api/insights', { json: richInsights() });
+  await page.goto('/overview');
+  const form = page.locator('.form');
+  await expect(form).toContainText('58%');
+  await expect(form).toContainText('7 won, 4 lost, 1 drawn');
+  await expect(form).toContainText('up from 50%');
+  const results = form.getByRole('listitem');
+  await expect(results).toHaveText([...'WDWLLWLWWWWL']);
+  await expect(form.getByRole('link').last()).toHaveAttribute('href', '/match/demo13');
+  await expect(form.getByRole('link', { name: 'Loss 9:13, Mirage, 2026-12-14' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Nuke · 2' }).click();
+  await expect(results).toHaveCount(2);
+  await expect(form).toContainText('1 won, 0 lost, 1 drawn');
+});
+
+test('Insights: a match without a score has no result', async ({ page, api }) => {
+  const data = insights(1);
+  data.demos[0].score = null;
+  api.auth(signedIn());
+  api.on('GET /api/insights', { json: data });
+  await page.goto('/overview');
+  await expect(page.getByRole('heading', { name: 'How you are playing' })).toBeVisible();
+  await expect(page.locator('.form')).toHaveCount(0);
 });
 
 test('Insights: the trend title follows the priority-1 tag', async ({ page, api }) => {

@@ -1,13 +1,8 @@
 import { computed, inject, linkedSignal, resource } from '@angular/core';
 import { ApiService } from '../core/api.service';
-import {
-  DeathSummary,
-  DeathTag,
-  DemoInsight,
-  InsightsResponse,
-  PlayerTally,
-} from '../core/types';
+import { DeathSummary, DeathTag, DemoInsight, InsightsResponse, PlayerTally } from '../core/types';
 import { TAG_LABELS } from './death-tags';
+import { matchResult } from './viewed-player';
 
 /** How many matches count as recent form, and how many before them they are compared with. */
 const FORM_MATCHES = 12;
@@ -78,13 +73,26 @@ export function sumTallies(tallies: PlayerTally[]): PlayerTally {
 export const killsPerDeath = (t: PlayerTally) => t.kills / Math.max(1, t.deaths);
 export const damagePerRound = (t: PlayerTally) => t.damage / Math.max(1, t.roundsPlayed);
 
-/** Some matches as one tally, with its K/D and ADR, and every clutch. */
+/** The matches won, lost and drawn. A match without a score is in none of them. */
+export function matchRecord(demos: DemoInsight[]) {
+  const results = demos.flatMap((d) => (d.score ? matchResult(d.score.mine, d.score.theirs) : []));
+  const count = { W: 0, L: 0, D: 0 };
+  for (const r of results) count[r]++;
+  return {
+    /** Null without a scored match. A draw counts as a match that wasn't won. */
+    winPct: results.length ? Math.round((count.W / results.length) * 100) : null,
+    text: `${count.W} won, ${count.L} lost${count.D ? `, ${count.D} drawn` : ''}`,
+  };
+}
+
+/** Some matches as one tally, with its K/D and ADR, the match record and every clutch. */
 export function totals(demos: DemoInsight[]) {
   const tally = sumTallies(demos);
   return {
     ...tally,
     kd: killsPerDeath(tally),
     adr: damagePerRound(tally),
+    record: matchRecord(demos),
     clutches: demos.flatMap((d) => d.clutches),
   };
 }
@@ -147,16 +155,16 @@ export function form(demos: DemoInsight[]) {
   return { recent: totals(recent), before: before.length ? totals(before) : null };
 }
 
+/** The matches that count as recent form, oldest first. */
+export const latest = (demos: DemoInsight[]) => newestFirst(demos).slice(0, FORM_MATCHES).reverse();
+
 /** The recent matches oldest first, each with its K/D and the share of deaths that had `tag`. */
 export function trend(demos: DemoInsight[], tag: DeathTag | undefined) {
-  return newestFirst(demos)
-    .slice(0, FORM_MATCHES)
-    .reverse()
-    .map((demo) => ({
-      demo,
-      kd: killsPerDeath(demo),
-      tagShare: tag && demo.deaths ? (demo.summary.tagCounts[tag] ?? 0) / demo.deaths : 0,
-    }));
+  return latest(demos).map((demo) => ({
+    demo,
+    kd: killsPerDeath(demo),
+    tagShare: tag && demo.deaths ? (demo.summary.tagCounts[tag] ?? 0) / demo.deaths : 0,
+  }));
 }
 
 /** One entry per map, most deaths first. */

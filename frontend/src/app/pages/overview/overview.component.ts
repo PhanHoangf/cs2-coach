@@ -1,20 +1,21 @@
 import { Component, computed, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { Chip, ChipGroupComponent } from '../../shared/chip-group/chip-group.component';
 import { DemoInsight } from '../../core/types';
-import {
-  byMap,
-  form,
-  injectInsights,
-  onMap,
-  totals,
-  trend,
-} from '../../shared/insights';
+import { byMap, form, injectInsights, latest, onMap, totals, trend } from '../../shared/insights';
 import { prettyMap } from '../../shared/map-format';
 import { TAG_LABELS, tagHelp } from '../../shared/death-tags';
 import { clutchesByEnemies, perMatchTradeTiles, tradeHelp } from '../../shared/team-play-stats';
 import { perMatchTiles, UTILITY_COLUMNS } from '../../shared/utility-stats';
 import { rankBadTags } from '../../shared/verdict';
+import { matchResult } from '../../shared/viewed-player';
 import { AimSummaryComponent } from './aim-summary/aim-summary.component';
+
+const RESULTS = {
+  W: { word: 'Win', cls: 'border-win-line border-t-win bg-win-wash text-win' },
+  L: { word: 'Loss', cls: 'border-loss-line border-t-loss bg-loss-wash text-loss' },
+  D: { word: 'Draw', cls: 'border-line border-t-muted bg-sunk text-muted' },
+};
 
 /** "up from 0.91", "down from 0.91" or "same as before", coloured by whether it is better. */
 function change(now: number, was: number, text: (n: number) => string) {
@@ -29,7 +30,7 @@ function change(now: number, was: number, text: (n: number) => string) {
 
 @Component({
   selector: 'app-overview',
-  imports: [AimSummaryComponent, ChipGroupComponent],
+  imports: [AimSummaryComponent, ChipGroupComponent, RouterLink],
   templateUrl: './overview.component.html',
 })
 export class OverviewComponent {
@@ -85,6 +86,26 @@ export class OverviewComponent {
     return before
       ? `Last ${recent.matches} matches, compared with the ${before.matches} before · ${total}`
       : total;
+  });
+
+  /** Win rate over the last 12 matches, and each result, oldest first. Null when none has a score. */
+  results = computed(() => {
+    const { recent, before } = this.form();
+    const { winPct, text } = recent.record;
+    if (winPct === null) return null;
+    const was = before?.record.winPct ?? null;
+    return {
+      winRate: `${winPct}%`,
+      record: text,
+      note: was === null ? null : change(winPct, was, (n) => `${n}%`),
+      matches: latest(this.data()?.demos ?? []).flatMap(({ id, map, playedAt, score }) => {
+        if (!score) return [];
+        const result = matchResult(score.mine, score.theirs);
+        const { word, cls } = RESULTS[result];
+        const title = `${word} ${score.mine}:${score.theirs}, ${prettyMap(map)}, ${playedAt.slice(0, 10)}`;
+        return { id, result, cls, title };
+      }),
+    };
   });
 
   playing = computed(() => {
@@ -161,6 +182,7 @@ export class OverviewComponent {
         map: m.map,
         name: prettyMap(m.map),
         matches: m.matches,
+        winRate: m.record.winPct === null ? '–' : `${m.record.winPct}%`,
         utility: UTILITY_COLUMNS.flatMap((c) => c.perMatch?.(m.utility, m.matches) ?? []),
         kd: m.kd.toFixed(2),
         bad: m.kd < 1,

@@ -42,20 +42,24 @@ export function viewedPlayer(
   };
 }
 
+export type MatchResult = 'W' | 'L' | 'D';
+
+export const matchResult = (mine: number, theirs: number): MatchResult =>
+  mine > theirs ? 'W' : mine < theirs ? 'L' : 'D';
+
 export interface Score {
   mine: number;
   theirs: number;
   /** "13:8", the player's team first. */
   text: string;
   /** Null when the player's team isn't known. */
-  result: 'W' | 'L' | 'D' | null;
+  result: MatchResult | null;
 }
 
 /** A score with `team` first. Without a team it stays A first and has no result. */
 export function teamScore(scoreA: number, scoreB: number, team: Team | null): Score {
   const [mine, theirs] = team === 'B' ? [scoreB, scoreA] : [scoreA, scoreB];
-  const result = !team ? null : mine > theirs ? 'W' : mine < theirs ? 'L' : 'D';
-  return { mine, theirs, text: `${mine}:${theirs}`, result };
+  return { mine, theirs, text: `${mine}:${theirs}`, result: team && matchResult(mine, theirs) };
 }
 
 /** A demo's final score for the signed-in player. Null while the demo has no score. */
