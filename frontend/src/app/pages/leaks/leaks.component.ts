@@ -3,14 +3,12 @@ import { RouterLink } from '@angular/router';
 import { byMap, deathsByTime, injectInsights, worstSpot } from '../../shared/insights';
 import { prettyMap } from '../../shared/map-format';
 import { weakerSide } from '../../shared/verdict';
-import { CalloutReportComponent } from './callout-report/callout-report.component';
 import { DeathHeatmapComponent } from './death-heatmap/death-heatmap.component';
 import { UtilityMapComponent } from '../../shared/utility-map/utility-map.component';
 
 @Component({
   selector: 'app-leaks',
   imports: [
-    CalloutReportComponent,
     DeathHeatmapComponent,
     UtilityMapComponent,
     RouterLink,

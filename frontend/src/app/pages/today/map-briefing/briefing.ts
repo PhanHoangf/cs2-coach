@@ -29,7 +29,7 @@ export function mapBriefing(demos: DemoInsight[], asked: string | null) {
     T: roundRecord(rounds.filter((r) => r.side === 'T')),
     CT: roundRecord(rounds.filter((r) => r.side === 'CT')),
   };
-  const places = placeTotals(played, null)?.places ?? [];
+  const places = placeTotals(played.flatMap((d) => d.places), null)?.places ?? [];
 
   return {
     map,
