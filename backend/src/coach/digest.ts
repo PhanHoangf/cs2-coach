@@ -3,6 +3,7 @@ import { ALL_TAGS, DEATH_TAGS, THRESHOLDS } from '../analysis/death-tags';
 import { BUY } from '../analysis/game-rules';
 import { playerStats } from '../analysis/aggregate';
 import { collectAimSamples, summarizeAim } from '../analysis/aim';
+import { finalScore } from '../analysis/match-facts';
 import { playerReport } from '../analysis/player-report';
 
 const mmss = (sec: number) => {
@@ -27,9 +28,7 @@ export function buildDigest(m: MatchData, steamId: string): string {
   const stats = playerStats(m);
   const { deaths, summary, aim } = playerReport(m, steamId);
   const deathByRound = new Map<number, AnalyzedDeath>(deaths.map((d) => [d.round, d]));
-  const last = m.rounds[m.rounds.length - 1];
-  const myScore = me.team === 'A' ? last.scoreA : last.scoreB;
-  const theirScore = me.team === 'A' ? last.scoreB : last.scoreA;
+  const { mine: myScore, theirs: theirScore } = finalScore(m, steamId)!;
   const tr = m.tickRate;
 
   const lines: string[] = [];

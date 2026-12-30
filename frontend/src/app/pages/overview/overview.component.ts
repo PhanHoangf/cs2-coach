@@ -1,8 +1,8 @@
 import { Component, computed, signal } from '@angular/core';
 import { Chip, ChipGroupComponent } from '../../shared/chip-group/chip-group.component';
+import { DemoInsight } from '../../core/types';
 import {
   byMap,
-  DemoInsight,
   form,
   injectInsights,
   onMap,

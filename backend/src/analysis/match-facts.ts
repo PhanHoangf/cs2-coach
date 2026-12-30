@@ -14,6 +14,14 @@ export function groundDistance(a: Pos, b: Pos): number {
   return Math.round(Math.hypot(a.x - b.x, a.y - b.y));
 }
 
+/** The final score from one player's team, or null without a round. */
+export function finalScore(match: MatchData, steamId: string): { mine: number; theirs: number } | null {
+  const last = match.rounds.at(-1);
+  const team = match.players.find((p) => p.steamId === steamId)?.team;
+  if (!last || !team) return null;
+  return team === 'A' ? { mine: last.scoreA, theirs: last.scoreB } : { mine: last.scoreB, theirs: last.scoreA };
+}
+
 /** The side a player was on in a round, if they were in it. */
 export function sideInRound(match: MatchData, round: number, steamId: string): Side | undefined {
   return match.rounds[round - 1]?.players.find((p) => p.steamId === steamId)?.side;

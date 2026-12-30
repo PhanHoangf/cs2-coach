@@ -1,6 +1,6 @@
-import { Side } from '../../../core/types';
+import { DemoInsight, Side } from '../../../core/types';
 import { placeTotals } from '../../../shared/callouts';
-import { DemoInsight, newestFirst, sumDeaths } from '../../../shared/insights';
+import { newestFirst, sumDeaths } from '../../../shared/insights';
 import { RoundRecord, roundRecord } from '../../../shared/round-record';
 import { verdict } from '../../../shared/verdict';
 

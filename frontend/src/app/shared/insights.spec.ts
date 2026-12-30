@@ -1,11 +1,13 @@
 import {
-  AimBreakdown,
   DeathSummary,
+  DemoInsight,
   InsightsResponse,
+  PlayerTally,
+  PooledAim,
   TradeStats,
   UtilityStats,
 } from '../core/types';
-import { byMap, DemoInsight, form, onMap, sumDeaths, totals } from './insights';
+import { byMap, form, onMap, sumDeaths, totals } from './insights';
 
 const utility = (over: Partial<UtilityStats> = {}): UtilityStats => ({
   flashesThrown: 0,
@@ -30,17 +32,27 @@ const trades = (over: Partial<TradeStats> = {}): TradeStats => ({
   ...over,
 });
 
+const tally = (over: Partial<PlayerTally> = {}): PlayerTally => ({
+  matches: 1,
+  roundsPlayed: 20,
+  kills: 10,
+  deaths: 5,
+  headshotKills: 4,
+  damage: 1600,
+  openingKills: 2,
+  openingDeaths: 1,
+  utility: utility(),
+  trades: trades(),
+  ...over,
+});
+
 const demo = (map: string, day: number, over: Partial<DemoInsight> = {}) =>
   ({
     id: `${map}-${day}`,
     map,
     playedAt: `2026-12-${String(day).padStart(2, '0')}`,
-    kills: 10,
-    deaths: 5,
-    adr: 80,
+    ...tally(),
     summary: { tagCounts: { untraded: 2 }, byPlace: [] },
-    utility: utility(),
-    trades: trades(),
     clutches: [],
     ...over,
   }) as DemoInsight;
@@ -103,7 +115,7 @@ describe('onMap', () => {
           byTime: [],
         },
       });
-    const nukeAim = {} as AimBreakdown;
+    const nukeAim = {} as PooledAim;
     const all = {
       steamId: 'me',
       demos: [died('de_nuke', 1, 4), died('de_mirage', 2, 8), died('de_nuke', 3, 5)],
@@ -132,6 +144,17 @@ describe('byMap', () => {
       ['de_mirage', 2, 10, 0.4],
       ['de_nuke', 1, 5, 0.4],
     ]);
+  });
+});
+
+describe('totals', () => {
+  it('divides the damage by all rounds, so a long match weighs more', () => {
+    const demos = [
+      demo('de_nuke', 1, { roundsPlayed: 30, damage: 3000 }),
+      demo('de_nuke', 2, { roundsPlayed: 10, damage: 200 }),
+    ];
+    expect(totals(demos)).toMatchObject({ matches: 2, roundsPlayed: 40, adr: 80, kd: 2 });
+    expect(totals([])).toMatchObject({ matches: 0, adr: 0, kd: 0 });
   });
 });
 
