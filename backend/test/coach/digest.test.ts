@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildDigest } from '../../src/coach/digest';
-import { aimMatch, hurt, kill, shot, sighting, ME, E1, START } from '../helpers/match-builders';
+import { aimMatch, hurt, kill, match, sec, shot, sighting, snap, ME, MATE, E1, START } from '../helpers/match-builders';
 
 const at = (round: number) => START + (round - 1) * 100000 + 10 * 64;
 
@@ -75,4 +75,19 @@ test('TS-206: no shots means no aim line and no throw', () => {
 
 test('the eco_loss definition includes the minimum loadout value', () => {
   assert.match(buildDigest(build([1]), ME), /eco_loss = [^;.]*\$2500/);
+});
+
+test('the digest gives the trade and clutch numbers of the coached player', () => {
+  const near = [snap(ME, 'T', 0, 0), snap(MATE, 'T', 100, 0)];
+  const kills = [
+    kill({ tick: sec(10), attacker: E1, victim: MATE, snapshot: near }),
+    kill({ tick: sec(12), attacker: ME, victim: E1, attackerSide: 'T', victimSide: 'CT' }),
+  ];
+  const m = match(kills);
+  m.rounds[0].players = m.players.map((p) => ({ steamId: p.steamId, side: p.team === 'B' ? 'T' : 'CT', equipValue: 4000, balance: 0 }));
+  const out = buildDigest(m, ME);
+  assert.match(out, /while I was alive\): 1\. I traded 1, another teammate traded 0\./);
+  assert.match(out, /for 1 of them: I traded 1, nobody traded 0\./);
+  assert.match(out, /R1 1v2 as T, 1 kill, LOST\./);
+  assert.match(out, /\(YOU\) \|.*\| 1\/1 \| 0\/1 \|/);
 });
