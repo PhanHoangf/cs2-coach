@@ -98,25 +98,31 @@ test('each grenade type lands where its event says, in tick order, without warmu
   assert.deepEqual([x, y, z], [10, -21, -300]);
 });
 
-test('positions are sampled every second from freeze end to round end, for living players only', () => {
+test('tracks sample living players four times a second from freeze end to round end', () => {
   const events = [freezeEnd(1), roundEnd(1, 'CT'), freezeEnd(2), roundEnd(2, 'CT')];
   const start = endOf(1) - 1000;
   const demo = source(events, () => 'CT');
-  // B dies 10 s into round 1, and a spectator is there all the time.
+  // B is dead from 10 s to 12 s into round 1, and a spectator is there all the time.
+  const dead = (tick: number) => tick >= start + 640 && tick < start + 768;
   const ticks: DemoSource['ticks'] = (props, wanted) =>
     demo.ticks(props, wanted).flatMap((r) => [
-      { ...r, X: r.tick - start + 0.4, Z: -300.2, is_alive: r.steamid === A || r.tick < start + 640 || r.tick > endOf(1) },
+      { ...r, X: r.tick - start + 0.4, Z: -300.2, yaw: -89.6, is_alive: r.steamid === A || !dead(r.tick) },
       ...(r.steamid === A ? [{ ...r, steamid: '9', team_num: 1 }] : []),
     ]);
-  const { positions } = parseDemo({ ...demo, ticks }, 'x');
-  const of = (round: number, player: string) => positions.filter((p) => p.round === round && p.player === player);
+  const { tracks } = parseDemo({ ...demo, ticks }, 'x');
 
-  // Rounds last 1000 ticks, so 16 samples 64 ticks apart.
-  assert.deepEqual(of(1, A).map((p) => p.x), Array.from({ length: 16 }, (_, i) => i * 64));
-  assert.deepEqual(of(1, A)[0], { round: 1, player: A, x: 0, y: 0, z: -300 });
-  assert.equal(of(1, B).length, 10);
-  assert.deepEqual([of(2, A).length, of(2, B).length], [16, 16]);
-  assert.equal(positions.length, 58);
+  // Rounds last 1000 ticks, so 63 samples 16 ticks apart.
+  assert.deepEqual(tracks.map((t) => [t.round, t.player, t.start, t.x.length]), [
+    [1, A, 0, 63],
+    [1, B, 0, 40],
+    [1, B, 48, 15],
+    [2, A, 0, 63],
+    [2, B, 0, 63],
+  ]);
+  assert.deepEqual(tracks[0].x, Array.from({ length: 63 }, (_, i) => i * 16));
+  assert.equal(tracks[2].x[0], 768);
+  assert.deepEqual([tracks[0].y[0], tracks[0].z[0], tracks[0].yaw[0]], [0, -300, -90]);
+  for (const t of tracks) assert.deepEqual([t.y.length, t.z.length, t.yaw.length], Array(3).fill(t.x.length));
 });
 
 test('a file shorter than a demo header never reaches the native parser', () => {

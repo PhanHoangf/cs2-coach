@@ -115,6 +115,28 @@ export interface UtilityEvent {
   y: number;
 }
 
+/** Where and when a grenade went off. Fire counts from the moment it starts to burn. */
+export interface Detonation extends Pos {
+  tick: number;
+  round: number;
+  thrower: string;
+  type: UtilityType;
+}
+
+/**
+ * How one player moved in a round while alive, sampled every `POSITION_STEP_SEC`. The arrays are
+ * equally long: element i is sample `start + i`, counted from freeze end (sample 0).
+ */
+export interface Track {
+  round: number;
+  player: string;
+  start: number;
+  x: number[];
+  y: number[];
+  z: number[];
+  yaw: number[]; // degrees, 0 = +x, counterclockwise
+}
+
 /** A line-of-sight span: `enemy` is visible to `player` (map geometry and smoke), `start` = first sight (FS), gaps shorter than the merge window joined. */
 export interface Sighting {
   round: number;
@@ -276,6 +298,15 @@ export interface PositionsResponse {
   positions: PlayerPosition[];
 }
 
+/** What moves in one round. The match overview has the rest: the players, sides, kills and the map. */
+export interface ReplayResponse {
+  round: number;
+  /** Seconds between two samples of a track. */
+  stepSec: number;
+  tracks: Omit<Track, 'round'>[];
+  detonations: Detonation[];
+}
+
 /** How one player answered their teammates' deaths (`analysis/trades.ts`). Every field is a sum, so matches can be added up. */
 export interface TradeStats {
   /** Teammates killed by an enemy while the player was alive. */
@@ -384,6 +415,8 @@ export interface MatchOverview {
   rules: GameRules;
   meta: DemoMeta;
   map: string;
+  /** Ticks per second. */
+  tickRate: number;
   players: PlayerInfo[];
   rounds: Round[];
   stats: PlayerStats[];

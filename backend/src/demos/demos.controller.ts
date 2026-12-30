@@ -1,6 +1,6 @@
 import { GAME_RULES } from '../analysis/game-rules';
 import * as fs from 'fs';
-import { BadRequestException, Controller, Delete, Get, Header, Injectable, NotFoundException, Param, PipeTransform, Post, Query, StreamableFile, UploadedFiles, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Controller, Delete, Get, Header, Injectable, NotFoundException, Param, ParseIntPipe, PipeTransform, Post, Query, StreamableFile, UploadedFiles, UseInterceptors } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { DIRS } from '../common/storage';
@@ -12,7 +12,8 @@ import { playerStats, summarizeDeaths } from '../analysis/aggregate';
 import { hasAimData, matchAim } from '../analysis/aim';
 import { playerPositions } from '../analysis/positions';
 import { PlayerReport, playerReport, pooledReport } from '../analysis/player-report';
-import { InsightsResponse, MatchData, PositionsResponse } from '../types';
+import { POSITION_STEP_SEC } from '../parser/constants';
+import { InsightsResponse, MatchData, PositionsResponse, ReplayResponse } from '../types';
 import { ResolvePlayerPipe } from '../settings/resolve-player.pipe';
 
 /** A demo id is the first 16 hex characters of the file's SHA-1. */
@@ -64,6 +65,7 @@ export class DemosController {
       meta,
       rules: GAME_RULES,
       map: m.map,
+      tickRate: m.tickRate,
       players: m.players,
       rounds: m.rounds.map(({ players, ...r }) => ({ ...r, players })),
       stats: playerStats(m),
@@ -98,7 +100,24 @@ export class DemosController {
     @Query('steamId', ResolvePlayerPipe) sid: string,
   ): Promise<PositionsResponse> {
     const m = await this.demos.match(id);
-    return { steamId: sid, positions: playerPositions(m, sid, await this.demos.positions(id, sid)) };
+    return { steamId: sid, positions: playerPositions(m, sid, await this.demos.tracks(id, { player: sid })) };
+  }
+
+  /** What moves in one round: how every player walked and looked, and where grenades went off. */
+  @Get('demos/:id/replay')
+  async replay(
+    @Param('id', DemoIdPipe) id: string,
+    @Query('round', ParseIntPipe) round: number,
+  ): Promise<ReplayResponse> {
+    const m = await this.demos.match(id);
+    if (!m.rounds.some((r) => r.number === round)) throw new NotFoundException('Round not found');
+    const tracks = await this.demos.tracks(id, { round });
+    return {
+      round,
+      stepSec: POSITION_STEP_SEC,
+      tracks: tracks.map(({ round, ...track }) => track),
+      detonations: m.detonations.filter((d) => d.round === round),
+    };
   }
 
   /** Aim and mechanics for every player of one demo, plus the match-wide figures. */

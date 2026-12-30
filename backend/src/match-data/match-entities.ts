@@ -29,15 +29,16 @@ import type {
   KillSnapshotColumns,
   MatchPlayerColumns,
   ParsedColumns,
-  PositionColumns,
   RoundColumns,
   RoundPlayerColumns,
   ShotColumns,
   SightingColumns,
+  TrackColumns,
   UtilityColumns,
 } from './match-store';
 
 const INTEGER = { type: 'integer' } as const;
+const INTEGERS = { type: 'integer', array: true } as const;
 const NULLABLE_INTEGER = { type: 'integer', nullable: true } as const;
 const DOUBLE = { type: 'double precision' } as const;
 const BOOLEAN = { type: 'boolean' } as const;
@@ -375,22 +376,28 @@ export class DetonationRow extends MatchChildRow implements DetonationColumns {
   z: number;
 }
 
-@Entity({ name: 'positions' })
-export class PositionRow extends MatchChildRow implements PositionColumns {
+@Entity({ name: 'tracks' })
+export class TrackRow extends MatchChildRow implements TrackColumns {
   @Column({ name: 'round', ...INTEGER })
   round: number;
 
   @Column({ name: 'player', ...TEXT })
   player: string;
 
-  @Column({ name: 'x', ...INTEGER })
-  x: number;
+  @Column({ name: 'start', ...INTEGER })
+  start: number;
 
-  @Column({ name: 'y', ...INTEGER })
-  y: number;
+  @Column({ name: 'x', ...INTEGERS })
+  x: number[];
 
-  @Column({ name: 'z', ...INTEGER })
-  z: number;
+  @Column({ name: 'y', ...INTEGERS })
+  y: number[];
+
+  @Column({ name: 'z', ...INTEGERS })
+  z: number[];
+
+  @Column({ name: 'yaw', ...INTEGERS })
+  yaw: number[];
 }
 
 @Entity({ name: 'sightings' })
@@ -460,5 +467,5 @@ export const MATCH_ENTITIES = [
   DetonationRow,
   SightingRow,
   ShotRow,
-  PositionRow,
+  TrackRow,
 ];

@@ -123,10 +123,18 @@ export interface Detonation extends Pos {
   type: UtilityType;
 }
 
-/** Where a living player was. Sampled every `POSITION_STEP_SEC` from freeze end to round end. */
-export interface Position extends Pos {
+/**
+ * How one player moved in a round while alive, sampled every `POSITION_STEP_SEC`. The arrays are
+ * equally long: element i is sample `start + i`, counted from freeze end (sample 0).
+ */
+export interface Track {
   round: number;
   player: string;
+  start: number;
+  x: number[];
+  y: number[];
+  z: number[];
+  yaw: number[]; // degrees, 0 = +x, counterclockwise
 }
 
 /** A line-of-sight span: `enemy` is visible to `player` (map geometry and smoke), `start` = first sight (FS), gaps shorter than the merge window joined. */
@@ -230,11 +238,11 @@ export interface MatchData {
 }
 
 /**
- * What the parser returns. `positions` is stored but not part of `MatchData`: it is about as large
- * as the rest of a match, and only the Heat map tab reads it, for one player.
+ * What the parser returns. `tracks` is stored but not part of `MatchData`: it is larger than the
+ * rest of a match, and only the Heat map tab (one player) and the replay (one round) read it.
  */
 export interface ParsedDemo extends MatchData {
-  positions: Position[];
+  tracks: Track[];
 }
 
 // ---- Analysis output ----
@@ -324,6 +332,15 @@ export interface PositionsResponse {
   steamId: string;
   /** One per second, from freeze end until the player died or the round ended. */
   positions: PlayerPosition[];
+}
+
+/** What moves in one round. The match overview has the rest: the players, sides, kills and the map. */
+export interface ReplayResponse {
+  round: number;
+  /** Seconds between two samples of a track. */
+  stepSec: number;
+  tracks: Omit<Track, 'round'>[];
+  detonations: Detonation[];
 }
 
 /** How one player answered their teammates' deaths (`analysis/trades.ts`). Every field is a sum, so matches can be added up. */

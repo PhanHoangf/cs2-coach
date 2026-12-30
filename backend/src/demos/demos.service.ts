@@ -5,7 +5,7 @@ import * as path from 'path';
 import { DIRS } from '../common/storage';
 import { Database, isDbFailure, toDbError } from '../db/database';
 import { DemoRow } from '../db/entities';
-import { loadMatch, loadPositions, readParsedIndex } from '../match-data/match-store';
+import { loadMatch, loadTracks, readParsedIndex } from '../match-data/match-store';
 import { MATCH_DATA_VERSION } from '../parser/constants';
 import { geometryId, geometryPath } from '../parser/los/map-geometry';
 import { startParse } from '../parser/parse-runner';
@@ -182,9 +182,9 @@ export class DemosService {
     return data;
   }
 
-  /** Where one player was in a parsed match. Not cached: a match asks for it once per viewed player. */
-  positions(id: string, steamId: string) {
-    return this.reading('the positions', () => loadPositions(this.db.ds.manager, id, steamId));
+  /** How one player moved in a parsed match, or everyone in one round. Not cached: each is asked for about once. */
+  tracks(id: string, of: { player: string } | { round: number }) {
+    return this.reading('the tracks', () => loadTracks(this.db.ds.manager, id, of));
   }
 
   private async reading<T>(what: string, run: () => Promise<T>): Promise<T> {

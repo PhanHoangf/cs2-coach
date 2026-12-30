@@ -154,6 +154,7 @@ export function match(over: Partial<DemoMeta> = {}): MatchOverview {
     rules,
     meta,
     map: 'de_mirage',
+    tickRate: 64,
     players,
     stats: players.map(stats),
     kills: [],

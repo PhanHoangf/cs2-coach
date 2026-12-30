@@ -59,7 +59,7 @@ export class DemoWriter {
         const g = this.gen.get(id);
         await this.db.tx(async (t) => {
           const settle = await this.replaceRow(t, id, entry, save.next);
-          await saveMatch(t.em, save.data, save.data.positions);
+          await saveMatch(t.em, save.data, save.data.tracks);
           t.afterCommit(() => {
             save.committed();
             settle(this.gen.get(id) === g);

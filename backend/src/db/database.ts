@@ -9,6 +9,7 @@ import { RelationalPhase11766600000000 } from './migrations/1766600000000-relati
 import { RelationalPhase21766700000000 } from './migrations/1766700000000-relational-phase2';
 import { Detonations1766800000000 } from './migrations/1766800000000-detonations';
 import { Positions1766900000000 } from './migrations/1766900000000-positions';
+import { Tracks1767000000000 } from './migrations/1767000000000-tracks';
 import * as env from '../config/env';
 import { migrate } from './migrate';
 import { importJson } from './json-import';
@@ -127,6 +128,7 @@ function newDataSource(url: string, schema: string, connectTimeoutMS: number): D
       RelationalPhase21766700000000,
       Detonations1766800000000,
       Positions1766900000000,
+      Tracks1767000000000,
     ],
     migrationsTableName: 'schema_migrations',
     migrationsTransactionMode: 'all',
