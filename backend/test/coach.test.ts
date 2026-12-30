@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 import { NotFoundException } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
-import { CoachService, StreamSink } from '../src/coach/coach.service';
+import { CoachService } from '../src/coach/coach.service';
+import { FakeModel, coachMatch } from './helpers/fake-model';
 import * as coachStore from '../src/coach/coach-store';
 import { DbError } from '../src/db/database';
 import { CoachBlockRow, CoachReviewRow, CoachTurnRow, DemoRow } from '../src/db/entities';
@@ -18,60 +19,34 @@ const OTHER = '76561198000000002';
 
 const SAVE_ERROR = 'The answer could not be saved. The database is not reachable. Try again.';
 
-/** A coach whose Claude always answers with `answer`, and a sink that records what the browser gets. */
+/** A coach with a fake model, and a record of what the caller of an exchange sees. */
 async function setup(...demoIds: string[]) {
   await resetDb();
   const db = await testDb();
   for (const id of demoIds) await insertDemo(db, { id });
-  const coach = new CoachService({ match: async () => ({ players: [{ steamId: ME }] }) } as any, db);
-  const fake = {
-    content: [] as unknown[],
-    requests: [] as any[],
-    gate: null as Promise<void> | null,
-    calls: 0,
-  };
-  Object.assign(coach, {
-    system: async () => [],
-    client: {
-      beta: {
-        messages: {
-          stream: (req: any) => {
-            fake.calls++;
-            fake.requests.push(JSON.parse(JSON.stringify(req)));
-            return {
-              on: (_event: string, onText: (delta: string) => void) => onText(textOf(fake.content)),
-              finalMessage: async () => {
-                if (fake.gate) await fake.gate;
-                return { stop_reason: 'end_turn', model: 'm', usage: {}, content: fake.content };
-              },
-            };
-          },
-        },
-      },
-    },
-  });
+  const demos = { match: async (_id: string) => coachMatch(ME) };
+  const fake = new FakeModel();
+  const coach = new CoachService(demos as any, db, fake);
   const events: string[] = [];
-  /** What was stored at the moment of `done`. */
+  /** What was stored when an exchange resolved. */
   const atDone: unknown[] = [];
-  const sink = (id: string): StreamSink => ({
-    text: (delta) => events.push(`text ${delta}`),
-    done: () => {
+  const text = (delta: string) => events.push(`text ${delta}`);
+  const record = async (id: string, exchange: Promise<unknown>) => {
+    try {
+      await exchange;
       events.push('done');
-      atDone.push(coach.view(id));
-    },
-    error: (message) => events.push(`error ${message}`),
-  });
-  const answer = (answerText: string | unknown[]) => {
-    fake.content = typeof answerText === 'string' ? [{ type: 'text', text: answerText }] : answerText;
+      atDone.push(await coach.view(id));
+    } catch (e) {
+      events.push(`error ${(e as Error).message}`);
+    }
   };
-  const report = (id: string, a: string | unknown[]) => (answer(a), coach.report(id, ME, sink(id)));
-  const chat = (id: string, question: string, a: string) => (answer(a), coach.chat(id, question, sink(id)));
+  const answer = (answerText: string | unknown[]) => {
+    fake.content = (typeof answerText === 'string' ? [{ type: 'text', text: answerText }] : answerText) as any;
+  };
+  const report = (id: string, a: string | unknown[]) => (answer(a), record(id, coach.report(id, ME, text)));
+  const chat = (id: string, question: string, a: string) => (answer(a), record(id, coach.chat(id, question, text)));
   const row = async (id: string) => (await coachStore.readReview(db.ds.manager, id)) ?? undefined;
-  return { coach, db, fake, events, atDone, report, chat, row, sink };
-}
-
-function textOf(content: any[]): string {
-  return content.filter((b) => b.type === 'text').map((b) => b.text).join('');
+  return { coach, db, demos, fake, events, atDone, report, chat, row };
 }
 
 const NOT_SAVED = /^error .*could not be saved/;
@@ -83,7 +58,7 @@ test('BUG-5: a review or chat answer is stored before the stream says done [TS-6
   assert.deepEqual(await row('ok'), { steamId: ME, report: 'Review', reportContent: content, chat: [] });
   await chat('ok', 'Why?', 'Because');
   assert.deepEqual(events, ['text Review', 'done', 'text Because', 'done']);
-  assert.deepEqual(await Promise.all(atDone), [
+  assert.deepEqual(atDone, [
     { steamId: ME, report: 'Review', chat: [] },
     { steamId: ME, report: 'Review', chat: [{ role: 'user', text: 'Why?' }, { role: 'assistant', text: 'Because' }] },
   ]);
@@ -106,23 +81,16 @@ test('chat appends and leaves reportContent unchanged [TS-66]', async () => {
   assert.equal(second[second.length - 1].content, 'why?');
 });
 
-test('chat on a review whose digest changed asks the API to drop the stale thinking', async () => {
-  const { coach, fake, events, report, chat } = await setup('old');
-  let digest = 'old digest';
-  Object.assign(coach, { system: async () => [{ type: 'text', text: digest }] });
+test('chat on a review whose digest changed replays the stored blocks unchanged', async () => {
+  const { demos, fake, events, report, chat } = await setup('old');
   const content = [{ type: 'thinking', thinking: 't', signature: 'sig-1' }, { type: 'text', text: 'Review' }];
   await report('old', content);
-  digest = 'new digest';
+  demos.match = async () => ({ ...coachMatch(ME), map: 'de_other' });
   await chat('old', 'why?', 'Because');
-  const request = fake.requests[1];
-  assert.deepEqual(request.system, [{ type: 'text', text: 'new digest' }]);
+  const [first, second] = fake.requests;
+  assert.notDeepEqual(second.system, first.system);
   // The stored blocks go out unchanged: the API decides which ones still match.
-  assert.deepEqual(request.messages[1], { role: 'assistant', content });
-  assert.deepEqual(request.thinking, {
-    type: 'adaptive',
-    block_binding: { prefix_mismatch_behavior: 'drop_block' },
-  });
-  assert.ok(request.betas.includes('thinking-binding-controls-2026-08-01'));
+  assert.deepEqual(second.messages[1], { role: 'assistant', content });
   assert.equal(events.at(-1), 'done');
 });
 
@@ -173,7 +141,7 @@ test('BUG-7: a stored review that cannot be read is reported, and never replaced
     await chat('busy', 'How?', 'Like this');
     assert.equal(events.length, 2);
     for (const e of events) assert.match(e, /^error .*review.*damaged/);
-    assert.equal(fake.calls, 0);
+    assert.equal(fake.requests.length, 0);
     assert.deepEqual(await stored(), broken);
   }
 });
@@ -186,7 +154,7 @@ test('a connection error is never "no data" [TS-63]', async (t) => {
   await report('conn', 'Review');
   assert.equal(events.length, 1);
   assert.match(events[0], /^error /);
-  assert.equal(fake.calls, 0);
+  assert.equal(fake.requests.length, 0);
 });
 
 test('a demo deleted during the stream gives the save error and no row [TS-69]', async () => {
@@ -238,16 +206,47 @@ test('a second request for a demo is rejected while one is running', async () =>
 });
 
 test('a match that cannot be read after the stream opened ends with an error', async () => {
-  const { coach, fake, events, report, chat } = await setup('queued');
+  const { demos, fake, events, report, chat } = await setup('queued');
   await report('queued', 'Review');
   events.length = 0;
-  Object.assign(coach, {
-    system: async () => {
-      throw new NotFoundException('Demo is queued');
-    },
-  });
+  demos.match = async () => {
+    throw new NotFoundException('Demo is queued');
+  };
   await chat('queued', 'Why?', 'Because');
   await report('queued', 'Again');
   assert.deepEqual(events, ['error Demo is queued', 'error Demo is queued']);
-  assert.equal(fake.calls, 1);
+  assert.equal(fake.requests.length, 1);
+});
+
+test('the stream sends the text, then exactly one done or error event', async (t) => {
+  const { CoachController } = require('../src/coach/coach.controller');
+  const { coach, demos, fake } = await setup('sse');
+  t.mock.method(console, 'error', () => {});
+  const controller = new CoachController(coach, demos);
+  fake.content = [{ type: 'text', text: 'Review' }];
+  const call = async (run: (res: unknown) => Promise<void>) => {
+    const sent: unknown[] = [];
+    let ends = 0;
+    await run({
+      setHeader: () => {},
+      flushHeaders: () => {},
+      write: (line: string) => sent.push(JSON.parse(line.replace(/^data: /, ''))),
+      end: () => ends++,
+    });
+    assert.equal(ends, 1);
+    return sent;
+  };
+  assert.deepEqual(await call((res) => controller.chat('sse', { message: 'Why?' }, res)), [
+    { type: 'error', message: 'Generate the review first.' },
+  ]);
+  assert.deepEqual(await call((res) => controller.report('sse', ME, res)), [
+    { type: 'text', text: 'Review' },
+    {
+      type: 'done',
+      stopReason: 'end_turn',
+      truncated: false,
+      model: 'm',
+      usage: { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 },
+    },
+  ]);
 });

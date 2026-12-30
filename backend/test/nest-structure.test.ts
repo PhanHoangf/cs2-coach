@@ -147,7 +147,7 @@ test('nest controllers: the same values reach the services [TS-102]', async () =
   await coachCtl.chat('d', { message: ' hi ' }, res as any);
   assert.equal(calls.length, 1);
   assert.deepEqual(calls[0].slice(0, 2), ['d', 'hi']);
-  assert.equal(typeof (calls[0][2] as any).text, 'function');
+  assert.equal(typeof calls[0][2], 'function'); // the text callback
 
   const m = {
     version: 1, rankType: null, demoId: 'x', map: 'de_test', tickRate: 64,

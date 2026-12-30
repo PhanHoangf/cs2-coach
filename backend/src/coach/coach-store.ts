@@ -189,11 +189,30 @@ export async function writeReview(em: EntityManager, id: string, state: CoachSta
 }
 
 /**
+ * Adds one chat exchange to the review that was read before the answer was written. Stored turns are
+ * not touched. Throws `ReviewChangedError` if the review was regenerated in the meantime.
+ * Call it inside a transaction.
+ */
+export function appendExchange(
+  em: EntityManager,
+  id: string,
+  review: CoachState,
+  question: string,
+  answer: StoredBlock[],
+): Promise<void> {
+  // Turn 0 is the report, so the next free position is one past the chat.
+  return appendTurns(em, id, review.chat.length + 1, [
+    { role: 'user', content: question },
+    { role: 'assistant', content: answer },
+  ]);
+}
+
+/**
  * Inserts turns from `firstOrdinal` on, with their blocks. Stored turns are not touched. Throws if
  * the turn before `firstOrdinal` is gone, because the review was regenerated in the meantime.
  * Call it inside a transaction.
  */
-export async function appendTurns(
+async function appendTurns(
   em: EntityManager,
   id: string,
   firstOrdinal: number,
