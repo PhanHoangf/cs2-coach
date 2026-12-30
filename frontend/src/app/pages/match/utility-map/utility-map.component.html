@@ -1,6 +1,6 @@
 @if (view(); as v) {
-  <section class="card @container" aria-labelledby="death-heatmap">
-    <h2 id="death-heatmap" class="mb-3 text-lg font-bold tracking-tight">Death heatmap</h2>
+  <section class="card @container" aria-labelledby="utility-map">
+    <h2 id="utility-map" class="mb-3 text-lg font-bold tracking-tight">Where {{ whose() }} grenades land</h2>
 
     <div class="flex flex-col gap-2.5">
       @for (f of filters(); track f.name) {
@@ -12,12 +12,12 @@
     <div
       class="mt-4 grid grid-cols-1 items-start gap-6 @2xl:grid-cols-[minmax(0,640px)_minmax(200px,1fr)]"
     >
-      @if (v.radar; as radar) {
-        <app-heat-radar
-          [map]="v.choice.map"
+      @if (radar(); as radar) {
+        <app-radar-canvas
+          [map]="map()"
           [radar]="radar"
           [lower]="v.choice.level === 'lower'"
-          [spots]="v.spots"
+          [dots]="dots()"
           [label]="radarLabel()"
         />
       } @else {
@@ -32,30 +32,38 @@
           class="m-0 text-xs font-semibold tracking-widest text-muted uppercase"
           aria-live="polite"
         >
-          {{ v.spots.length }} {{ v.spots.length === 1 ? 'death' : 'deaths' }} shown
+          {{ v.spots.length }} {{ v.spots.length === 1 ? 'landing' : 'landings' }} shown
         </p>
-        @if (v.places.length) {
+        @if (v.shown.length) {
           <table class="mt-2 [&_td]:px-2.5 [&_td]:whitespace-normal [&_th]:px-2.5">
             <thead>
               <tr>
-                <th>Spot</th>
-                <th class="num">Deaths</th>
+                <th>Grenade</th>
+                <th class="num">Landed</th>
               </tr>
             </thead>
             <tbody>
-              @for (p of v.places; track p.place) {
+              @for (t of v.shown; track t.type) {
                 <tr>
-                  <td>{{ p.place }}</td>
-                  <td class="num">{{ p.deaths }}</td>
+                  <td>
+                    <span
+                      aria-hidden="true"
+                      class="mr-2 inline-block size-2.5 rounded-full"
+                      [style.background]="'var(' + grenades[t.type].token + ')'"
+                    ></span
+                    >{{ grenades[t.type].label }}
+                  </td>
+                  <td class="num">{{ t.count }}</td>
                 </tr>
               }
             </tbody>
           </table>
-        } @else if (v.spots.length) {
-          <p class="muted mt-2 mb-0">No named places.</p>
         } @else {
-          <p class="muted mt-2 mb-0">No deaths match these filters.</p>
+          <p class="muted mt-2 mb-0">No grenades match these filters.</p>
         }
+        <p class="mt-3 mb-0 text-[12.5px] text-muted">
+          Each dot is where one of {{ whose() }} grenades went off. A molotov that never burned has none.
+        </p>
       </div>
     </div>
   </section>

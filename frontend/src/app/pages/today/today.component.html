@@ -30,7 +30,7 @@
                 <p class="mt-1 mb-0 max-w-md text-base">{{ f.where }}</p>
               }
               <a
-                routerLink="/leaks"
+                [routerLink]="['/match', recent()[0].id]"
                 class="mt-6 inline-flex min-h-11 items-center rounded-xl bg-paper px-5 text-sm font-bold text-accent hover:no-underline"
                 >See where it happens</a
               >

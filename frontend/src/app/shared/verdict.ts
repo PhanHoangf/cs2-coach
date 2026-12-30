@@ -13,7 +13,7 @@ export const rankBadTags = (s: DeathSummary) =>
 export const isNamedPlace = (place: string) => !!place && place !== 'Unknown';
 
 /** The side with more deaths, or null when even. */
-export const weakerSide = ({ T, CT }: DeathSummary['bySide']) =>
+const weakerSide = ({ T, CT }: DeathSummary['bySide']) =>
   T === CT ? null : T > CT ? ('T' as const) : ('CT' as const);
 
 /** Verb phrases that follow "N of M deaths" or "Another N". */

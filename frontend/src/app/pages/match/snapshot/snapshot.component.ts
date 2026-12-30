@@ -1,6 +1,6 @@
 import { Component, ElementRef, effect, input, viewChild } from '@angular/core';
 import { PlayerSnapshot, RadarView } from '../../../core/types';
-import { onLowerLevel, radarImage, radarProjection } from '../../../shared/radar';
+import { onLowerLevel, radarImage, radarProjection } from '../radar';
 
 /**
  * Top-down freeze frame of everyone's position at the moment of a death.

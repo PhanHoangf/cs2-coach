@@ -14,7 +14,12 @@
     }
   </dl>
 
-  <app-utility-map [source]="landings()" [whose]="viewed().possessive" />
+  <app-utility-map
+    [map]="match().map"
+    [radar]="match().radar ?? null"
+    [landings]="own()?.landings ?? []"
+    [whose]="viewed().possessive"
+  />
 
   <section class="card" aria-labelledby="everyones-utility">
     <h2 id="everyones-utility">Everyone's utility</h2>

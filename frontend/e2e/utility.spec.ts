@@ -2,7 +2,6 @@ import type { Page } from '@playwright/test';
 import type { MatchOverview } from '../src/app/core/types';
 import { deaths, DEMO_ID, insights, insightsWithAim, match, ME, noUtility, OUTSIDER, players, signedIn, utility } from './support/data';
 import { expect, test, type FakeApi } from './support/fixtures';
-import { DUST2, fakeRadarImages, onRadar } from './support/radar';
 
 const MATCH = `GET /api/demos/${DEMO_ID}`;
 const idOf = (name: string) => players.find((p) => p.name === name)!.steamId;
@@ -83,21 +82,6 @@ test('Utility tab names the viewed player', async ({ page, api }) => {
   await expect(tab.locator('tr.me td').first()).toHaveText('Bob');
   await expect(tab).toContainText("whose blinded enemy Bob's team killed");
   expect(await tab.innerText()).not.toMatch(/\b(you|your)\b/i);
-});
-
-test('Utility tab: where the viewed player\'s grenades landed in this match', async ({ page, api }) => {
-  const m = match();
-  m.radar = DUST2;
-  const landing = { side: 'T' as const, z: 0, ...onRadar(DUST2, 100, 100) };
-  for (const s of m.stats) {
-    s.landings = s.name === 'Me' ? [{ type: 'smoke', ...landing }] : [{ type: 'flash', ...landing }];
-  }
-  await fakeRadarImages(page);
-  const tab = await openTab(page, api, m);
-  const card = tab.getByRole('region', { name: 'Where your grenades land' });
-  await expect(card.getByRole('img')).toHaveAccessibleName(/with 1 landing marked/);
-  await expect(card.locator('tbody tr')).toHaveText([/Smoke\s*1/]);
-  await expect(card.getByRole('group', { name: 'Map' })).toHaveCount(0);
 });
 
 test('Overview: utility per match and by map', async ({ page, api }) => {

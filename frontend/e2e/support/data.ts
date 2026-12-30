@@ -354,14 +354,11 @@ export function insights(matches: number): InsightsResponse {
     clutches: [],
     places: [{ place: 'Palace', side: 'T' as const, kills: 10, deaths: 13 }],
     rounds: [],
-    spots: [],
-    landings: [],
   }));
   return {
     rules,
     steamId: ME,
     demos,
-    radars: {},
     summary: summary(13 * matches),
     aim: null,
     reanalysing: [],
@@ -502,8 +499,6 @@ export function richInsights(): InsightsResponse {
       clutches: [],
       places: places[map],
       rounds: rounds[map],
-      spots: [],
-      landings: [],
     };
   });
   const total = emptySummary();
@@ -525,7 +520,6 @@ export function richInsights(): InsightsResponse {
     rules,
     steamId: ME,
     demos,
-    radars: {},
     summary: total,
     aim: { overall: aimMetrics(), byClass: { rifle: aimMetrics() } },
     reanalysing: [],

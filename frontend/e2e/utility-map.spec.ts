@@ -1,41 +1,38 @@
 import type { Page } from '@playwright/test';
-import type { InsightsResponse, Side, UtilityLanding, UtilityType } from '../src/app/core/types';
-import { insights, signedIn } from './support/data';
+import type { MatchOverview, Side, UtilityLanding, UtilityType } from '../src/app/core/types';
+import { deaths, DEMO_ID, match, ME, OUTSIDER, players, signedIn } from './support/data';
 import { expect, FakeApi, test } from './support/fixtures';
 import { DUST2, fakeRadarImages, NUKE, onRadar } from './support/radar';
 
-/** Nuke with 4 landings (one on the lower level), Dust2 with 2 and Mirage, which has no radar image, with 1. */
-function landingInsights(): InsightsResponse {
-  const data = insights(3);
-  const at = (
-    type: UtilityType,
-    side: Side,
-    radar: typeof NUKE,
-    px: number,
-    py: number,
-    z = 0,
-  ): UtilityLanding => ({ type, side, ...onRadar(radar, px, py), z });
-  const onMap = (i: number, map: string, landings: UtilityLanding[]) =>
-    Object.assign(data.demos[i], { map, landings });
-  onMap(0, 'de_dust2', [at('smoke', 'T', DUST2, 100, 100), at('he', 'CT', DUST2, 200, 200)]);
-  onMap(1, 'de_nuke', [
-    at('smoke', 'T', NUKE, 256, 256),
-    at('smoke', 'CT', NUKE, 512, 512),
-    at('flash', 'T', NUKE, 768, 256),
-    at('molotov', 'CT', NUKE, 700, 700, -600),
-  ]);
-  onMap(2, 'de_mirage', [at('decoy', 'T', DUST2, 0, 0)]);
-  data.radars = { de_nuke: NUKE, de_dust2: DUST2, de_mirage: null };
-  return data;
+const MATCH = `GET /api/demos/${DEMO_ID}`;
+const BOB = players.find((p) => p.name === 'Bob')!.steamId;
+
+const at = (
+  type: UtilityType,
+  side: Side,
+  px: number,
+  py: number,
+  z = 0,
+  radar = NUKE,
+): UtilityLanding => ({ type, side, ...onRadar(radar, px, py), z });
+
+/** 4 landings on Nuke, one of them on the lower level. */
+const LANDINGS = [
+  at('smoke', 'T', 256, 256),
+  at('smoke', 'CT', 512, 512),
+  at('flash', 'T', 768, 256),
+  at('molotov', 'CT', 700, 700, -600),
+];
+
+/** A match on Nuke in which only one player threw grenades. */
+function nuke(landings = LANDINGS, steamId = ME): MatchOverview {
+  const m = { ...match(), map: 'de_nuke', radar: NUKE };
+  m.stats.find((s) => s.steamId === steamId)!.landings = landings;
+  return m;
 }
 
-async function openUtilityMap(page: Page, api: FakeApi, data = landingInsights()) {
-  api.auth(signedIn());
-  api.on('GET /api/insights', { json: data });
-  await fakeRadarImages(page);
-  await page.goto('/leaks');
-  await expect(page.getByRole('heading', { name: 'When you die' })).toBeVisible();
-  const card = page.getByRole('region', { name: 'Where your grenades land' });
+function utilityMap(page: Page, name = 'Where your grenades land') {
+  const card = page.getByRole('region', { name });
   const radar = card.getByRole('img');
   return {
     card,
@@ -59,24 +56,31 @@ async function openUtilityMap(page: Page, api: FakeApi, data = landingInsights()
   };
 }
 
+/** Opens my match on the Utility tab. */
+async function openUtilityMap(page: Page, api: FakeApi, m = nuke()) {
+  api.auth(signedIn());
+  api.on(MATCH, { json: m });
+  api.on(`${MATCH}/deaths`, { json: deaths(ME) });
+  await fakeRadarImages(page);
+  await page.goto(`/match/${DEMO_ID}`);
+  await page.getByRole('button', { name: 'Utility', exact: true }).click();
+  await expect(page.getByRole('heading', { name: "Everyone's utility" })).toBeVisible();
+  return utilityMap(page);
+}
+
 const SMOKE = '203,213,225';
 const FLASH = '252,211,77';
 const MOLOTOV = '251,113,133';
 
-test('Utility map: a coloured dot per landing on the busiest map', async ({ page, api }) => {
-  const { card, chip, radar, painted } = await openUtilityMap(page, api);
-  await expect(card.getByRole('group', { name: 'Map' }).getByRole('button')).toHaveText([
-    'Nuke',
-    'Dust2',
-    'Mirage',
-  ]);
+test('Utility map: a coloured dot per landing of this match', async ({ page, api }) => {
+  const { card, radar, painted } = await openUtilityMap(page, api);
+  await expect(card.getByRole('group', { name: 'Map' })).toHaveCount(0);
   await expect(card.getByRole('group', { name: 'Grenade' }).getByRole('button')).toHaveText([
     'All grenades',
     'Smoke 2',
     'Flash 1',
     'Molotov 0',
   ]);
-  await expect(chip('Map', 'Nuke')).toHaveAttribute('aria-pressed', 'true');
   await expect(radar).toHaveAccessibleName(
     'Nuke radar, upper level, with 3 landings marked (both sides, all grenades)',
   );
@@ -100,31 +104,44 @@ test('Utility map: side, grenade and level filters', async ({ page, api }) => {
   await chip('Grenade', 'Molotov 1').click();
   await expect(card.locator('tbody tr')).toHaveText([/Molotov\s*1/]);
   await expect.poll(() => painted(700, 700)).toBe(MOLOTOV);
+});
 
-  // Dust2 has one level and no molotov, so both filters are dropped.
-  await chip('Map', 'Dust2').click();
+test('Utility map: a map with one level has no level filter', async ({ page, api }) => {
+  const m = nuke([at('he', 'T', 100, 100, -600, DUST2)]);
+  const { card, radar } = await openUtilityMap(page, api, { ...m, map: 'de_dust2', radar: DUST2 });
   await expect(card.getByRole('group', { name: 'Level' })).toHaveCount(0);
-  await expect(card.getByRole('button', { pressed: true })).toHaveText([
-    'Dust2',
-    'CT 1',
-    'All grenades',
-  ]);
+  await expect(radar).toHaveAccessibleName(
+    'Dust2 radar with 1 landing marked (both sides, all grenades)',
+  );
 });
 
 test('Utility map: a map without a radar image keeps its filters and counts', async ({
   page,
   api,
 }) => {
-  const { card, chip, radar } = await openUtilityMap(page, api);
-  await chip('Map', 'Mirage').click();
+  const m = nuke([at('decoy', 'T', 0, 0)]);
+  const { card, radar } = await openUtilityMap(page, api, { ...m, radar: null });
   await expect(card.getByText('No radar image for this map.')).toContainText('npm run maps:setup');
   await expect(radar).toHaveCount(0);
   await expect(card.locator('tbody tr')).toHaveText([/Decoy\s*1/]);
 });
 
-test('Utility map: left out without landings', async ({ page, api }) => {
-  const { card } = await openUtilityMap(page, api, insights(1));
+test('Utility map: left out when the viewed player landed nothing', async ({ page, api }) => {
+  const { card } = await openUtilityMap(page, api, nuke(LANDINGS, BOB));
   await expect(card).toHaveCount(0);
+});
+
+test('Utility map: shows the viewed player', async ({ page, api }) => {
+  api.auth(signedIn(OUTSIDER));
+  api.on(MATCH, { json: nuke(LANDINGS, BOB) });
+  api.on(`${MATCH}/deaths`, { json: deaths(BOB) });
+  await fakeRadarImages(page);
+  await page.goto(`/match/${DEMO_ID}`);
+  await page.locator('.pbtn', { hasText: 'Bob' }).click();
+  await page.getByRole('button', { name: 'Utility', exact: true }).click();
+  const { card } = utilityMap(page, "Where Bob's grenades land");
+  await expect(card.getByText('3 landings shown')).toBeVisible();
+  await expect(card).toContainText("where one of Bob's grenades went off");
 });
 
 test('Utility map: no sideways scrolling on a phone', async ({ page, api }) => {

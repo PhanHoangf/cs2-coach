@@ -2,7 +2,6 @@ import { computed, inject, linkedSignal, resource } from '@angular/core';
 import { ApiService } from '../core/api.service';
 import { DeathSummary, DeathTag, InsightsResponse, TradeStats, UtilityStats } from '../core/types';
 import { TAG_LABELS } from './death-tags';
-import { isNamedPlace } from './verdict';
 
 export type DemoInsight = InsightsResponse['demos'][number];
 
@@ -134,7 +133,7 @@ export function trend(demos: DemoInsight[], tag: DeathTag | undefined) {
     }));
 }
 
-/** One entry per map, most deaths first, with its named places (most deaths first). */
+/** One entry per map, most deaths first. */
 export function byMap(demos: DemoInsight[]) {
   const groups = new Map<string, DemoInsight[]>();
   for (const d of demos) groups.set(d.map, [...(groups.get(d.map) ?? []), d]);
@@ -146,31 +145,7 @@ export function byMap(demos: DemoInsight[]) {
         map,
         ...stats,
         untradedShare: stats.deaths ? untraded / stats.deaths : null,
-        places: sumPlaces(played.map((d) => d.summary)).filter((p) => isNamedPlace(p.place)),
       };
     })
     .sort((a, b) => b.deaths - a.deaths);
-}
-
-/** The place with the most deaths on any map. Null when no death has a named place. */
-export function worstSpot(maps: ReturnType<typeof byMap>) {
-  let worst: { place: string; map: string; deaths: number; mapDeaths: number } | null = null;
-  for (const m of maps) {
-    const p = m.places[0];
-    if (p && (!worst || p.deaths > worst.deaths)) {
-      worst = { ...p, map: m.map, mapDeaths: m.deaths };
-    }
-  }
-  return worst;
-}
-
-/** Deaths by time into the round, with each bucket's share. The first busiest one is marked. */
-export function deathsByTime(summary: DeathSummary) {
-  const most = Math.max(0, ...summary.byTime.map((b) => b.deaths));
-  const busiest = most > 0 ? summary.byTime.findIndex((b) => b.deaths === most) : -1;
-  return summary.byTime.map((b, i) => ({
-    ...b,
-    share: summary.totalDeaths ? b.deaths / summary.totalDeaths : 0,
-    top: i === busiest,
-  }));
 }

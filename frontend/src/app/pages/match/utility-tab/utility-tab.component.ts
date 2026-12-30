@@ -1,10 +1,9 @@
 import { Component, computed, input } from '@angular/core';
 import { MatchOverview } from '../../../core/types';
 import { matchTiles, UTILITY_COLUMNS } from '../../../shared/utility-stats';
-import { LandingSource } from '../../../shared/utility-map/landings';
-import { UtilityMapComponent } from '../../../shared/utility-map/utility-map.component';
 import { ViewedPlayer } from '../../../shared/viewed-player';
 import { PlayerColumn, TeamTablesComponent } from '../team-tables/team-tables.component';
+import { UtilityMapComponent } from '../utility-map/utility-map.component';
 
 /** What the viewed player's grenades did, and everyone else's for comparison. */
 @Component({
@@ -22,18 +21,9 @@ export class UtilityTabComponent {
     cell: (p) => c.cell(p.utility),
   }));
 
-  private own = computed(() =>
+  protected own = computed(() =>
     this.match().stats.find((p) => p.steamId === this.viewed().steamId),
   );
-
-  /** This match's landings of the viewed player, for the radar. */
-  landings = computed((): LandingSource => {
-    const { map, radar } = this.match();
-    return {
-      demos: [{ map, landings: this.own()?.landings ?? [] }],
-      radars: { [map]: radar ?? null },
-    };
-  });
 
   tiles = computed(() => {
     const own = this.own();

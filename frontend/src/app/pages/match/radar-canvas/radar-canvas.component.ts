@@ -9,7 +9,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { RadarView } from '../../core/types';
+import { RadarView } from '../../../core/types';
 import { radarImage, radarProjection } from '../radar';
 
 /** A dot at a world position, in any CSS colour. */

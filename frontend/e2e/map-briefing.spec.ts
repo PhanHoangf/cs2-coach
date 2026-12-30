@@ -51,6 +51,31 @@ test('Map briefing: starts on the most played map, below the focus', async ({ pa
   );
 });
 
+test('Today: the focus card opens the latest match', async ({ page, api }) => {
+  await openBriefing(page, api, richInsights());
+  await expect(page.getByRole('link', { name: 'See where it happens' })).toHaveAttribute(
+    'href',
+    '/match/demo13',
+  );
+});
+
+test('Today: the old Leak map address leads here, and the sidebar has no entry for it', async ({
+  page,
+  api,
+}) => {
+  api.auth(signedIn());
+  api.on('GET /api/insights', { json: richInsights() });
+  await page.goto('/leaks');
+  await expect(page.getByRole('heading', { name: 'What to fix before you queue' })).toBeVisible();
+  await expect(page).toHaveURL('/');
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link')).toHaveText([
+    'Today',
+    'Player overview',
+    'Matches',
+    'Settings',
+  ]);
+});
+
 test('Map briefing: another map, with a small sample', async ({ page, api }) => {
   const { briefing, map, tile } = await openBriefing(page, api, richInsights());
   await map('Nuke').click();

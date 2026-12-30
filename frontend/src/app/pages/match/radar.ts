@@ -1,5 +1,5 @@
 import { Signal, signal } from '@angular/core';
-import { RadarView } from '../core/types';
+import { RadarView } from '../../core/types';
 
 /** Width and height of every radar image, in image pixels. */
 const RADAR_PX = 1024;

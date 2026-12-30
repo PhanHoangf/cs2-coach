@@ -8,7 +8,7 @@ import { loadWalls } from '../maps/map-walls';
 import { radarPath, radarView } from '../maps/radar';
 import { DemoMeta, DemosService } from './demos.service';
 import { analyzeDeaths } from '../analysis/death-analyzer';
-import { deathSpots, playerStats, summarizeDeaths } from '../analysis/aggregate';
+import { playerStats, summarizeDeaths } from '../analysis/aggregate';
 import { hasAimData, matchAim } from '../analysis/aim';
 import { PlayerReport, playerReport, pooledReport } from '../analysis/player-report';
 import { InsightsResponse, MatchData } from '../types';
@@ -127,8 +127,7 @@ export class DemosController {
         id, map: m.map, playedAt: meta.playedAt ?? meta.uploadedAt, deaths: report.deaths.length,
         kills: report.stats?.kills ?? 0, adr: report.stats?.adr ?? 0, summary: report.summary, aim: report.aim!.overall,
         utility: report.stats!.utility, trades: report.stats!.trades, clutches: report.stats!.clutches,
-        places: report.stats!.places, rounds: report.stats!.rounds, spots: deathSpots(report.deaths),
-        landings: report.stats?.landings ?? [],
+        places: report.stats!.places, rounds: report.stats!.rounds,
       });
     }
     for (const meta of this.demos.list()) {
@@ -136,7 +135,6 @@ export class DemosController {
         reanalysing.push({ id: meta.id, map: meta.map ?? null });
       }
     }
-    const radars = Object.fromEntries(perDemo.map(({ map }) => [map, radarView(DIRS.maps, map)]));
-    return { steamId: sid, rules: GAME_RULES, demos: perDemo, radars, ...pooledReport(reports), reanalysing, noMapData };
+    return { steamId: sid, rules: GAME_RULES, demos: perDemo, ...pooledReport(reports), reanalysing, noMapData };
   }
 }

@@ -1,5 +1,5 @@
-import { InsightsResponse, UtilityLanding, UtilityType } from '../../core/types';
-import { SpotChoice, spotsOnMap } from '../map-spots';
+import { RadarView, UtilityLanding, UtilityType } from '../../../core/types';
+import { filterSpots, SpotChoice } from '../map-spots';
 
 /** Each grenade type with its name and the design token (`styles.css`) of its dots. */
 export const GRENADES: Record<UtilityType, { label: string; token: string }> = {
@@ -12,19 +12,13 @@ export const GRENADES: Record<UtilityType, { label: string; token: string }> = {
 
 const TYPES = Object.keys(GRENADES) as UtilityType[];
 
-/** Landings by match, with each map's radar placement. */
-export interface LandingSource {
-  demos: { map: string; landings: UtilityLanding[] }[];
-  radars: InsightsResponse['radars'];
-}
-
-/** The player's landings on one map that a choice shows, and how many of each type. Null without any. */
+/** The landings of a match that a choice shows, and how many of each type. Null without any. */
 export function utilityMap(
-  { demos, radars }: LandingSource,
+  landings: UtilityLanding[],
+  radar: RadarView | null,
   asked: SpotChoice<UtilityType>,
 ) {
-  const landings = demos.map((d) => ({ map: d.map, spots: d.landings }));
-  const view = spotsOnMap(landings, radars, asked, TYPES, (l) => [l.type]);
+  const view = filterSpots(landings, radar, asked, TYPES, (l) => l.type);
   if (!view) return null;
   const shown = TYPES.map((type) => ({
     type,
