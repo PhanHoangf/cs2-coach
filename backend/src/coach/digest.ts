@@ -1,5 +1,6 @@
 import { AnalyzedDeath, MatchData, Side } from '../types';
 import { ALL_TAGS, DEATH_TAGS } from '../analysis/death-tags';
+import { BUY } from '../analysis/game-rules';
 import { playerStats } from '../analysis/aggregate';
 import { collectAimSamples, summarizeAim } from '../analysis/aim';
 import { playerReport } from '../analysis/player-report';
@@ -10,8 +11,8 @@ const mmss = (sec: number) => {
 };
 
 function buyLabel(avg: number): string {
-  if (avg < 1500) return 'eco';
-  if (avg < 3500) return 'force/half';
+  if (avg < BUY.forceBuyMin) return 'eco';
+  if (avg < BUY.coachTeamFullBuyMin) return 'force/half';
   return 'full';
 }
 

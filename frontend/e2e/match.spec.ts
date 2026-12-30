@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
-import { TAG_HELP, TAG_HELP_NEUTRAL, type DeathTag } from '../src/app/core/types';
-import { deaths, DEMO_ID, match, ME, OUTSIDER, players, signedIn, summary } from './support/data';
+import type { DeathTag } from '../src/app/core/types';
+import { tagHelp } from '../src/app/shared/death-tags';
+import { deaths, DEMO_ID, match, ME, OUTSIDER, players, rules, signedIn, summary } from './support/data';
 import { expect, test, type FakeApi } from './support/fixtures';
 
 const MATCH = `GET /api/demos/${DEMO_ID}`;
@@ -200,9 +201,9 @@ test('TS-70: Deaths tab names the viewed player', async ({ page, api }) => {
     'An enemy flash blinded the player in the 2 seconds before the death',
     "A teammate (or the player's own flash) blinded the player in the 2 seconds before the death",
     'The player was running (>110 u/s) while the killer stood still',
-    "The player's loadout was worth more than twice the killer's",
+    "The player's loadout was worth at least $2500 and more than twice the killer's",
   ]);
-  expect(await chipTitles(page)).toEqual(WORDED_TAGS.map((t) => TAG_HELP_NEUTRAL[t]));
+  expect(await chipTitles(page)).toEqual(WORDED_TAGS.map((t) => tagHelp(rules, true)[t]));
   await expect.poll(labels).toEqual(['Al', 'Bob']);
   await expectNoYou(page);
 });
@@ -223,7 +224,7 @@ test('TS-70: my own deaths keep "you"', async ({ page, api }) => {
   await page.goto(`/match/${DEMO_ID}`);
   await page.getByRole('button', { name: 'My deaths' }).click();
   await expect(page.getByText('Killed by Al')).toBeVisible();
-  expect(await chipTitles(page)).toEqual(WORDED_TAGS.map((t) => TAG_HELP[t]));
+  expect(await chipTitles(page)).toEqual(WORDED_TAGS.map((t) => tagHelp(rules)[t]));
   await expect.poll(labels).toEqual(['Al', 'YOU']);
 
   api.on(DEATHS, { json: { steamId: ME, summary: summary(0), deaths: [] } });

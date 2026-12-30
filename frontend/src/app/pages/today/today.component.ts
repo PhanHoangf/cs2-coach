@@ -2,7 +2,8 @@ import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
-import { InsightsResponse, TAG_HELP, TAG_LABELS } from '../../core/types';
+import { InsightsResponse } from '../../core/types';
+import { TAG_LABELS, tagHelp } from '../../shared/death-tags';
 import { verdict } from '../../shared/verdict';
 
 const prettyMap = (m: string) => m.replace(/^de_/, '').replace(/^\w/, (c) => c.toUpperCase());
@@ -17,7 +18,10 @@ export class TodayComponent {
   protected data = signal<InsightsResponse | null>(null);
   protected failed = signal(false);
   protected labels = TAG_LABELS;
-  protected help = TAG_HELP;
+  protected help = computed(() => {
+    const rules = this.data()?.rules;
+    return rules ? tagHelp(rules) : null;
+  });
   protected today = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
 
   protected focus = computed(() => {

@@ -1,5 +1,6 @@
 import { Component, computed, effect, input, signal } from '@angular/core';
-import { DeathTag, DeathsResponse, AnalyzedDeath, MatchOverview, TAG_HELP, TAG_HELP_NEUTRAL, TAG_LABELS } from '../../../core/types';
+import { DeathTag, DeathsResponse, AnalyzedDeath, MatchOverview } from '../../../core/types';
+import { TAG_LABELS, tagHelp } from '../../../shared/death-tags';
 import { BAD_TAGS } from '../../../shared/verdict';
 import { SnapshotComponent } from '../snapshot/snapshot.component';
 
@@ -24,7 +25,7 @@ export class DeathsTabComponent {
   filter = signal<DeathTag | null>(null);
   private picked = signal<number | null>(null);
   labels = TAG_LABELS;
-  help = computed(() => (this.viewedName() ? TAG_HELP_NEUTRAL : TAG_HELP));
+  help = computed(() => tagHelp(this.match().rules, !!this.viewedName()));
   mapSize = typeof window !== 'undefined' && window.innerWidth < 900 ? 330 : 420;
 
   shown = computed(() => {
@@ -100,7 +101,7 @@ export class DeathsTabComponent {
     return d.tags.some((t) => BAD_TAGS.includes(t));
   }
   clock(sec: number) {
-    const left = Math.max(0, 115 - sec);
+    const left = Math.max(0, this.match().rules.roundLengthSec - sec);
     return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} left`;
   }
 }

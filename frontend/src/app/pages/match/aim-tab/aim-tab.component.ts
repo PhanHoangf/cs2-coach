@@ -15,8 +15,6 @@ import { AimMetrics, AimResponse, MatchOverview } from '../../../core/types';
 import { AimRow, AimTableComponent } from '../aim-table/aim-table.component';
 
 /** Same buy sizes as the Overview round strip. */
-const FORCE_BUY = 1500;
-const FULL_BUY = 4000;
 
 interface Tile {
   label: string;
@@ -148,7 +146,7 @@ export class AimTabComponent {
       const mates = r.players.filter((p) => m.players.find((x) => x.steamId === p.steamId)?.team === team);
       if (!mates.length) continue;
       const avg = mates.reduce((n, p) => n + p.equipValue, 0) / mates.length;
-      const k = kinds[avg >= FULL_BUY ? 0 : avg >= FORCE_BUY ? 1 : 2];
+      const k = kinds[avg >= m.rules.fullBuyMin ? 0 : avg >= m.rules.forceBuyMin ? 1 : 2];
       k.rounds++;
       if (r.winnerTeam === team) k.won++;
     }

@@ -9,9 +9,7 @@ import { AimTabComponent } from './aim-tab/aim-tab.component';
 
 type Tab = 'overview' | 'deaths' | 'aim' | 'coach';
 
-/** Equipment value at the start of a round, in dollars. */
-const FORCE_BUY = 1500;
-const FULL_BUY = 4000;
+/** Equipment value that fills the buy bar under a round, in dollars. */
 const MAX_BUY = 5500;
 
 @Component({
@@ -94,7 +92,8 @@ export class MatchComponent implements OnInit {
   /** Buy size of the viewed player at the start of a round. */
   buy(r: Round) {
     const v = r.players.find((p) => p.steamId === this.subject())?.equipValue ?? 0;
-    const cls = v >= FULL_BUY ? 'full buy' : v >= FORCE_BUY ? 'force buy' : 'eco';
+    const rules = this.data()!.rules;
+    const cls = v >= rules.fullBuyMin ? 'full buy' : v >= rules.forceBuyMin ? 'force buy' : 'eco';
     return { value: v, cls, pct: Math.min(100, Math.round((v / MAX_BUY) * 100)) };
   }
 

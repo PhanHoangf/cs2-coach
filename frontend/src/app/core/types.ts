@@ -1,4 +1,4 @@
-// Shared data model. The frontend keeps a copy in frontend/src/app/types.ts.
+// Shared data model. The frontend keeps a copy in frontend/src/app/core/types.ts.
 
 export type Side = 'T' | 'CT';
 
@@ -245,6 +245,25 @@ export interface DeathSummary {
   byTime: { bucket: string; deaths: number }[];
 }
 
+/** Thresholds and buy sizes, owned by the backend (`analysis/game-rules.ts`). */
+export interface GameRules {
+  tradeWindowSec: number;
+  isolatedDist: number;
+  crossfireWindowSec: number;
+  flashWindowSec: number;
+  earlySec: number;
+  lateRemainingSec: number;
+  roundLengthSec: number;
+  movingSpeed: number;
+  stillSpeed: number;
+  unusedUtilMin: number;
+  ecoRatio: number;
+  ecoMinValue: number;
+  forceBuyMin: number;
+  fullBuyMin: number;
+  coachTeamFullBuyMin: number;
+}
+
 // ---- API shapes (frontend only) ----
 
 export interface DemoMeta {
@@ -279,6 +298,7 @@ export interface RadarView {
 }
 
 export interface MatchOverview {
+  rules: GameRules;
   meta: DemoMeta;
   map: string;
   players: PlayerInfo[];
@@ -294,12 +314,14 @@ export interface MatchOverview {
 }
 
 export interface DeathsResponse {
+  rules: GameRules;
   steamId: string;
   deaths: AnalyzedDeath[];
   summary: DeathSummary;
 }
 
 export interface InsightsResponse {
+  rules: GameRules;
   steamId: string;
   demos: {
     id: string;
@@ -323,44 +345,6 @@ export interface CoachView {
   report: string | null;
   chat: { role: 'user' | 'assistant'; text: string }[];
 }
-
-export const TAG_LABELS: Record<DeathTag, string> = {
-  untraded: 'Untraded',
-  isolated: 'Isolated',
-  crossfire: 'Crossfired',
-  flashed: 'Flashed (enemy)',
-  team_flashed: 'Team-flashed',
-  opening: 'Opening death',
-  early: 'Early death',
-  late: 'Late (CT, no plant)',
-  moving: 'Moving',
-  unused_util: 'Unused utility',
-  eco_loss: 'Lost to cheaper buy',
-};
-
-export const TAG_HELP: Record<DeathTag, string> = {
-  untraded: 'No teammate killed your killer within 5 seconds',
-  isolated: 'Nearest living teammate was more than 900 units away',
-  crossfire: 'Damaged by 2 or more enemies in the last 3 seconds',
-  flashed: 'An enemy flash blinded you in the 2 seconds before you died',
-  team_flashed: 'A teammate (or your own flash) blinded you in the 2 seconds before you died',
-  opening: 'First death of the round',
-  early: 'Died in the first 20 seconds of the round',
-  late: 'CT death in the last 15 seconds with no bomb planted',
-  moving: 'You were running (>110 u/s) while your killer stood still',
-  unused_util: 'Died holding 2+ grenades without throwing any that round',
-  eco_loss: 'Your loadout was worth more than twice your killer\'s',
-};
-
-/** The same explanations for a match viewed as another player. Frontend only. */
-export const TAG_HELP_NEUTRAL: Record<DeathTag, string> = {
-  ...TAG_HELP,
-  untraded: 'No teammate killed the killer within 5 seconds',
-  flashed: 'An enemy flash blinded the player in the 2 seconds before the death',
-  team_flashed: 'A teammate (or the player\'s own flash) blinded the player in the 2 seconds before the death',
-  moving: 'The player was running (>110 u/s) while the killer stood still',
-  eco_loss: 'The player\'s loadout was worth more than twice the killer\'s',
-};
 
 // ---- API shapes (Steam / Valve) ----
 

@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { ApiService } from '../../core/api.service';
 import { prettyMap } from '../../shared/map-format';
-import { TAG_HELP, TAG_LABELS } from '../../core/types';
+import { TAG_LABELS, tagHelp } from '../../shared/death-tags';
 import { InsightsResponse } from '../../core/types';
 import { BAD_TAGS } from '../../shared/verdict';
 import { AimSummaryComponent } from './aim-summary/aim-summary.component';
@@ -29,8 +29,10 @@ export class OverviewComponent {
 
   /** The three most common fixable patterns. Shares are of all deaths, so they can add up to more than 100%. */
   priorities = computed(() => {
-    const s = this.data()?.summary;
-    if (!s || !s.totalDeaths) return [];
+    const d = this.data();
+    const s = d?.summary;
+    if (!d || !s || !s.totalDeaths) return [];
+    const help = tagHelp(d.rules);
     return BAD_TAGS.map((tag) => ({ tag, count: s.tagCounts[tag] ?? 0 }))
       .filter((r) => r.count > 0)
       .sort((a, b) => b.count - a.count)
@@ -39,7 +41,7 @@ export class OverviewComponent {
         ...r,
         rank: i + 1,
         label: TAG_LABELS[r.tag],
-        help: TAG_HELP[r.tag],
+        help: help[r.tag],
         pct: Math.round((r.count / s.totalDeaths) * 100),
       }));
   });
