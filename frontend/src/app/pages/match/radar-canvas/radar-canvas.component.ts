@@ -19,15 +19,15 @@ export interface RadarDot {
   colour: string;
 }
 
-/** A picture between the radar and the dots, made at `px` wide from the dots' positions at that size. */
+/** A picture between the radar and the dots, `px` wide. `at` turns a world position into a pixel of it. */
 export interface RadarLayer {
   px: number;
-  draw: (points: [number, number][]) => HTMLCanvasElement;
+  draw: (at: (p: { x: number; y: number }) => [number, number]) => HTMLCanvasElement;
 }
 
 const DOT_PX = 2.8;
 
-/** A map's radar with dots on it. It fills its container's width. */
+/** A map's radar with dots, a layer or both on it. It fills its container's width. */
 @Component({
   selector: 'app-radar-canvas',
   templateUrl: './radar-canvas.component.html',
@@ -37,7 +37,7 @@ export class RadarCanvasComponent {
   map = input.required<string>();
   radar = input.required<RadarView>();
   lower = input.required<boolean>();
-  dots = input.required<RadarDot[]>();
+  dots = input<RadarDot[]>([]);
   /** What the picture shows, for a screen reader. */
   label = input.required<string>();
   layer = input<RadarLayer | null>(null);
@@ -64,7 +64,7 @@ export class RadarCanvasComponent {
     const image = radarImage(this.map(), this.lower());
     const at = (size: number) => {
       const { tx, ty } = radarProjection(this.radar(), size);
-      return dots.map((d): [number, number] => [tx(d.x), ty(d.y)]);
+      return (p: { x: number; y: number }): [number, number] => [tx(p.x), ty(p.y)];
     };
     if (!px) return;
 
@@ -77,16 +77,18 @@ export class RadarCanvasComponent {
       ctx.fillStyle = 'rgba(8,8,10,.45)';
       ctx.fillRect(0, 0, px, px);
     }
-    if (layer && dots.length) ctx.drawImage(layer.draw(at(layer.px)), 0, 0, px, px);
+    if (layer) ctx.drawImage(layer.draw(at(layer.px)), 0, 0, px, px);
 
     ctx.strokeStyle = 'rgba(10,12,16,.9)';
     ctx.lineWidth = 1.5 * devicePixelRatio;
-    at(px).forEach(([x, y], i) => {
-      ctx.fillStyle = dots[i].colour;
+    const toPixel = at(px);
+    for (const dot of dots) {
+      const [x, y] = toPixel(dot);
+      ctx.fillStyle = dot.colour;
       ctx.beginPath();
       ctx.arc(x, y, DOT_PX * devicePixelRatio, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-    });
+    }
   }
 }

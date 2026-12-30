@@ -64,6 +64,13 @@
         {{ who.isYou ? 'My deaths' : 'Deaths' }}
       </button>
       <button
+        [class]="tabBtn + ' ' + (tab() === 'heatmap' ? tabOn : tabOff)"
+        [class.on]="tab() === 'heatmap'"
+        (click)="openTab('heatmap')"
+      >
+        Heat map
+      </button>
+      <button
         [class]="tabBtn + ' ' + (tab() === 'aim' ? tabOn : tabOff)"
         [class.on]="tab() === 'aim'"
         (click)="openTab('aim')"
@@ -266,6 +273,9 @@
           [focusTag]="focusTag()"
           [focusRound]="focusRound()"
         />
+      }
+      @case ('heatmap') {
+        <app-heatmap-tab [demoId]="id()" [viewed]="who" [match]="m" />
       }
       @case ('aim') {
         <app-aim-tab [demoId]="id()" [viewed]="who" [match]="m" />

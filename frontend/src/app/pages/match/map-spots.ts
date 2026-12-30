@@ -57,6 +57,12 @@ export function filterSpots<S extends Pos & { side: Side }, K>(
   };
 }
 
+/** How the chips word the numbers and the kinds. Without `kind` there is no row for it. */
+interface FilterWords<K> {
+  count: (n: number) => string;
+  kind?: { name: string; all: string; label: (kind: K) => string };
+}
+
 type View<K> = Pick<
   NonNullable<ReturnType<typeof filterSpots<Pos & { side: Side }, K>>>,
   'choice' | 'sides' | 'kinds' | 'levels'
@@ -65,7 +71,7 @@ type View<K> = Pick<
 /** One row of chips per filter. `ask` gets the whole new choice when a chip is picked. */
 export function spotFilters<K>(
   view: View<K>,
-  kind: { name: string; all: string; label: (k: View<K>['kinds'][number]) => string },
+  { count, kind }: FilterWords<K>,
   ask: (choice: SpotChoice<K>) => void,
 ): { name: string; chips: Chip[] }[] {
   const chip = <F extends keyof SpotChoice<K>>(label: string, key: F, value: SpotChoice<K>[F]) => ({
@@ -78,24 +84,30 @@ export function spotFilters<K>(
       name: 'Side',
       chips: [
         chip('Both sides', 'side', null),
-        chip(`T ${view.sides.T}`, 'side', 'T'),
-        chip(`CT ${view.sides.CT}`, 'side', 'CT'),
+        chip(`T ${count(view.sides.T)}`, 'side', 'T'),
+        chip(`CT ${count(view.sides.CT)}`, 'side', 'CT'),
       ],
     },
-    {
-      name: kind.name,
-      chips: [
-        chip(kind.all, 'kind', null),
-        ...view.kinds.map((k) => chip(kind.label(k), 'kind', k.kind)),
-      ],
-    },
+    ...(kind
+      ? [
+          {
+            name: kind.name,
+            chips: [
+              chip(kind.all, 'kind', null),
+              ...view.kinds.map((k) =>
+                chip(`${kind.label(k.kind)} ${count(k.count)}`, 'kind', k.kind),
+              ),
+            ],
+          },
+        ]
+      : []),
     ...(view.levels
       ? [
           {
             name: 'Level',
             chips: [
-              chip(`Upper ${view.levels.upper}`, 'level', 'upper'),
-              chip(`Lower ${view.levels.lower}`, 'level', 'lower'),
+              chip(`Upper ${count(view.levels.upper)}`, 'level', 'upper'),
+              chip(`Lower ${count(view.levels.lower)}`, 'level', 'lower'),
             ],
           },
         ]

@@ -26,12 +26,15 @@ export class UtilityMapComponent {
 
   protected filters = computed(() => {
     const v = this.view();
-    const types = {
-      name: 'Grenade',
-      all: 'All grenades',
-      label: (k: { kind: UtilityType; count: number }) => `${GRENADES[k.kind].label} ${k.count}`,
+    const words = {
+      count: String,
+      kind: {
+        name: 'Grenade',
+        all: 'All grenades',
+        label: (type: UtilityType) => GRENADES[type].label,
+      },
     };
-    return v ? spotFilters(v, types, (choice) => this.asked.set(choice)) : [];
+    return v ? spotFilters(v, words, (choice) => this.asked.set(choice)) : [];
   });
 
   protected dots = computed(() => {
