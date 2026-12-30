@@ -1,4 +1,4 @@
-import { DeathSummary, UtilityStats } from '../core/types';
+import { DeathSummary, TradeStats, UtilityStats } from '../core/types';
 import { byMap, DemoInsight, deathsByTime, form, totals, worstSpot } from './insights';
 
 const utility = (over: Partial<UtilityStats> = {}): UtilityStats => ({
@@ -14,6 +14,16 @@ const utility = (over: Partial<UtilityStats> = {}): UtilityStats => ({
   ...over,
 });
 
+const trades = (over: Partial<TradeStats> = {}): TradeStats => ({
+  chances: 0,
+  traded: 0,
+  tradedByMates: 0,
+  closeChances: 0,
+  closeTraded: 0,
+  closeUntraded: 0,
+  ...over,
+});
+
 const demo = (map: string, day: number, over: Partial<DemoInsight> = {}) =>
   ({
     id: `${map}-${day}`,
@@ -24,6 +34,8 @@ const demo = (map: string, day: number, over: Partial<DemoInsight> = {}) =>
     adr: 80,
     summary: { tagCounts: { untraded: 2 }, byPlace: [] },
     utility: utility(),
+    trades: trades(),
+    clutches: [],
     ...over,
   }) as DemoInsight;
 
@@ -87,6 +99,45 @@ describe('utility', () => {
 
   it('is zero without matches', () => {
     expect(totals([]).utility).toEqual(utility());
+  });
+});
+
+describe('trades and clutches', () => {
+  const played = {
+    chances: 12,
+    traded: 3,
+    tradedByMates: 4,
+    closeChances: 7,
+    closeTraded: 2,
+    closeUntraded: 1,
+  };
+  const clutch = { round: 3, side: 'T' as const, versus: 2, kills: 1, won: false };
+
+  it('are added up over all matches and per map', () => {
+    const demos = [
+      demo('de_mirage', 1, { trades: trades(played), clutches: [clutch] }),
+      demo('de_mirage', 2, { trades: trades(played), clutches: [{ ...clutch, won: true }] }),
+      demo('de_nuke', 3, { trades: trades({ chances: 1 }) }),
+    ];
+    const all = totals(demos);
+    expect(all.trades).toEqual({
+      chances: 25,
+      traded: 6,
+      tradedByMates: 8,
+      closeChances: 14,
+      closeTraded: 4,
+      closeUntraded: 2,
+    });
+    expect(all.clutches.map((c) => c.won)).toEqual([false, true]);
+    expect(byMap(demos).map((m) => [m.map, m.trades.chances, m.clutches.length])).toEqual([
+      ['de_mirage', 24, 2],
+      ['de_nuke', 1, 0],
+    ]);
+  });
+
+  it('are zero without matches', () => {
+    expect(totals([]).trades).toEqual(trades());
+    expect(totals([]).clutches).toEqual([]);
   });
 });
 

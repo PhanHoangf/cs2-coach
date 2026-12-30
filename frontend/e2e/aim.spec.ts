@@ -35,6 +35,7 @@ test('TS-207: Aim tab shows six aim stats', async ({ page, api }) => {
     'My deaths',
     'Stats',
     'Utility',
+    'Team play',
     'Coach',
   ]);
   expect(api.calls.some((c) => c.includes('/aim'))).toBe(false);

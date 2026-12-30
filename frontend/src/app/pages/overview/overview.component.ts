@@ -2,6 +2,7 @@ import { Component, computed } from '@angular/core';
 import { byMap, DemoInsight, form, injectInsights, totals, trend } from '../../shared/insights';
 import { prettyMap } from '../../shared/map-format';
 import { TAG_LABELS, tagHelp } from '../../shared/death-tags';
+import { clutchesByEnemies, perMatchTradeTiles, tradeHelp } from '../../shared/team-play-stats';
 import { perMatchTiles, UTILITY_COLUMNS } from '../../shared/utility-stats';
 import { rankBadTags } from '../../shared/verdict';
 import { AimSummaryComponent } from './aim-summary/aim-summary.component';
@@ -107,10 +108,18 @@ export class OverviewComponent {
     };
   });
 
+  private totals = computed(() => totals(this.data()?.demos ?? []));
+
   /** Per match, over every match. */
-  utilityTiles = computed(() => {
-    const { utility, matches } = totals(this.data()?.demos ?? []);
-    return perMatchTiles(utility, matches);
+  utilityTiles = computed(() => perMatchTiles(this.totals().utility, this.totals().matches));
+  tradeTiles = computed(() => perMatchTradeTiles(this.totals().trades, this.totals().matches));
+
+  /** Over every match, 1v1 to 1v5. */
+  clutchTiles = computed(() => clutchesByEnemies(this.totals().clutches));
+
+  tradeHelp = computed(() => {
+    const d = this.data();
+    return d ? tradeHelp(d.rules, { name: 'you', isYou: true }) : '';
   });
 
   protected utilityColumns = UTILITY_COLUMNS.filter((c) => c.perMatch);

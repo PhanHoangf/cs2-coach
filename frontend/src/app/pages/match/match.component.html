@@ -78,6 +78,13 @@
         Utility
       </button>
       <button
+        [class]="tabBtn + ' ' + (tab() === 'team' ? tabOn : tabOff)"
+        [class.on]="tab() === 'team'"
+        (click)="openTab('team')"
+      >
+        Team play
+      </button>
+      <button
         [class]="tabBtn + ' ' + (tab() === 'coach' ? tabOn : tabOff)"
         [class.on]="tab() === 'coach'"
         (click)="openTab('coach')"
@@ -263,6 +270,14 @@
       }
       @case ('utility') {
         <app-utility-tab [viewed]="who" [match]="m" />
+      }
+      @case ('team') {
+        <app-team-play-tab
+          [viewed]="who"
+          [match]="m"
+          [diedRounds]="diedIn()"
+          (openRound)="openRound($event)"
+        />
       }
       @case ('coach') {
         <app-coach-tab

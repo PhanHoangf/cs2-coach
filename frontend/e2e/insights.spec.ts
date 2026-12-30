@@ -65,6 +65,7 @@ test('Insights: sections in order, priorities, trend and map table', async ({ pa
     'How you are playing',
     'Aim',
     'Utility',
+    'Team play',
     'Are you improving?',
     'By map',
   ]);

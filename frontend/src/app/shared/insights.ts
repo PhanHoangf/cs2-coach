@@ -1,6 +1,6 @@
 import { computed, inject, linkedSignal, resource } from '@angular/core';
 import { ApiService } from '../core/api.service';
-import { DeathSummary, DeathTag, InsightsResponse, UtilityStats } from '../core/types';
+import { DeathSummary, DeathTag, InsightsResponse, TradeStats, UtilityStats } from '../core/types';
 import { isNamedPlace } from './verdict';
 
 export type DemoInsight = InsightsResponse['demos'][number];
@@ -52,7 +52,16 @@ const sumUtility = (demos: DemoInsight[]): UtilityStats => ({
   teamDamage: sum(demos, (d) => d.utility.teamDamage),
 });
 
-/** Kills, deaths, K/D, mean ADR and summed utility over some matches. */
+const sumTrades = (demos: DemoInsight[]): TradeStats => ({
+  chances: sum(demos, (d) => d.trades.chances),
+  traded: sum(demos, (d) => d.trades.traded),
+  tradedByMates: sum(demos, (d) => d.trades.tradedByMates),
+  closeChances: sum(demos, (d) => d.trades.closeChances),
+  closeTraded: sum(demos, (d) => d.trades.closeTraded),
+  closeUntraded: sum(demos, (d) => d.trades.closeUntraded),
+});
+
+/** Kills, deaths, K/D, mean ADR, summed utility and trades, and every clutch over some matches. */
 export function totals(demos: DemoInsight[]) {
   const kills = sum(demos, (d) => d.kills);
   const deaths = sum(demos, (d) => d.deaths);
@@ -63,6 +72,8 @@ export function totals(demos: DemoInsight[]) {
     kd: kills / Math.max(1, deaths),
     adr: sum(demos, (d) => d.adr) / Math.max(1, demos.length),
     utility: sumUtility(demos),
+    trades: sumTrades(demos),
+    clutches: demos.flatMap((d) => d.clutches),
   };
 }
 
