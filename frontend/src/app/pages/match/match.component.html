@@ -254,6 +254,8 @@
             </table>
           }
         </div>
+
+        <app-round-report [rounds]="own()?.rounds ?? []" [rules]="m.rules" [whose]="who.possessive" />
       }
       @case ('deaths') {
         <app-deaths-tab

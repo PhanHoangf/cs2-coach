@@ -4,6 +4,7 @@ import { ApiService } from '../../core/api.service';
 import { DeathTag, PlayerStats, Round } from '../../core/types';
 import { teamScore, viewedPlayer } from '../../shared/viewed-player';
 import { verdict } from '../../shared/verdict';
+import { RoundReportComponent } from './round-report/round-report.component';
 import { DeathsTabComponent } from './deaths-tab/deaths-tab.component';
 import { CoachTabComponent } from './coach-tab/coach-tab.component';
 import { AimTabComponent } from './aim-tab/aim-tab.component';
@@ -19,6 +20,7 @@ const MAX_BUY = 5500;
   selector: 'app-match',
   imports: [
     RouterLink,
+    RoundReportComponent,
     DeathsTabComponent,
     CoachTabComponent,
     AimTabComponent,
@@ -54,6 +56,7 @@ export class MatchComponent {
     return m ? viewedPlayer(m, this.api.me(), this.viewAs()) : null;
   });
   private subject = computed(() => this.viewed()?.steamId ?? null);
+  protected own = computed(() => this.data()?.stats.find((p) => p.steamId === this.subject()));
   meTeam = computed(() => this.viewed()?.team ?? null);
   otherTeam = computed(() => (this.meTeam() === 'A' ? 'B' : 'A'));
   score = computed(() => {

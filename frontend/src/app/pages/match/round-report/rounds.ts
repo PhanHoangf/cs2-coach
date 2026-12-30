@@ -1,4 +1,4 @@
-import { GameRules, InsightsResponse, RoundResult } from '../../../core/types';
+import { GameRules, RoundResult } from '../../../core/types';
 import { roundRecord } from '../../../shared/round-record';
 
 const BUYS: { buy: RoundResult['buy']; label: string }[] = [
@@ -14,22 +14,9 @@ const SITES = [
   { site: 'unknown', label: 'Unknown site' },
 ] as const;
 
-/**
- * Rounds won on one map or on all of them, by side, by buy and after a plant. A map without rounds
- * falls back to all maps. Null when no match has rounds.
- */
-export function roundReport(
-  demos: Pick<InsightsResponse['demos'][number], 'map' | 'rounds'>[],
-  asked: string | null,
-) {
-  const byMap = new Map<string, RoundResult[]>();
-  for (const { map, rounds } of demos) {
-    if (rounds.length) byMap.set(map, [...(byMap.get(map) ?? []), ...rounds]);
-  }
-  if (!byMap.size) return null;
-
-  const map = asked !== null && byMap.has(asked) ? asked : null;
-  const rounds = map === null ? [...byMap.values()].flat() : byMap.get(map)!;
+/** Rounds won by side, by buy and after a plant. Null without rounds. */
+export function roundReport(rounds: RoundResult[]) {
+  if (!rounds.length) return null;
   const row = (label: string, pick: (r: RoundResult) => boolean) => ({
     label,
     ...roundRecord(rounds.filter(pick)),
@@ -40,9 +27,6 @@ export function roundReport(
     );
 
   return {
-    map,
-    /** Most rounds first. */
-    maps: [...byMap.entries()].sort((a, b) => b[1].length - a[1].length).map(([name]) => name),
     total: roundRecord(rounds),
     groups: [
       {
@@ -56,11 +40,11 @@ export function roundReport(
   };
 }
 
-/** How the buys are told apart, with the backend's numbers filled in. */
-export function buyHelp({ forceBuyMin, fullBuyMin }: GameRules): string {
+/** How the buys are told apart, with the backend's numbers filled in. `whose` is "your" or "Kim's". */
+export function buyHelp({ forceBuyMin, fullBuyMin }: GameRules, whose: string): string {
   const usd = (n: number) => `$${n.toLocaleString('en-US')}`;
   return (
-    `Buys go by your team's average equipment at the start of the round: eco below ${usd(forceBuyMin)}, ` +
+    `Buys go by ${whose} team's average equipment at the start of the round: eco below ${usd(forceBuyMin)}, ` +
     `force buy below ${usd(fullBuyMin)}, full buy from there. A pistol round is the first round of a half, ` +
     `if the average is below ${usd(forceBuyMin)}.`
   );

@@ -1,15 +1,13 @@
 @if (report(); as r) {
-  <section class="card" aria-labelledby="round-report">
+  <section class="card mt-4" aria-labelledby="round-report">
     <div class="mb-3 flex flex-wrap items-baseline justify-between gap-3">
       <h2 id="round-report" class="m-0 text-lg font-bold tracking-tight">Rounds won</h2>
-      <span class="text-xs text-muted" aria-live="polite"
+      <span class="text-xs text-muted"
         >{{ r.total.won }} of {{ r.total.played }} rounds, {{ r.total.pct }}%</span
       >
     </div>
-    <app-chip-group name="Map" [chips]="maps()" />
-
     <div
-      class="mt-5 grid grid-cols-[repeat(auto-fit,minmax(min(100%,380px),1fr))] items-start gap-x-10 gap-y-6"
+      class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,380px),1fr))] items-start gap-x-10 gap-y-6"
     >
       @for (g of r.groups; track g.title) {
         <div class="round-group min-w-0">
