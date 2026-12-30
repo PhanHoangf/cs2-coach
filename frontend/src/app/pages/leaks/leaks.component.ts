@@ -6,10 +6,17 @@ import { weakerSide } from '../../shared/verdict';
 import { CalloutReportComponent } from './callout-report/callout-report.component';
 import { DeathHeatmapComponent } from './death-heatmap/death-heatmap.component';
 import { RoundReportComponent } from './round-report/round-report.component';
+import { UtilityMapComponent } from './utility-map/utility-map.component';
 
 @Component({
   selector: 'app-leaks',
-  imports: [CalloutReportComponent, DeathHeatmapComponent, RoundReportComponent, RouterLink],
+  imports: [
+    CalloutReportComponent,
+    DeathHeatmapComponent,
+    RoundReportComponent,
+    UtilityMapComponent,
+    RouterLink,
+  ],
   templateUrl: './leaks.component.html',
 })
 export class LeaksComponent {

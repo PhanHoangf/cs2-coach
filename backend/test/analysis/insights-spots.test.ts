@@ -70,6 +70,23 @@ test('insights carries the result of every round of the player', async () => {
   assert.deepEqual(demos[0].rounds, [round, round]);
 });
 
+test('insights lists where the player\'s own grenades went off, with their side that round', async () => {
+  const m = aimMatch({}, 2);
+  m.rounds[1].players[0].side = 'CT';
+  const at = (thrower: string, round: number) => ({ tick: sec(5), round, thrower, x: 1, y: 2, z: -3 });
+  m.detonations = [
+    { ...at(ME, 1), type: 'smoke' },
+    { ...at(MATE, 1), type: 'flash' },
+    { ...at(ME, 2), type: 'molotov' },
+    { ...at(ME, 3), type: 'he' }, // a round the player isn't listed in
+  ];
+  const { demos } = await insights({ a: m });
+  assert.deepEqual(demos[0].landings, [
+    { type: 'smoke', side: 'T', x: 1, y: 2, z: -3 },
+    { type: 'molotov', side: 'CT', x: 1, y: 2, z: -3 },
+  ]);
+});
+
 test('insights carries the radar placement of every map played', async () => {
   const radars = path.join(DIRS.maps, 'radars');
   fs.mkdirSync(radars, { recursive: true });

@@ -69,6 +69,35 @@ test('warmup deaths and round ends are dropped', () => {
   assert.deepEqual(m.kills.map((k) => [k.round, k.victim, k.attacker]), [[1, B, A]]);
 });
 
+test('each grenade type lands where its event says, in tick order, without warmup and unknown throwers', () => {
+  const at = (event_name: string, tick: number, extra: Row = {}): Row => ({
+    event_name, tick, user_steamid: A, x: 10.4, y: -20.6, z: -300.2, ...extra,
+  });
+  const live = endOf(1) - 500;
+  const events = [
+    at('flashbang_detonate', 100, { is_warmup_period: true }),
+    freezeEnd(1), roundEnd(1, 'CT'), freezeEnd(2), roundEnd(2, 'CT'),
+    at('decoy_started', live + 5),
+    at('inferno_startburn', live + 4, { user_steamid: B }),
+    at('hegrenade_detonate', live + 3),
+    at('flashbang_detonate', live + 2),
+    at('smokegrenade_detonate', live + 1),
+    at('flashbang_detonate', live + 6, { user_steamid: null }),
+    at('flashbang_detonate', endOf(2) - 1),
+  ];
+  const m = parseDemo(source(events, () => 'CT'), 'x');
+  assert.deepEqual(m.detonations.map((d) => [d.tick - live, d.round, d.thrower, d.type]), [
+    [1, 1, A, 'smoke'],
+    [2, 1, A, 'flash'],
+    [3, 1, A, 'he'],
+    [4, 1, B, 'molotov'],
+    [5, 1, A, 'decoy'],
+    [2499, 2, A, 'flash'],
+  ]);
+  const { x, y, z } = m.detonations[0];
+  assert.deepEqual([x, y, z], [10, -21, -300]);
+});
+
 test('a file shorter than a demo header never reaches the native parser', () => {
   assert.throws(() => demoparserSource(Buffer.alloc(8)), /too small/);
 });

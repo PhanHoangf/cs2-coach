@@ -1,5 +1,6 @@
 import {
   Blind,
+  Detonation,
   HitGroup,
   Hurt,
   Kill,
@@ -153,6 +154,15 @@ const GRENADES: Record<string, UtilityType> = {
   decoy: 'decoy',
 };
 
+/** The event a grenade of each type fires where it goes off. */
+const DETONATION_EVENTS: Record<string, UtilityType> = {
+  smokegrenade_detonate: 'smoke',
+  flashbang_detonate: 'flash',
+  hegrenade_detonate: 'he',
+  inferno_startburn: 'molotov',
+  decoy_started: 'decoy',
+};
+
 // Inventory uses display names, e.g. "Smoke Grenade", "High Explosive Grenade", "Incendiary Grenade".
 const GRENADE_INVENTORY = /smoke|flash|explosive|hegrenade|molotov|incendiary|incgrenade|decoy/i;
 /** Ticks between the two samples used to estimate speed (the parser doesn't expose velocity props). */
@@ -208,8 +218,8 @@ export function parseDemo(source: DemoSource, demoId: string, opts: ParseOptions
     'bomb_defused',
     'bomb_exploded',
     'weapon_fire',
-    'smokegrenade_detonate',
     'smokegrenade_expired',
+    ...Object.keys(DETONATION_EVENTS),
   ];
   const rawEvents = source.events(eventNames, ['last_place_name', 'team_num', 'X', 'Y'], ['is_warmup_period', 'total_rounds_played']);
   const ev: Record<string, Row[]> = {};
@@ -412,6 +422,17 @@ export function parseDemo(source: DemoSource, demoId: string, opts: ParseOptions
     utility.push({ tick: w.tick, round, thrower, type, x: Math.round(num(w.user_X)), y: Math.round(num(w.user_Y)) });
   }
 
+  const detonations: Detonation[] = [];
+  for (const [event, type] of Object.entries(DETONATION_EVENTS)) {
+    for (const d of get(event)) {
+      const thrower = sid(d.user_steamid);
+      const round = roundOf(d.tick);
+      if (!thrower || !round || d.is_warmup_period) continue;
+      detonations.push({ tick: d.tick, round, thrower, type, x: Math.round(num(d.x)), y: Math.round(num(d.y)), z: Math.round(num(d.z)) });
+    }
+  }
+  detonations.sort((a, b) => a.tick - b.tick);
+
   // ---------- Shots with speed and view angles (aim detail pass) ----------
   const rawShots: { tick: number; round: number; shooter: string; weapon: string }[] = [];
   for (const w of get('weapon_fire')) {
@@ -506,6 +527,7 @@ export function parseDemo(source: DemoSource, demoId: string, opts: ParseOptions
     sightings,
     shots,
     utility,
+    detonations,
     walkable: walkable.points,
     bounds: walkable.bounds,
   };

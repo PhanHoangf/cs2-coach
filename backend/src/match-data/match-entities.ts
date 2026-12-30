@@ -23,6 +23,7 @@ import {
 } from '../db/enums';
 import type {
   BlindColumns,
+  DetonationColumns,
   HurtColumns,
   KillColumns,
   KillSnapshotColumns,
@@ -349,6 +350,30 @@ export class UtilityEventRow extends MatchChildRow implements UtilityColumns {
   y: number;
 }
 
+@Entity({ name: 'detonations' })
+export class DetonationRow extends MatchChildRow implements DetonationColumns {
+  @Column({ name: 'tick', ...INTEGER })
+  tick: number;
+
+  @Column({ name: 'round', ...INTEGER })
+  round: number;
+
+  @Column({ name: 'thrower', ...TEXT })
+  thrower: string;
+
+  @Column({ name: 'type', type: 'enum', enum: [...UTILITY_TYPE], enumName: UTILITY_TYPE_ENUM })
+  type: DetonationColumns['type'];
+
+  @Column({ name: 'x', ...INTEGER })
+  x: number;
+
+  @Column({ name: 'y', ...INTEGER })
+  y: number;
+
+  @Column({ name: 'z', ...INTEGER })
+  z: number;
+}
+
 @Entity({ name: 'sightings' })
 export class SightingRow extends MatchChildRow implements SightingColumns {
   @Column({ name: 'round', ...INTEGER })
@@ -413,6 +438,7 @@ export const MATCH_ENTITIES = [
   HurtRow,
   BlindRow,
   UtilityEventRow,
+  DetonationRow,
   SightingRow,
   ShotRow,
 ];

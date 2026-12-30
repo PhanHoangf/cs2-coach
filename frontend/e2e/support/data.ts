@@ -352,6 +352,7 @@ export function insights(matches: number): InsightsResponse {
     places: [{ place: 'Palace', side: 'T' as const, kills: 10, deaths: 13 }],
     rounds: [],
     spots: [],
+    landings: [],
   }));
   return {
     rules,
@@ -499,6 +500,7 @@ export function richInsights(): InsightsResponse {
       places: places[map],
       rounds: rounds[map],
       spots: [],
+      landings: [],
     };
   });
   const total = emptySummary();

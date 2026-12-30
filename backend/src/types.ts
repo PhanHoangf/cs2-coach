@@ -116,6 +116,14 @@ export interface UtilityEvent {
   y: number;
 }
 
+/** Where and when a grenade went off. Fire counts from the moment it starts to burn. */
+export interface Detonation extends Pos {
+  tick: number;
+  round: number;
+  thrower: string;
+  type: UtilityType;
+}
+
 /** A line-of-sight span: `enemy` is visible to `player` (map geometry and smoke), `start` = first sight (FS), gaps shorter than the merge window joined. */
 export interface Sighting {
   round: number;
@@ -185,6 +193,7 @@ export interface InsightsResponse {
     places: PlaceStats[];
     rounds: RoundResult[];
     spots: DeathSpot[];
+    landings: UtilityLanding[];
   }[];
   /** Radar placement of every map in `demos`, or null when the map has no radar image installed. */
   radars: Record<string, RadarView | null>;
@@ -210,7 +219,9 @@ export interface MatchData {
   blinds: Blind[];
   sightings: Sighting[];
   shots: Shot[];
+  /** Throws, with the thrower's position. `detonations` has the landings, not matched to the throws. */
   utility: UtilityEvent[];
+  detonations: Detonation[];
   /** Quantized walkable area [x, y] pairs, used to draw a rough map outline. */
   walkable: [number, number][];
   bounds: { minX: number; maxX: number; minY: number; maxY: number };
@@ -290,6 +301,12 @@ export interface UtilityStats {
   fireDamage: number;
   /** HE and fire damage to teammates. */
   teamDamage: number;
+}
+
+/** Where one of the player's grenades went off (`analysis/utility.ts`). */
+export interface UtilityLanding extends Pos {
+  type: UtilityType;
+  side: Side;
 }
 
 /** How one player answered their teammates' deaths (`analysis/trades.ts`). Every field is a sum, so matches can be added up. */

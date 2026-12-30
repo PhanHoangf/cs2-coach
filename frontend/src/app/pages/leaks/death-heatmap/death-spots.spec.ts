@@ -1,5 +1,6 @@
 import { DeathSpot, DeathTag, InsightsResponse, RadarView, Side } from '../../../core/types';
-import { deathHeatmap, SpotChoice } from './death-spots';
+import { SpotChoice } from '../map-spots';
+import { deathHeatmap } from './death-spots';
 
 const spot = (side: Side, place: string, tags: DeathTag[], z = 0): DeathSpot => ({
   x: 0,
@@ -25,17 +26,17 @@ const demos = [
 ] as Demos;
 const radars: InsightsResponse['radars'] = { de_nuke: NUKE, de_dust2: DUST2, de_mirage: null };
 
-const show = (asked: Partial<SpotChoice> = {}, data = { demos, radars }) =>
-  deathHeatmap(data, { map: null, side: null, tag: null, level: null, ...asked })!;
+const show = (asked: Partial<SpotChoice<DeathTag>> = {}, data = { demos, radars }) =>
+  deathHeatmap(data, { map: null, side: null, kind: null, level: null, ...asked })!;
 
 describe('deathHeatmap', () => {
   it('starts on the busiest map with every death of all its matches', () => {
     const v = show();
     expect(v.maps).toEqual(['de_dust2', 'de_nuke']);
-    expect(v.choice).toEqual({ map: 'de_dust2', side: null, tag: null, level: null });
+    expect(v.choice).toEqual({ map: 'de_dust2', side: null, kind: null, level: null });
     expect(v.radar).toBe(DUST2);
     expect(v.sides).toEqual({ T: 3, CT: 1 });
-    expect(v.tags).toEqual(['untraded', 'opening']);
+    expect(v.kinds.map((k) => k.kind)).toEqual(['untraded', 'opening']);
     expect(v.levels).toBeNull();
     expect(v.spots).toHaveLength(4);
   });
@@ -55,22 +56,22 @@ describe('deathHeatmap', () => {
   });
 
   it('combines side and tag, and counts each side under the picked tag', () => {
-    const v = show({ side: 'T', tag: 'opening' });
+    const v = show({ side: 'T', kind: 'opening' });
     expect(v.spots.map((s) => s.place)).toEqual(['LongA']);
     expect(v.sides).toEqual({ T: 1, CT: 1 });
   });
 
   it('can end up with no deaths', () => {
-    const v = show({ side: 'CT', tag: 'untraded' });
+    const v = show({ side: 'CT', kind: 'untraded' });
     expect(v.spots).toEqual([]);
     expect(v.places).toEqual([]);
     expect(v.sides).toEqual({ T: 3, CT: 0 });
-    expect(v.tags).toEqual(['untraded', 'opening']);
+    expect(v.kinds.map((k) => k.kind)).toEqual(['untraded', 'opening']);
   });
 
   it('drops a tag, a map or a level that the data does not have', () => {
-    expect(show({ map: 'de_nuke', tag: 'untraded' }).choice.tag).toBeNull();
-    expect(show({ map: 'de_nuke', tag: 'moving' }).choice.tag).toBe('moving');
+    expect(show({ map: 'de_nuke', kind: 'untraded' }).choice.kind).toBeNull();
+    expect(show({ map: 'de_nuke', kind: 'moving' }).choice.kind).toBe('moving');
     expect(show({ map: 'de_mirage' }).choice.map).toBe('de_dust2');
     expect(show({ map: 'de_dust2', level: 'lower' }).choice.level).toBeNull();
   });

@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import type { DeathSpot, InsightsResponse, RadarView } from '../src/app/core/types';
 import { insights, richInsights, signedIn } from './support/data';
 import { expect, FakeApi, test } from './support/fixtures';
+import { DUST2, fakeRadarImages, NUKE, onRadar } from './support/radar';
 
 test('Leak map: headline, tiles and times', async ({ page, api }) => {
   api.auth(signedIn());
@@ -136,13 +137,9 @@ test('Callout report: no sideways scrolling on a phone', async ({ page, api }) =
 
 // ---- death heatmap ----
 
-const DUST2: RadarView = { x: -2476, y: 3239, scale: 4.4, hasLower: false };
-const NUKE: RadarView = { x: -3453, y: 2887, scale: 7, lowerBelow: -495, hasLower: true };
-
 /** A death that lies on pixel (px, py) of the 1024 px radar image. */
 const spot = (radar: RadarView, px: number, py: number, over: Partial<DeathSpot>): DeathSpot => ({
-  x: radar.x + px * radar.scale,
-  y: radar.y - py * radar.scale,
+  ...onRadar(radar, px, py),
   z: 0,
   side: 'T',
   place: '',
@@ -175,11 +172,7 @@ function heatmapInsights(): InsightsResponse {
 async function openHeatmap(page: Page, api: FakeApi) {
   api.auth(signedIn());
   api.on('GET /api/insights', { json: heatmapInsights() });
-  await page.route(/\/api\/maps\/\w+\/radar/, (route) => {
-    const colour = route.request().url().endsWith('?level=lower') ? 'blue' : 'red';
-    const body = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024"><rect width="1024" height="1024" fill="${colour}"/></svg>`;
-    return route.fulfill({ contentType: 'image/svg+xml', body });
-  });
+  await fakeRadarImages(page);
   await page.goto('/leaks');
   const card = page.getByRole('region', { name: 'Death heatmap' });
   await expect(card).toBeVisible();

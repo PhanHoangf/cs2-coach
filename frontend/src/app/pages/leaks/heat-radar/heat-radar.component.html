@@ -1,9 +1,11 @@
-<canvas
-  #c
-  role="img"
-  [attr.aria-label]="label()"
-  class="block aspect-square w-full rounded-lg bg-[#0b0e11]"
-></canvas>
+<app-radar-canvas
+  [map]="map()"
+  [radar]="radar()"
+  [lower]="lower()"
+  [dots]="dots()"
+  [label]="label()"
+  [layer]="heat"
+/>
 <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
   Fewer
   <span

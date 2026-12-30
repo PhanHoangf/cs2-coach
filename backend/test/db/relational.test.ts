@@ -46,6 +46,7 @@ import { chunkSize, loadMatch, matchToRows, rowsToMatch, saveMatch } from '../..
 import { InitialSchema1766400000000 } from '../../src/db/migrations/1766400000000-initial-schema';
 import { ParsedGeometryId1766500000000 } from '../../src/db/migrations/1766500000000-parsed-geometry-id';
 import { RelationalPhase11766600000000 } from '../../src/db/migrations/1766600000000-relational-phase1';
+import { RelationalPhase21766700000000 } from '../../src/db/migrations/1766700000000-relational-phase2';
 import { checkDemoMeta, fromDemoRow, toDemoRow } from '../../src/demos/demo-codec';
 import { DemosService, type DemoMeta } from '../../src/demos/demos.service';
 import { MATCH_DATA_VERSION } from '../../src/parser/constants';
@@ -865,7 +866,7 @@ const inTypeOrder = (m: MatchData): MatchData => {
   return ordered(
     { ...m, rounds, kills, hurts, sightings, shots },
     'version demoId map rankType tickRate geometryId players rounds kills hurts blinds ' +
-      'sightings shots utility walkable bounds',
+      'sightings shots utility detonations walkable bounds',
   );
 };
 
@@ -934,6 +935,15 @@ const FULL_MATCH: MatchData = inTypeOrder(
         type,
         x: -48,
         y: 96,
+      })),
+      detonations: utility.map((type, i) => ({
+        tick: 1550 + i,
+        round: 1,
+        thrower: 'p0',
+        type,
+        x: -200,
+        y: 300,
+        z: -510,
       })),
       shots: [
         shot({ tick: 1600, shooter: 'p0', pitch: -12.3, yaw: 179.9, ducked: true }),
@@ -1064,7 +1074,7 @@ test('relational: a whole old-format database is upgraded in one start [RDM-TS-2
   const [{ id, imported_at, files_moved_at, ...imported }] = await readTable(schema, 'json_import');
   assert.deepStrictEqual(imported, counts);
   assert.deepEqual(await jsonbColumns(db, schema), ['coach_content_blocks.raw']);
-  assert.equal((await readTable(schema, 'schema_migrations')).length, 4);
+  assert.equal((await readTable(schema, 'schema_migrations')).length, 5);
   await service.whenWritten();
 });
 
@@ -1073,6 +1083,7 @@ test('relational: phase 1 down() removes what phase 1 added [RDM-TS-23]', async 
   const db = await dbForSchema(schema);
 
   const executor = new MigrationExecutor(db.ds);
+  await executor.undoLastMigration(); // detonations
   await executor.undoLastMigration(); // phase 2
   await executor.undoLastMigration();
 
@@ -1312,7 +1323,65 @@ test('relational: phase 2 re-parses the library once and keeps the reviews [RDM-
   assert.equal(service.meta(B).error, missingFile(B));
   assert.equal(service.meta(C).error, 'boom');
   assert.deepStrictEqual(await readReview(db.ds.manager, A), REVIEW);
-  assert.equal(MATCH_DATA_VERSION, 4);
+  assert.equal(MATCH_DATA_VERSION, 5);
+});
+
+test('relational: the detonations migration keeps a version 4 match, and the start parses it again', async () => {
+  const id = META_MIN.id;
+  const seed: Array<[string, object]> = [
+    [
+      'demos',
+      { id, file_name: 'x.dem', size: 10, uploaded_at: META_MIN.uploadedAt, status: 'ready' },
+    ],
+    [
+      'parsed_matches',
+      {
+        demo_id: id,
+        version: 4,
+        map: 'de_test',
+        tick_rate: 64,
+        bounds_min_x: 0,
+        bounds_max_x: 1,
+        bounds_min_y: 0,
+        bounds_max_y: 1,
+        walkable: '{}',
+      },
+    ],
+  ];
+  const schema = await oldSchema(
+    [
+      InitialSchema1766400000000,
+      ParsedGeometryId1766500000000,
+      RelationalPhase11766600000000,
+      RelationalPhase21766700000000,
+    ],
+    async (m) => {
+      for (const [table, values] of seed) {
+        await m
+          .createQueryBuilder()
+          .insert()
+          .into(table, Object.keys(values))
+          .values(values)
+          .execute();
+      }
+    },
+  );
+  touchDem(id);
+
+  const db = await dbForSchema(schema);
+  const old = await loadMatch(db.ds.manager, id);
+  assert.equal(old?.version, 4);
+  assert.deepEqual(old?.detonations, []);
+
+  const service = await FakeParserService.open(db);
+  await queueSettled(service);
+  assert.deepEqual(
+    service.runs.map((r) => r.id),
+    [id],
+  );
+  service.runs[0].resolve({ ...FULL_MATCH, demoId: id });
+  await queueSettled(service);
+  assert.deepStrictEqual((await service.match(id)).detonations, FULL_MATCH.detonations);
 });
 
 /** `parsed_matches` and its child tables. */
@@ -1326,6 +1395,7 @@ const MATCH_TABLES = [
   'hurts',
   'blinds',
   'utility_events',
+  'detonations',
   'sightings',
   'shots',
 ];
@@ -1550,13 +1620,20 @@ test('relational: the schema catalogue matches the design [RDM-TS-36]', async ()
   }
 });
 
-test('relational: phase 2 down() removes the match tables [RDM-TS-37]', async () => {
+test('relational: phase 2 down() removes the match tables, after the detonations [RDM-TS-37]', async () => {
   const schema = freshSchemaEnv().DATABASE_SCHEMA;
   const db = await dbForSchema(schema);
   await insertDemo(db, META_MIN);
   await db.tx((t) => saveMatch(t.em, { ...FULL_MATCH, demoId: META_MIN.id }));
 
-  await new MigrationExecutor(db.ds).undoLastMigration();
+  const executor = new MigrationExecutor(db.ds);
+  await executor.undoLastMigration(); // detonations
+  const left = await tableNames(db, schema);
+  assert.deepEqual(
+    MATCH_TABLES.filter((table) => !left.includes(table)),
+    ['detonations'],
+  );
+  await executor.undoLastMigration();
 
   const names = await tableNames(db, schema);
   for (const table of MATCH_TABLES) assert.ok(!names.includes(table), table);

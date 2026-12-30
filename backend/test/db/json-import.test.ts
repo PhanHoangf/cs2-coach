@@ -73,7 +73,7 @@ function makeCurrent(dir: string, id: string) {
   const file = path.join(dir, `parsed/${id}.json`);
   const data = JSON.parse(fs.readFileSync(file, 'utf8'));
   const hurts = data.hurts.map((h: object) => ({ hitgroup: 'chest', ...h }));
-  const current = { sightings: [], shots: [], ...data, hurts, version: MATCH_DATA_VERSION };
+  const current = { sightings: [], shots: [], detonations: [], ...data, hurts, version: MATCH_DATA_VERSION };
   fs.writeFileSync(file, JSON.stringify(current));
 }
 

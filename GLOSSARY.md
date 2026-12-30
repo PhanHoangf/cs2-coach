@@ -63,5 +63,9 @@ The first round of a half, when the team's average equipment is below a force bu
 **Post-plant**:
 A round on T side in which the bomb was planted. The same round is a **Retake** for the CT side.
 
+**Landing**:
+Where a grenade went off, not where it was thrown from. A molotov that never burned has none.
+_Avoid_: Throw, detonation (that is the parser's record of it)
+
 **Callout**:
 A named place on a map, as the demo gives it.

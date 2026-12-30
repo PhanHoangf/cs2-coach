@@ -27,6 +27,7 @@ erDiagram
   parsed_matches ||--o{ hurts : ""
   parsed_matches ||--o{ blinds : ""
   parsed_matches ||--o{ utility_events : ""
+  parsed_matches ||--o{ detonations : ""
   parsed_matches ||--o{ sightings : ""
   parsed_matches ||--o{ shots : ""
 ```
@@ -42,7 +43,7 @@ erDiagram
 | `side` | `T`, `CT` | `round_players.side`, `rounds.winner_side`, `kills.victim_side`, `kills.attacker_side`, `kill_snapshots.side` |
 | `team` | `A`, `B` | `match_players.team`, `rounds.winner_team` |
 | `hit_group` | `head`, `neck`, `chest`, `stomach`, `left_arm`, `right_arm`, `left_leg`, `right_leg`, `generic` | `hurts.hitgroup` |
-| `utility_type` | `smoke`, `flash`, `he`, `molotov`, `decoy` | `utility_events.type` |
+| `utility_type` | `smoke`, `flash`, `he`, `molotov`, `decoy` | `utility_events.type`, `detonations.type` |
 | `coach_role` | `user`, `assistant` | `coach_turns.role` |
 | `coach_turn_kind` | `report`, `chat` | `coach_turns.kind` |
 | `coach_block_type` | `text`, `thinking`, `redacted_thinking`, `other` | `coach_content_blocks.type` |
@@ -211,7 +212,10 @@ Every child table has `demo_id text` and an FK → `parsed_matches.demo_id`. Tic
 `tick integer NN`, `round integer NN`, `attacker text`, `victim text NN`, `duration double precision NN` (s).
 
 ### `utility_events` (`utility[]`), PK (`demo_id`, `ordinal`)
-`tick integer NN`, `round integer NN`, `thrower text NN`, `type utility_type NN`, `x integer NN`, `y integer NN`.
+`tick integer NN`, `round integer NN`, `thrower text NN`, `type utility_type NN`, `x integer NN`, `y integer NN`. One row per throw, with the thrower's position.
+
+### `detonations` (`detonations[]`), PK (`demo_id`, `ordinal`)
+`tick integer NN`, `round integer NN`, `thrower text NN`, `type utility_type NN`, `x integer NN`, `y integer NN`, `z integer NN`. One row per grenade that went off, with the place where it did, in tick order. The rows are not matched to `utility_events`: a molotov that never burned has no row here. Added by the migration `1766800000000-detonations`.
 
 ### `sightings` (`sightings[]`), PK (`demo_id`, `ordinal`)
 `round integer NN`, `player text NN` (viewer), `enemy text NN`, `start_tick integer NN` (`start`), `end_tick integer NN` (`end`), `pitch double precision NN`, `yaw double precision NN` (0.1°), `weapon text NN`.

@@ -1,16 +1,6 @@
-import {
-  afterNextRender,
-  Component,
-  DestroyRef,
-  effect,
-  ElementRef,
-  inject,
-  input,
-  signal,
-  viewChild,
-} from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 import { DeathSpot, RadarView } from '../../../core/types';
-import { radarImage, radarProjection } from '../../../shared/radar';
+import { RadarCanvasComponent, RadarLayer } from '../radar-canvas/radar-canvas.component';
 
 type Rgb = [number, number, number];
 
@@ -30,13 +20,13 @@ const HEAT_RADIUS = 30;
 const HEAT_PER_DEATH = 0.34;
 /** The top of the ramp needs at least this many deaths on one point, so a lone death never looks like a hot spot. */
 const FULL_HEAT_DEATHS = 3;
-const DOT_PX = 2.8;
 
 /** A map's radar with the density of the deaths on it, and a dot per death. It fills its container's width. */
 @Component({
   selector: 'app-heat-radar',
+  imports: [RadarCanvasComponent],
   templateUrl: './heat-radar.component.html',
-  host: { class: 'block min-w-0', '(window:resize)': 'measure()' },
+  host: { class: 'block min-w-0' },
 })
 export class HeatRadarComponent {
   map = input.required<string>();
@@ -47,52 +37,8 @@ export class HeatRadarComponent {
   label = input.required<string>();
 
   protected legend = `linear-gradient(90deg, ${RAMP.map((c) => `rgb(${c})`).join(', ')})`;
-  private canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('c');
-  /** Canvas width in device pixels, so the picture is sharp on any screen and at any zoom. */
-  private devicePx = signal(0);
-
-  constructor() {
-    const observer = new ResizeObserver(() => this.measure());
-    afterNextRender(() => observer.observe(this.canvas().nativeElement));
-    inject(DestroyRef).onDestroy(() => observer.disconnect());
-    effect(() => this.draw());
-  }
-
-  protected measure() {
-    this.devicePx.set(Math.round(this.canvas().nativeElement.clientWidth * devicePixelRatio));
-  }
-
-  private draw() {
-    const px = this.devicePx();
-    const spots = this.spots();
-    const image = radarImage(this.map(), this.lower());
-    const at = (size: number) => {
-      const { tx, ty } = radarProjection(this.radar(), size);
-      return spots.map((s): [number, number] => [tx(s.x), ty(s.y)]);
-    };
-    if (!px) return;
-
-    const cv = this.canvas().nativeElement;
-    cv.width = cv.height = px;
-    const ctx = cv.getContext('2d')!;
-    if (image) {
-      ctx.drawImage(image, 0, 0, px, px);
-      // Dimmed, so the heat stands out from the radar's own colours.
-      ctx.fillStyle = 'rgba(8,8,10,.45)';
-      ctx.fillRect(0, 0, px, px);
-    }
-    if (spots.length) ctx.drawImage(heatLayer(at(HEAT_PX)), 0, 0, px, px);
-
-    ctx.fillStyle = '#fff';
-    ctx.strokeStyle = 'rgba(10,12,16,.9)';
-    ctx.lineWidth = 1.5 * devicePixelRatio;
-    for (const [x, y] of at(px)) {
-      ctx.beginPath();
-      ctx.arc(x, y, DOT_PX * devicePixelRatio, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
-  }
+  protected heat: RadarLayer = { px: HEAT_PX, draw: heatLayer };
+  protected dots = computed(() => this.spots().map(({ x, y }) => ({ x, y, colour: '#fff' })));
 }
 
 /** A transparent layer coloured by how many of the points lie close together. */

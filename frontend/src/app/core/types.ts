@@ -263,6 +263,12 @@ export interface UtilityStats {
   teamDamage: number;
 }
 
+/** Where one of the player's grenades went off (`analysis/utility.ts`). */
+export interface UtilityLanding extends Pos {
+  type: UtilityType;
+  side: Side;
+}
+
 /** How one player answered their teammates' deaths (`analysis/trades.ts`). Every field is a sum, so matches can be added up. */
 export interface TradeStats {
   /** Teammates killed by an enemy while the player was alive. */
@@ -409,6 +415,7 @@ export interface InsightsResponse {
     places: PlaceStats[];
     rounds: RoundResult[];
     spots: DeathSpot[];
+    landings: UtilityLanding[];
   }[];
   /** Radar placement of every map in `demos`, or null when the map has no radar image installed. */
   radars: Record<string, RadarView | null>;
