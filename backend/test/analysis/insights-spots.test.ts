@@ -64,6 +64,12 @@ test('the match overview and insights carry the trades, clutches and places of a
   assert.deepEqual(mine.clutches, clutches);
 });
 
+test('insights carries the result of every round of the player', async () => {
+  const { demos } = await insights({ a: aimMatch({}, 2) });
+  const round = { side: 'T', won: false, buy: 'full', plant: null };
+  assert.deepEqual(demos[0].rounds, [round, round]);
+});
+
 test('insights carries the radar placement of every map played', async () => {
   const radars = path.join(DIRS.maps, 'radars');
   fs.mkdirSync(radars, { recursive: true });

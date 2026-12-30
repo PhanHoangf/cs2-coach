@@ -1,11 +1,13 @@
 import { Component, computed, input, signal } from '@angular/core';
 import { InsightsResponse, Side } from '../../../core/types';
+import { Chip, ChipGroupComponent } from '../../../shared/chip-group/chip-group.component';
 import { prettyMap } from '../../../shared/map-format';
 import { calloutReport } from './callouts';
 
 /** Kills and deaths per place, one card per map, for both sides or one. */
 @Component({
   selector: 'app-callout-report',
+  imports: [ChipGroupComponent],
   templateUrl: './callout-report.component.html',
   host: { class: 'block' },
 })
@@ -13,11 +15,13 @@ export class CalloutReportComponent {
   demos = input.required<InsightsResponse['demos']>();
 
   protected side = signal<Side | null>(null);
-  protected sides: { label: string; value: Side | null }[] = [
-    { label: 'All', value: null },
-    { label: 'T', value: 'T' },
-    { label: 'CT', value: 'CT' },
-  ];
+  protected sides = computed((): Chip[] =>
+    ([null, 'T', 'CT'] as const).map((side) => ({
+      label: side ?? 'All',
+      selected: this.side() === side,
+      choose: () => this.side.set(side),
+    })),
+  );
 
   protected maps = computed(() =>
     calloutReport(this.demos(), this.side()).map((m) => {

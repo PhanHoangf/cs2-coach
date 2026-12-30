@@ -1,0 +1,41 @@
+@if (report(); as r) {
+  <section class="card" aria-labelledby="round-report">
+    <div class="mb-3 flex flex-wrap items-baseline justify-between gap-3">
+      <h2 id="round-report" class="m-0 text-lg font-bold tracking-tight">Rounds won</h2>
+      <span class="text-xs text-muted" aria-live="polite"
+        >{{ r.total.won }} of {{ r.total.played }} rounds, {{ r.total.pct }}%</span
+      >
+    </div>
+    <app-chip-group name="Map" [chips]="maps()" />
+
+    <div
+      class="mt-5 grid grid-cols-[repeat(auto-fit,minmax(min(100%,380px),1fr))] items-start gap-x-10 gap-y-6"
+    >
+      @for (g of r.groups; track g.title) {
+        <div class="round-group min-w-0">
+          <h3 class="mb-1 text-xs font-semibold tracking-widest text-muted uppercase">
+            {{ g.title }}
+          </h3>
+          @for (row of g.rows; track row.label) {
+            <div class="bar-row grid grid-cols-[96px_1fr_44px_72px] items-center gap-3 py-1.5">
+              <span>{{ row.label }}</span>
+              <span class="h-2.5 overflow-hidden rounded-full bg-sunk"
+                ><span
+                  class="block h-full rounded-full bg-accent"
+                  [style.width.%]="row.pct ?? 0"
+                ></span
+              ></span>
+              <span class="text-right font-semibold tabular-nums">{{
+                row.pct === null ? '–' : row.pct + '%'
+              }}</span>
+              <span class="text-right text-[12.5px] text-muted tabular-nums"
+                >{{ row.won }} of {{ row.played }}</span
+              >
+            </div>
+          }
+        </div>
+      }
+    </div>
+    <p class="mt-4 mb-0 text-[12.5px] text-muted">{{ help() }}</p>
+  </section>
+}

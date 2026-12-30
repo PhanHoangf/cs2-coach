@@ -6,6 +6,7 @@ Review your CS2 demos without starting the game:
 - **Aim stats**: crosshair placement, time to damage, accuracy (enemy in sight), spray accuracy, headshot accuracy and counter-strafing, per weapon class and compared with the other players, on the match page (Aim tab) and pooled across demos in Insights.
 - **Death heatmap** (Leak map page): where you die on each map, drawn on the radar image, with filters for side and death tag and a table of the worst spots.
 - **Utility report**: enemies and teammates flashed, how long they were blind, flashes that led to kills, and HE and molotov damage, for every player on the match page (Utility tab) and per match and map on the Player overview page.
+- **Round win report** (Leak map page): how many rounds your team wins by side, by buy (pistol, eco, force, full), after your plants and on retakes per site, on one map or all.
 - **Callout report** (Leak map page): your kills and deaths per place on each map, for both sides or one.
 - **Team play**: how often you trade a teammate's death, how often a close one goes untraded, and your clutches, on the match page (Team play tab, with every player) and over all matches on the Player overview page.
 - **AI coach**: Claude reads the match from your point of view and writes a game-sense review that cites round numbers. You can ask follow-up questions.

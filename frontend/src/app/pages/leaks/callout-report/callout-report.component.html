@@ -3,23 +3,7 @@
     <h2 id="callout-report" class="m-0 text-lg font-bold tracking-tight">
       Kills and deaths by callout
     </h2>
-    <div role="group" aria-label="Side" class="flex gap-1.5">
-      @for (s of sides; track s.label) {
-        <button
-          type="button"
-          class="small rounded-full"
-          [class]="
-            side() === s.value
-              ? 'border-accent bg-accent text-accent-ink'
-              : 'bg-transparent text-ink-2 hover:bg-sunk'
-          "
-          [attr.aria-pressed]="side() === s.value"
-          (click)="side.set(s.value)"
-        >
-          {{ s.label }}
-        </button>
-      }
-    </div>
+    <app-chip-group name="Side" [chips]="sides()" />
   </div>
 
   <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] items-start gap-4">

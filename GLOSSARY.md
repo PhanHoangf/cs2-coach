@@ -50,5 +50,15 @@ _Avoid_: First blood, entry death
 **Clutch**:
 A round in which the player becomes the last one alive on their team with at least one enemy left, whether they win it or not.
 
+**Buy**:
+What a team spent on a round, by its average equipment at the start: eco, force or full.
+_Avoid_: Economy (that is the money left over time)
+
+**Pistol Round**:
+The first round of a half, when the team's average equipment is below a force buy. An overtime half starts with money and has none.
+
+**Post-plant**:
+A round on T side in which the bomb was planted. The same round is a **Retake** for the CT side.
+
 **Callout**:
 A named place on a map, as the demo gives it.

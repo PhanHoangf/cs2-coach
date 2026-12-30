@@ -183,6 +183,7 @@ export interface InsightsResponse {
     trades: TradeStats;
     clutches: Clutch[];
     places: PlaceStats[];
+    rounds: RoundResult[];
     spots: DeathSpot[];
   }[];
   /** Radar placement of every map in `demos`, or null when the map has no radar image installed. */
@@ -322,6 +323,16 @@ export interface PlaceStats {
   side: Side;
   kills: number;
   deaths: number;
+}
+
+/** One round from the player's side (`analysis/rounds.ts`). */
+export interface RoundResult {
+  side: Side;
+  won: boolean;
+  /** The team's average buy. `pistol` is the first round of a half, unless the team starts it with more money. */
+  buy: 'pistol' | 'eco' | 'force' | 'full';
+  /** The site the bomb was planted on, or null without a plant. */
+  plant: 'A' | 'B' | 'unknown' | null;
 }
 
 export interface DeathSummary {

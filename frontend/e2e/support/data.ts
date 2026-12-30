@@ -13,6 +13,7 @@ import type {
   PlayerInfo,
   PlayerSnapshot,
   PlayerStats,
+  RoundResult,
   Side,
   TradeStats,
   UtilityStats,
@@ -349,6 +350,7 @@ export function insights(matches: number): InsightsResponse {
     trades: trades(),
     clutches: [],
     places: [{ place: 'Palace', side: 'T' as const, kills: 10, deaths: 13 }],
+    rounds: [],
     spots: [],
   }));
   return {
@@ -409,6 +411,7 @@ export function insightsAllNoMapData(): InsightsResponse {
 /**
  * 14 matches on three maps, 10 deaths each, one a day (oldest first in the list).
  * Mirage 8 matches (Palace 6 deaths each), Inferno 4 (Banana 6), Nuke 2 (Outside 5).
+ * Rounds per match: Mirage 6 (3 won), Inferno 2 (1 won), Nuke 2 (1 won).
  * Untraded is the top tag: 5 per match in the first 7 matches, 3 in the rest.
  */
 export function richInsights(): InsightsResponse {
@@ -443,6 +446,24 @@ export function richInsights(): InsightsResponse {
       at('Lobby', 'CT', 0, 2),
     ],
   };
+  const round = (
+    side: Side,
+    won: boolean,
+    buy: RoundResult['buy'],
+    plant: RoundResult['plant'] = null,
+  ): RoundResult => ({ side, won, buy, plant });
+  const rounds: Record<string, RoundResult[]> = {
+    de_mirage: [
+      round('T', true, 'pistol', 'A'),
+      round('T', false, 'eco'),
+      round('T', false, 'full', 'B'),
+      round('CT', false, 'pistol', 'A'),
+      round('CT', true, 'full'),
+      round('CT', true, 'full', 'B'),
+    ],
+    de_inferno: [round('T', true, 'full', 'A'), round('CT', false, 'force')],
+    de_nuke: [round('CT', true, 'full'), round('T', false, 'eco')],
+  };
   const demos = Array.from({ length: 14 }, (_, i) => {
     const map = maps[i % maps.length];
     const s = summary(10);
@@ -476,6 +497,7 @@ export function richInsights(): InsightsResponse {
       trades: trades(),
       clutches: [],
       places: places[map],
+      rounds: rounds[map],
       spots: [],
     };
   });

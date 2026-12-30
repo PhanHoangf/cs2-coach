@@ -4,23 +4,7 @@
 
     <div class="flex flex-col gap-2.5">
       @for (f of filters(); track f.name) {
-        <div role="group" [attr.aria-label]="f.name" class="flex flex-wrap gap-1.5">
-          @for (c of f.chips; track $index) {
-            <button
-              type="button"
-              class="small rounded-full"
-              [class]="
-                c.selected
-                  ? 'border-accent bg-accent text-accent-ink'
-                  : 'bg-transparent text-ink-2 hover:bg-sunk'
-              "
-              [attr.aria-pressed]="c.selected"
-              (click)="c.choose()"
-            >
-              {{ c.label }}
-            </button>
-          }
-        </div>
+        <app-chip-group [name]="f.name" [chips]="f.chips" />
       }
     </div>
 

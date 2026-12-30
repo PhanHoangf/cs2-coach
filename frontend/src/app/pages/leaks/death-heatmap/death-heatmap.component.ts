@@ -1,5 +1,6 @@
 import { Component, computed, input, signal } from '@angular/core';
 import { InsightsResponse } from '../../../core/types';
+import { ChipGroupComponent } from '../../../shared/chip-group/chip-group.component';
 import { TAG_LABELS } from '../../../shared/death-tags';
 import { prettyMap } from '../../../shared/map-format';
 import { HeatRadarComponent } from '../heat-radar/heat-radar.component';
@@ -8,7 +9,7 @@ import { deathHeatmap, SpotChoice } from './death-spots';
 /** Every death of the player on one map's radar, filtered by side, Death Tag and level. */
 @Component({
   selector: 'app-death-heatmap',
-  imports: [HeatRadarComponent],
+  imports: [ChipGroupComponent, HeatRadarComponent],
   templateUrl: './death-heatmap.component.html',
   host: { class: 'block' },
 })
