@@ -1,7 +1,6 @@
 import { AnalyzedDeath, DeathSummary, DeathTag, MatchData, PlayerStats } from '../types';
-import { THRESHOLDS } from './death-analyzer';
-
-export const ALL_TAGS: DeathTag[] = ['untraded', 'isolated', 'crossfire', 'flashed', 'team_flashed', 'opening', 'early', 'late', 'moving', 'unused_util', 'eco_loss'];
+import { ALL_TAGS } from './death-tags';
+import { openingKills, sideInRound, tradeOf } from './match-facts';
 
 export function summarizeDeaths(deaths: AnalyzedDeath[]): DeathSummary {
   const tagCounts = Object.fromEntries(ALL_TAGS.map((t) => [t, 0])) as Record<DeathTag, number>;
@@ -30,8 +29,8 @@ export function summarizeDeaths(deaths: AnalyzedDeath[]): DeathSummary {
 }
 
 export function playerStats(match: MatchData): PlayerStats[] {
-  const tr = match.tickRate;
   const rounds = match.rounds.length || 1;
+  const opening = [...openingKills(match).values()];
   return match.players.map((p) => {
     const kills = match.kills.filter((k) => k.attacker === p.steamId && k.attackerSide !== k.victimSide);
     const deaths = match.kills.filter((k) => k.victim === p.steamId);
@@ -40,21 +39,14 @@ export function playerStats(match: MatchData): PlayerStats[] {
     const dmg = new Map<string, number>();
     for (const h of match.hurts) {
       if (h.attacker !== p.steamId || h.victim === p.steamId) continue;
-      const victimSide = match.rounds[h.round - 1]?.players.find((x) => x.steamId === h.victim)?.side;
-      const mySide = match.rounds[h.round - 1]?.players.find((x) => x.steamId === p.steamId)?.side;
+      const victimSide = sideInRound(match, h.round, h.victim);
+      const mySide = sideInRound(match, h.round, p.steamId);
       if (victimSide && mySide && victimSide === mySide) continue;
       const key = `${h.round}:${h.victim}`;
       dmg.set(key, Math.min(100, (dmg.get(key) ?? 0) + h.damage));
     }
     const totalDmg = [...dmg.values()].reduce((a, b) => a + b, 0);
-    const firstKills = new Map<number, (typeof match.kills)[number]>();
-    for (const k of [...match.kills].sort((a, b) => a.tick - b.tick)) if (!firstKills.has(k.round)) firstKills.set(k.round, k);
-    const opening = [...firstKills.values()];
-    const traded = deaths.filter((d) =>
-      match.kills.some(
-        (o) => o.round === d.round && d.attacker && o.victim === d.attacker && o.tick > d.tick && o.tick - d.tick <= THRESHOLDS.tradeWindowSec * tr && o.attackerSide === d.victimSide,
-      ),
-    ).length;
+    const traded = deaths.filter((d) => tradeOf(match, d)).length;
     return {
       steamId: p.steamId,
       name: p.name,

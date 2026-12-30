@@ -1,34 +1,6 @@
 import { AnalyzedDeath, DeathTag, Kill, MatchData, Side } from '../types';
-
-/** All heuristic thresholds in one place. Units: seconds and Hammer units. */
-export const THRESHOLDS = {
-  tradeWindowSec: 5,
-  isolatedDist: 900,
-  crossfireWindowSec: 3,
-  flashWindowSec: 2,
-  earlySec: 20,
-  lateRemainingSec: 15,
-  roundLengthSec: 115,
-  movingSpeed: 110,
-  stillSpeed: 60,
-  unusedUtilMin: 2,
-  ecoRatio: 2,
-  ecoMinValue: 2500,
-};
-
-export const TAG_LABELS: Record<DeathTag, string> = {
-  untraded: 'Untraded',
-  isolated: 'Isolated (no teammate near)',
-  crossfire: 'Crossfired (2+ attackers)',
-  flashed: 'Flashed by enemy',
-  team_flashed: 'Flashed by own team (or self)',
-  opening: 'Opening death',
-  early: 'Early-round death',
-  late: 'Late-round death (CT, no plant)',
-  moving: 'Moving when killed',
-  unused_util: 'Died with unused utility',
-  eco_loss: 'Lost gun to cheaper loadout',
-};
+import { THRESHOLDS } from './death-tags';
+import { openingKills, sameTeam, tradeOf } from './match-facts';
 
 const dist2d = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -41,20 +13,9 @@ export function analyzeDeath(match: MatchData, k: Kill): AnalyzedDeath {
   const side: Side = k.victimSide;
 
   // Trade: a teammate kills my killer within the window.
-  let tradedBy: string | null = null;
-  if (k.attacker) {
-    const trade = match.kills.find(
-      (o) =>
-        o.round === k.round &&
-        o.victim === k.attacker &&
-        o.tick > k.tick &&
-        o.tick - k.tick <= T.tradeWindowSec * tr &&
-        o.attacker !== null &&
-        o.attackerSide === side,
-    );
-    tradedBy = trade?.attacker ?? null;
-    if (!trade) tags.push('untraded');
-  }
+  const trade = tradeOf(match, k);
+  const tradedBy = trade?.attacker ?? null;
+  if (k.attacker && !trade) tags.push('untraded');
 
   // Teammates / enemies at death.
   const me = k.snapshot.find((p) => p.steamId === victim);
@@ -64,8 +25,7 @@ export function analyzeDeath(match: MatchData, k: Kill): AnalyzedDeath {
   if (me && mates.length) nearestTeammateDist = Math.round(Math.min(...mates.map((m) => dist2d(me, m))));
   if (me && (nearestTeammateDist === null || nearestTeammateDist > T.isolatedDist) && mates.length > 0) tags.push('isolated');
 
-  const teamOf = (s: string) => match.players.find((p) => p.steamId === s)?.team;
-  const ownSide = (s: string) => s === victim || (teamOf(s) !== undefined && teamOf(s) === teamOf(victim));
+  const ownSide = (s: string) => sameTeam(match, s, victim);
 
   // Crossfire: damage from 2+ distinct enemies in the last N seconds.
   const attackers = new Set<string>();
@@ -86,7 +46,7 @@ export function analyzeDeath(match: MatchData, k: Kill): AnalyzedDeath {
   if (teamFlash) tags.push('team_flashed');
 
   // Opening.
-  const firstKill = match.kills.filter((o) => o.round === k.round).sort((a, b) => a.tick - b.tick)[0];
+  const firstKill = openingKills(match).get(k.round);
   if (firstKill && firstKill.tick === k.tick && firstKill.victim === victim) tags.push('opening');
 
   // Timing.

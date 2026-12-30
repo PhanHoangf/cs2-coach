@@ -1,0 +1,37 @@
+import { Kill, MatchData, Side } from '../types';
+import { THRESHOLDS } from './death-tags';
+
+/** True when both players are on the same team (a player is on their own). */
+export function sameTeam(match: MatchData, a: string, b: string): boolean {
+  if (a === b) return true;
+  const teamOf = (s: string) => match.players.find((p) => p.steamId === s)?.team;
+  const team = teamOf(a);
+  return team !== undefined && team === teamOf(b);
+}
+
+/** The side a player was on in a round, if they were in it. */
+export function sideInRound(match: MatchData, round: number, steamId: string): Side | undefined {
+  return match.rounds[round - 1]?.players.find((p) => p.steamId === steamId)?.side;
+}
+
+/** The kill that trades `death`: the victim's side kills the killer within the trade window. */
+export function tradeOf(match: MatchData, death: Kill): Kill | undefined {
+  if (!death.attacker) return undefined;
+  const window = THRESHOLDS.tradeWindowSec * match.tickRate;
+  return match.kills.find(
+    (o) =>
+      o.round === death.round &&
+      o.victim === death.attacker &&
+      o.tick > death.tick &&
+      o.tick - death.tick <= window &&
+      o.attacker !== null &&
+      o.attackerSide === death.victimSide,
+  );
+}
+
+/** The first kill of each round that has one, by round number. */
+export function openingKills(match: MatchData): Map<number, Kill> {
+  const first = new Map<number, Kill>();
+  for (const k of [...match.kills].sort((a, b) => a.tick - b.tick)) if (!first.has(k.round)) first.set(k.round, k);
+  return first;
+}

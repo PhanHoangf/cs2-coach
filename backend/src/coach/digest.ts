@@ -1,5 +1,6 @@
 import { AnalyzedDeath, MatchData, Side } from '../types';
-import { analyzeDeaths, TAG_LABELS, THRESHOLDS } from '../analysis/death-analyzer';
+import { analyzeDeaths } from '../analysis/death-analyzer';
+import { ALL_TAGS, DEATH_TAGS } from '../analysis/death-tags';
 import { playerStats, summarizeDeaths } from '../analysis/aggregate';
 import { collectAimSamples, hasAimData, summarizeAim } from '../analysis/aim';
 
@@ -63,13 +64,13 @@ export function buildDigest(m: MatchData, steamId: string): string {
     Object.entries(summary.tagCounts)
       .filter(([, n]) => n > 0)
       .sort((a, b) => b[1] - a[1])
-      .map(([t, n]) => `${TAG_LABELS[t as keyof typeof TAG_LABELS]}: ${n}`)
+      .map(([t, n]) => `${DEATH_TAGS[t as keyof typeof DEATH_TAGS].label}: ${n}`)
       .join('; ') || 'none',
   );
   lines.push(`Deadliest places: ${summary.byPlace.slice(0, 6).map((p) => `${p.place} (${p.deaths})`).join(', ') || 'n/a'}.`);
   lines.push(`Deaths by time into round: ${summary.byTime.map((b) => `${b.bucket}: ${b.deaths}`).join(', ')}.`);
   lines.push('');
-  lines.push(`Tag definitions: untraded = no teammate killed the killer within 5s; isolated = nearest living teammate >900 units away; crossfire = damaged by 2+ enemies in last 3s; flashed = blinded by an enemy flash in the 2s before death; team_flashed = blinded by a teammate\'s or own flash in the 2s before death; opening = first death of the round; early = <20s into round; late = CT death in last 15s with no plant; moving = running >110u/s while killer was still; unused_util = died holding 2+ grenades with none thrown that round; eco_loss = had equipment worth at least $${THRESHOLDS.ecoMinValue} and >2x the killer\'s equipment value.`);
+  lines.push(`Tag definitions: ${ALL_TAGS.map((t) => `${t} = ${DEATH_TAGS[t].definition}`).join('; ')}.`);
   lines.push('');
   lines.push('## Round by round');
 
