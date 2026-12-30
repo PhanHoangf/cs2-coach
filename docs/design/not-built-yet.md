@@ -6,7 +6,7 @@ The new UI from this folder is in place except for the pieces below. Each one ne
 
 - **Today** (`/`) shows the top death pattern as the focus card, plus recent matches. No drills, no "Ask your coach" box.
 - **Leak map** (`/leaks`) is ranked "where you die" and "when you die" bars from `byPlace` and `byTime`. No map drawing, no named leak list with notes.
-- **Match details** keep their own tabs: Overview, Deaths, Stats and Coach. There is no 2D breakdown tab. Stats follows `Stats.dc.html`: five aim tiles (with "match avg"), Aim by weapon, Economy and Duels and trades. The old per-player aim table and the lobby rails were removed from this tab to match the mockup. They still exist as components, and Player overview uses the aim summary.
+- **Match details** keep their own tabs: Overview, Deaths, Stats and Coach. There is no 2D breakdown tab. Stats follows `Stats.dc.html`: five aim tiles (with "match avg"), Aim by weapon, Economy and Duels and trades. The old per-player aim table and the lobby rails were removed from this tab to match the mockup. Their code has since been deleted; Player overview still uses the aim summary.
 - **Matches** (`/matches`) follows `Matches.dc.html`: drop zone, processing queue and match history. The queue shows a real percentage only for Valve downloads. A parse shows a pulsing bar, with no percentage.
 - **Settings** (`/settings`) follows `Settings.dc.html`. The match list with Download and Retry stays below it, because the mockup has no place for those.
 - **Player overview** (`/overview`) has the orange focus card, a KPI strip (K/D and ADR show "was" against the 12 matches before) and death-pattern cards. It has no skill scores, and no map filter, because the backend pools the summary and aim stats over all matches.

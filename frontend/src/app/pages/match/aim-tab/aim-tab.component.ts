@@ -3,15 +3,12 @@ import { DecimalPipe } from '@angular/common';
 import { Component, computed, effect, inject, input, resource } from '@angular/core';
 import { ApiService } from '../../../core/api.service';
 import {
-  ACCURACY_TIP,
-  HEAD_TIP,
-  NO_MAP_DATA_NOTE,
-  PLACEMENT_TIP,
-  SPRAY_TIP,
-  STRAFE_TIP,
-  TTD_TIP,
+  AIM_STATS,
+  aimText,
   classRows,
-} from '../../../shared/aim-format';
+  medianSpeed,
+  NO_MAP_DATA_NOTE,
+} from '../../../shared/aim-stats';
 import { AimMetrics, AimResponse, MatchOverview } from '../../../core/types';
 import { AimRow, AimTableComponent } from '../aim-table/aim-table.component';
 
@@ -19,14 +16,12 @@ import { AimRow, AimTableComponent } from '../aim-table/aim-table.component';
 
 interface Tile {
   label: string;
-  tip: string;
+  help: string;
   value: string;
   note: string;
   /** Better or worse than the match average. Null where there is no fair comparison. */
   tone: 'good' | 'bad' | null;
 }
-
-const short = (v: number | null, unit: string, digits = 0) => (v === null ? null : `${v.toFixed(digits)}${unit}`);
 
 /** Lower is better for placement and time to damage. */
 function tone(own: number | null, avg: number | null): Tile['tone'] {
@@ -64,59 +59,27 @@ export class AimTabComponent {
     const o = this.data()?.viewed?.overall;
     if (!o) return [];
     const avg: AimMetrics | null = this.data()?.match ?? null;
-    const dash = (v: string | null) => v ?? '–';
-    const vs = (v: string | null, fallback: string) => (v ? `match avg ${v}` : fallback);
     const mapData = this.data()?.mapData ?? true;
-    // Sight-based values need map geometry; without it they read "–" with a note.
-    const sight = (tile: Tile): Tile =>
-      mapData ? tile : { ...tile, value: '–', note: NO_MAP_DATA_NOTE, tone: null };
-    return [
-      sight({
-        label: 'Crosshair placement',
-        tip: PLACEMENT_TIP,
-        value: dash(short(o.placement.deg, '°', 1)),
-        note: vs(short(avg?.placement.deg ?? null, '°', 1), `${o.placement.n} duels`),
-        tone: tone(o.placement.deg, avg?.placement.deg ?? null),
-      }),
-      sight({
-        label: 'Time to damage',
-        tip: TTD_TIP,
-        value: dash(short(o.ttd.ms, ' ms')),
-        note: vs(short(avg?.ttd.ms ?? null, ' ms'), `${o.ttd.n} duels`),
-        tone: tone(o.ttd.ms, avg?.ttd.ms ?? null),
-      }),
-      sight({
-        label: 'Accuracy (enemy spotted)',
-        tip: ACCURACY_TIP,
-        value: dash(short(o.accuracy.pct, '%')),
-        note: `${o.accuracy.hits} of ${o.accuracy.shots} shots`,
-        tone: null,
-      }),
-      sight({
-        label: 'Spray accuracy',
-        tip: SPRAY_TIP,
-        value: dash(short(o.sprayAccuracy.pct, '%')),
-        note: `${o.sprayAccuracy.hits} of ${o.sprayAccuracy.shots} spray shots`,
-        tone: null,
-      }),
-      {
-        label: 'Headshot accuracy',
-        tip: HEAD_TIP,
-        value: dash(short(o.headAccuracy.pct, '%')),
-        note: `${o.headAccuracy.head} of ${o.headAccuracy.hits} hits`,
-        tone: null,
-      },
-      sight({
-        label: 'Counter-strafing',
-        tip: STRAFE_TIP,
-        value: dash(short(o.counterStrafe.pct, '%')),
+    return AIM_STATS.map((stat) => {
+      const tile = { label: stat.name, help: stat.help };
+      // Sight-based values need map geometry; without it they read "–" with a note.
+      if (stat.needsMap && !mapData) {
+        return { ...tile, value: '–', note: NO_MAP_DATA_NOTE, tone: null };
+      }
+      const own = stat.value(o);
+      // Placement and time to damage are read against the match average, where lower is better.
+      const compared = stat.unit !== '%';
+      const match = compared && avg ? stat.value(avg) : null;
+      return {
+        ...tile,
+        value: aimText(stat, own),
         note:
-          o.counterStrafe.medianSpeed === null
-            ? `${o.counterStrafe.n} shots`
-            : `median ${Math.round(o.counterStrafe.medianSpeed)} u/s`,
-        tone: null,
-      }),
-    ];
+          match !== null
+            ? `match avg ${aimText(stat, match)}`
+            : (medianSpeed(stat, o) ?? stat.samples(o, 'of')),
+        tone: tone(own, match),
+      };
+    });
   });
 
   /** The viewed player's team: opening duels, traded deaths and time to damage. */

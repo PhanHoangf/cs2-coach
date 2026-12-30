@@ -21,7 +21,7 @@
       <dl class="m-0 grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-3" [attr.aria-label]="viewed().Possessive + ' aim'">
         @for (t of tiles(); track t.label) {
           <div class="rounded-2xl border border-line-soft bg-card p-4">
-            <dt class="text-xs font-semibold tracking-widest text-muted uppercase" [attr.title]="t.tip">{{ t.label }}</dt>
+            <dt class="text-xs font-semibold tracking-widest text-muted uppercase" [attr.title]="t.help">{{ t.label }}</dt>
             <dd class="m-0 mt-1 font-display text-3xl font-bold tracking-tight tabular-nums" [class.win]="t.tone === 'good'" [class.loss]="t.tone === 'bad'">{{ t.value }}</dd>
             <dd class="m-0 mt-1 text-xs text-muted">{{ t.note }}</dd>
           </div>

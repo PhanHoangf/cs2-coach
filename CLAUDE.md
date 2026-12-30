@@ -50,6 +50,8 @@ Environment: the AI coach needs `ANTHROPIC_API_KEY` in `backend/.env`, loaded by
 - **"Me" resolution:** `deaths`, `aim`, `insights` and the coach endpoints take an optional `steamId` (a per-view override for a demo the user isn't in) and otherwise use the signed-in account, which `settings.json` mirrors. Without a sign-in the guard answers 401.
 - **Frontend auth:** `ApiService.auth` (signal) and `me` (computed) hold the signed-in account, and `authInterceptor` handles 401 answers. Lazy routes: one folder per page in `pages/`, named after its route.
 
+**Frontend modules** (terms: `GLOSSARY.md`, decisions: `docs/frontend-deepening/design.md`): `shared/insights.ts` loads and calculates Insights, `shared/viewed-player.ts` says who a match is read for and puts their score first, `core/activity.ts` loads the demo list and Valve status and polls while the backend is busy, `shared/aim-stats.ts` describes each aim stat once, and `shared/death-tags.ts` words the Death Tags. Keyed loads use `resource()`. Game rules (thresholds, buy sizes) live in the backend (`analysis/game-rules.ts`) and are sent with the data as `rules`; don't copy them into the frontend.
+
 **Shared types are duplicated by hand.** `backend/src/types.ts` is the source of truth, and `frontend/src/app/core/types.ts` is a manual copy. Update both together.
 
 ## Testing approach

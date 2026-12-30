@@ -144,7 +144,7 @@ test('TS-212: Insights where every demo has no map data', async ({ page, api }) 
     'Crosshair placement', 'Time to damage', 'Accuracy (enemy spotted)', 'Spray accuracy', 'Headshot accuracy', 'Counter-strafing',
   ]);
   for (const i of [0, 1, 2, 3, 5]) await expect(aim.locator('dd').nth(i)).toHaveText(/^–/);
-  await expect(aim.locator('dd').nth(4)).toContainText('18 %, 13 / 71 hits');
+  await expect(aim.locator('dd').nth(4)).toContainText('18%, 13 / 71 hits');
   await expect(page.getByText(LEFT_OUT_ALL)).toBeVisible();
 });
 
