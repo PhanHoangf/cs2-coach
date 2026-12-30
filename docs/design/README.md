@@ -13,7 +13,7 @@ The `.dc.html` files are design-canvas sources. Read the markup and Tailwind cla
 | `Match.dc.html` | Match details, Overview tab |
 | `Stats.dc.html` | Match details, Stats tab |
 | `Film.dc.html` | Match details, 2D breakdown tab |
-| `Leaks.dc.html` | Leak map |
+| `Leaks.dc.html` | Leak map (page deleted, its reports moved to the match page) |
 | `Card.dc.html` | Player overview |
 | `Settings.dc.html` | Settings (replaces the Valve page) |
 
@@ -25,7 +25,7 @@ Canvas: https://claude.ai/artifact/GDN8cwsx1VSXDBiCesjJZi
 - Text `slate-100/300/400`, borders `white/10` and `white/15`.
 - Wins and good scores `emerald-400`, bad `rose-400`, your team `sky-400`, middle scores `amber-300`.
 - Headings Space Grotesk, body Inter (Google Fonts).
-- Left sidebar: Today, Leak map, Player overview, Matches, Settings (above the user box). The 2D breakdown is a match tab, not a sidebar item.
+- Left sidebar: Today, Player overview, Matches, Settings (above the user box). The 2D breakdown is a match tab, not a sidebar item.
 
 ## Things to watch
 
@@ -52,6 +52,6 @@ Ask before building any of these, and don't show made-up data in the app:
 1. Theme tokens and app shell with the sidebar
 2. Match details (Overview, Stats, 2D)
 3. Matches and Settings
-4. Today, Leak map, Player overview
+4. Today, Player overview
 
 Verify each step with `npm run build`, `npm run e2e` and `npm run e2e:typecheck` in `frontend/`, and look at the running app.

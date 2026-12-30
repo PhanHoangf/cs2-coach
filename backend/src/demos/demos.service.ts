@@ -5,11 +5,11 @@ import * as path from 'path';
 import { DIRS } from '../common/storage';
 import { Database, isDbFailure, toDbError } from '../db/database';
 import { DemoRow } from '../db/entities';
-import { loadMatch, readParsedIndex } from '../match-data/match-store';
+import { loadMatch, loadPositions, readParsedIndex } from '../match-data/match-store';
 import { MATCH_DATA_VERSION } from '../parser/constants';
 import { geometryId, geometryPath } from '../parser/los/map-geometry';
 import { startParse } from '../parser/parse-runner';
-import { MatchData } from '../types';
+import { MatchData, ParsedDemo } from '../types';
 import { fromDemoRow } from './demo-codec';
 import { DemoWriter } from './demo-writer';
 
@@ -171,12 +171,7 @@ export class DemosService {
     if (m.status !== 'ready') throw new NotFoundException(`Demo is ${m.status}`);
     let data = this.cache.get(id);
     if (!data) {
-      let loaded: MatchData | null;
-      try {
-        loaded = await loadMatch(this.db.ds.manager, id);
-      } catch (e) {
-        throw isDbFailure(e) ? toDbError(e, 'reading the parsed match') : e;
-      }
+      const loaded = await this.reading('the parsed match', () => loadMatch(this.db.ds.manager, id));
       if (!loaded) throw new NotFoundException('Parsed data missing');
       data = loaded;
       if (this.index[id] === m) {
@@ -185,6 +180,19 @@ export class DemosService {
       }
     }
     return data;
+  }
+
+  /** Where one player was in a parsed match. Not cached: a match asks for it once per viewed player. */
+  positions(id: string, steamId: string) {
+    return this.reading('the positions', () => loadPositions(this.db.ds.manager, id, steamId));
+  }
+
+  private async reading<T>(what: string, run: () => Promise<T>): Promise<T> {
+    try {
+      return await run();
+    } catch (e) {
+      throw isDbFailure(e) ? toDbError(e, `reading ${what}`) : e;
+    }
   }
 
   readyIds(): string[] {
@@ -219,7 +227,7 @@ export class DemosService {
       return;
     }
     const started = Date.now();
-    let data: MatchData | null = null;
+    let data: ParsedDemo | null = null;
     let error: any = null;
     try {
       const run = this.startParse(file, id, { mapsDir: DIRS.maps });
@@ -243,7 +251,7 @@ export class DemosService {
   }
 
   /** Never rejects: a failed save turns the demo into an error, which the writer then stores. */
-  private saveResult(id: string, m: DemoMeta, data: MatchData, parseMs: number): Promise<void> {
+  private saveResult(id: string, m: DemoMeta, data: ParsedDemo, parseMs: number): Promise<void> {
     return this.writer.saveParsed(
       id,
       () => {

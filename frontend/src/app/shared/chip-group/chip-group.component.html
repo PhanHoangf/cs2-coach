@@ -1,0 +1,15 @@
+@for (c of chips(); track $index) {
+  <button
+    type="button"
+    class="small rounded-full"
+    [class]="
+      c.selected
+        ? 'border-accent bg-accent text-accent-ink'
+        : 'bg-transparent text-ink-2 hover:bg-sunk'
+    "
+    [attr.aria-pressed]="c.selected"
+    (click)="c.choose()"
+  >
+    {{ c.label }}
+  </button>
+}

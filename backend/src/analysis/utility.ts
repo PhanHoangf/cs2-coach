@@ -1,6 +1,6 @@
-import { MatchData, UtilityStats } from '../types';
+import { MatchData, UtilityLanding, UtilityStats } from '../types';
 import { THRESHOLDS } from './death-tags';
-import { cappedDamage, sameTeam } from './match-facts';
+import { cappedDamage, sameTeam, sideInRound } from './match-facts';
 
 const FIRE = ['inferno', 'molotov'];
 const HE = ['hegrenade'];
@@ -51,4 +51,12 @@ export function utilityStats(match: MatchData, steamId: string): UtilityStats {
     fireDamage: damage(FIRE, false),
     teamDamage: damage([...HE, ...FIRE], true),
   };
+}
+
+/** Where one player's grenades went off. A round the player wasn't listed in has no side and is left out. */
+export function utilityLandings(match: MatchData, steamId: string): UtilityLanding[] {
+  return match.detonations.flatMap(({ round, thrower, type, x, y, z }) => {
+    const side = thrower === steamId ? sideInRound(match, round, steamId) : undefined;
+    return side ? [{ type, side, x, y, z }] : [];
+  });
 }

@@ -1,12 +1,14 @@
 import {
   Blind,
+  Detonation,
   HitGroup,
   Hurt,
   Kill,
-  MatchData,
+  ParsedDemo,
   PlayerInfo,
   PlayerRoundState,
   PlayerSnapshot,
+  Position,
   Round,
   Shot,
   Side,
@@ -20,6 +22,7 @@ import { weaponClass } from './weapons';
 import {
   DUCK_THRESHOLD,
   MATCH_DATA_VERSION,
+  POSITION_STEP_SEC,
   SMOKE_MAX_SEC,
   SMOKE_RADIUS,
   SMOKE_Z_OFFSET,
@@ -153,6 +156,15 @@ const GRENADES: Record<string, UtilityType> = {
   decoy: 'decoy',
 };
 
+/** The event a grenade of each type fires where it goes off. */
+const DETONATION_EVENTS: Record<string, UtilityType> = {
+  smokegrenade_detonate: 'smoke',
+  flashbang_detonate: 'flash',
+  hegrenade_detonate: 'he',
+  inferno_startburn: 'molotov',
+  decoy_started: 'decoy',
+};
+
 // Inventory uses display names, e.g. "Smoke Grenade", "High Explosive Grenade", "Incendiary Grenade".
 const GRENADE_INVENTORY = /smoke|flash|explosive|hegrenade|molotov|incendiary|incgrenade|decoy/i;
 /** Ticks between the two samples used to estimate speed (the parser doesn't expose velocity props). */
@@ -192,7 +204,7 @@ export interface ParseOptions {
   world?: (map: string) => LosWorld | null;
 }
 
-export function parseDemo(source: DemoSource, demoId: string, opts: ParseOptions = {}): MatchData {
+export function parseDemo(source: DemoSource, demoId: string, opts: ParseOptions = {}): ParsedDemo {
   const header = source.header();
   const map: string = header.map_name ?? 'unknown';
 
@@ -208,8 +220,8 @@ export function parseDemo(source: DemoSource, demoId: string, opts: ParseOptions
     'bomb_defused',
     'bomb_exploded',
     'weapon_fire',
-    'smokegrenade_detonate',
     'smokegrenade_expired',
+    ...Object.keys(DETONATION_EVENTS),
   ];
   const rawEvents = source.events(eventNames, ['last_place_name', 'team_num', 'X', 'Y'], ['is_warmup_period', 'total_rounds_played']);
   const ev: Record<string, Row[]> = {};
@@ -412,6 +424,17 @@ export function parseDemo(source: DemoSource, demoId: string, opts: ParseOptions
     utility.push({ tick: w.tick, round, thrower, type, x: Math.round(num(w.user_X)), y: Math.round(num(w.user_Y)) });
   }
 
+  const detonations: Detonation[] = [];
+  for (const [event, type] of Object.entries(DETONATION_EVENTS)) {
+    for (const d of get(event)) {
+      const thrower = sid(d.user_steamid);
+      const round = roundOf(d.tick);
+      if (!thrower || !round || d.is_warmup_period) continue;
+      detonations.push({ tick: d.tick, round, thrower, type, x: Math.round(num(d.x)), y: Math.round(num(d.y)), z: Math.round(num(d.z)) });
+    }
+  }
+  detonations.sort((a, b) => a.tick - b.tick);
+
   // ---------- Shots with speed and view angles (aim detail pass) ----------
   const rawShots: { tick: number; round: number; shooter: string; weapon: string }[] = [];
   for (const w of get('weapon_fire')) {
@@ -486,8 +509,26 @@ export function parseDemo(source: DemoSource, demoId: string, opts: ParseOptions
   }
   sightings.sort((a, b) => a.start - b.start);
 
-  // ---------- Walkable area (rough map outline) ----------
-  const walkable = buildWalkable(source, roundSkeleton);
+  // ---------- Walkable area (rough map outline) and positions ----------
+  const groundTicks: number[] = [];
+  const positionRound = new Map<number, number>();
+  roundSkeleton.forEach((r, i) => {
+    for (let t = r.startTick; t <= r.endTick; t += TICK_RATE / 2) {
+      groundTicks.push(t);
+      if ((t - r.startTick) % (POSITION_STEP_SEC * TICK_RATE) === 0) positionRound.set(t, i + 1);
+    }
+  });
+  const groundRows = groundTicks.length
+    ? source.ticks(['X', 'Y', 'Z', 'is_alive', 'team_num'], groundTicks)
+    : [];
+  const walkable = buildWalkable(groundRows);
+  const positions: Position[] = [];
+  for (const r of groundRows) {
+    const round = positionRound.get(r.tick);
+    const player = sid(r.steamid);
+    if (!round || !player || !r.is_alive || !sideFromTeamNum(r.team_num)) continue;
+    positions.push({ round, player, x: Math.round(num(r.X)), y: Math.round(num(r.Y)), z: Math.round(num(r.Z)) });
+  }
 
   const players: PlayerInfo[] = [...teamOf.entries()].map(([steamId, team]) => ({ steamId, name: names.get(steamId) ?? '?', team }));
 
@@ -506,25 +547,22 @@ export function parseDemo(source: DemoSource, demoId: string, opts: ParseOptions
     sightings,
     shots,
     utility,
+    detonations,
+    positions,
     walkable: walkable.points,
     bounds: walkable.bounds,
   };
 }
 
 const CELL = 48;
-function buildWalkable(source: DemoSource, rounds: { startTick: number; endTick: number }[]) {
-  const ticks: number[] = [];
-  for (const r of rounds) for (let t = r.startTick; t <= r.endTick; t += TICK_RATE / 2) ticks.push(t);
+function buildWalkable(rows: Row[]) {
   const cells = new Set<string>();
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-  if (ticks.length) {
-    const rows = source.ticks(['X', 'Y', 'is_alive'], ticks);
-    for (const r of rows) {
-      if (!r.is_alive) continue;
-      const x = num(r.X, NaN), y = num(r.Y, NaN);
-      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-      cells.add(`${Math.round(x / CELL)},${Math.round(y / CELL)}`);
-    }
+  for (const r of rows) {
+    if (!r.is_alive) continue;
+    const x = num(r.X, NaN), y = num(r.Y, NaN);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    cells.add(`${Math.round(x / CELL)},${Math.round(y / CELL)}`);
   }
   const points: [number, number][] = [...cells].map((c) => {
     const [cx, cy] = c.split(',').map(Number);

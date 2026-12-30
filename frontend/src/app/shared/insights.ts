@@ -1,7 +1,7 @@
 import { computed, inject, linkedSignal, resource } from '@angular/core';
 import { ApiService } from '../core/api.service';
 import { DeathSummary, DeathTag, InsightsResponse, TradeStats, UtilityStats } from '../core/types';
-import { isNamedPlace } from './verdict';
+import { TAG_LABELS } from './death-tags';
 
 export type DemoInsight = InsightsResponse['demos'][number];
 
@@ -77,6 +77,39 @@ export function totals(demos: DemoInsight[]) {
   };
 }
 
+/** Deaths per place over some matches, most first, with the unnamed places. */
+function sumPlaces(summaries: DeathSummary[]): DeathSummary['byPlace'] {
+  const places = new Map<string, number>();
+  for (const { place, deaths } of summaries.flatMap((s) => s.byPlace)) {
+    places.set(place, (places.get(place) ?? 0) + deaths);
+  }
+  return [...places.entries()]
+    .map(([place, deaths]) => ({ place, deaths }))
+    .sort((a, b) => b.deaths - a.deaths);
+}
+
+/** The death summaries of some matches as one. */
+export function sumDeaths(summaries: DeathSummary[]): DeathSummary {
+  const total = (pick: (s: DeathSummary) => number) => summaries.reduce((n, s) => n + pick(s), 0);
+  const tagCounts = Object.fromEntries(
+    (Object.keys(TAG_LABELS) as DeathTag[]).map((tag) => [
+      tag,
+      total((s) => s.tagCounts[tag] ?? 0),
+    ]),
+  ) as Record<DeathTag, number>;
+  const buckets = [...new Set(summaries.flatMap((s) => s.byTime.map((b) => b.bucket)))];
+  return {
+    totalDeaths: total((s) => s.totalDeaths),
+    tagCounts,
+    byPlace: sumPlaces(summaries),
+    bySide: { T: total((s) => s.bySide.T), CT: total((s) => s.bySide.CT) },
+    byTime: buckets.map((bucket) => ({
+      bucket,
+      deaths: total((s) => s.byTime.find((b) => b.bucket === bucket)?.deaths ?? 0),
+    })),
+  };
+}
+
 export const newestFirst = (demos: DemoInsight[]) =>
   [...demos].sort((a, b) => b.playedAt.localeCompare(a.playedAt));
 
@@ -100,51 +133,19 @@ export function trend(demos: DemoInsight[], tag: DeathTag | undefined) {
     }));
 }
 
-/** One entry per map, most deaths first, with its named places (most deaths first). */
+/** One entry per map, most deaths first. */
 export function byMap(demos: DemoInsight[]) {
   const groups = new Map<string, DemoInsight[]>();
   for (const d of demos) groups.set(d.map, [...(groups.get(d.map) ?? []), d]);
   return [...groups.entries()]
     .map(([map, played]) => {
-      const places = new Map<string, number>();
-      for (const d of played) {
-        for (const p of d.summary.byPlace) {
-          if (isNamedPlace(p.place)) places.set(p.place, (places.get(p.place) ?? 0) + p.deaths);
-        }
-      }
       const stats = totals(played);
       const untraded = sum(played, (d) => d.summary.tagCounts.untraded ?? 0);
       return {
         map,
         ...stats,
         untradedShare: stats.deaths ? untraded / stats.deaths : null,
-        places: [...places.entries()]
-          .map(([place, deaths]) => ({ place, deaths }))
-          .sort((a, b) => b.deaths - a.deaths),
       };
     })
     .sort((a, b) => b.deaths - a.deaths);
-}
-
-/** The place with the most deaths on any map. Null when no death has a named place. */
-export function worstSpot(maps: ReturnType<typeof byMap>) {
-  let worst: { place: string; map: string; deaths: number; mapDeaths: number } | null = null;
-  for (const m of maps) {
-    const p = m.places[0];
-    if (p && (!worst || p.deaths > worst.deaths)) {
-      worst = { ...p, map: m.map, mapDeaths: m.deaths };
-    }
-  }
-  return worst;
-}
-
-/** Deaths by time into the round, with each bucket's share. The first busiest one is marked. */
-export function deathsByTime(summary: DeathSummary) {
-  const most = Math.max(0, ...summary.byTime.map((b) => b.deaths));
-  const busiest = most > 0 ? summary.byTime.findIndex((b) => b.deaths === most) : -1;
-  return summary.byTime.map((b, i) => ({
-    ...b,
-    share: summary.totalDeaths ? b.deaths / summary.totalDeaths : 0,
-    top: i === busiest,
-  }));
 }

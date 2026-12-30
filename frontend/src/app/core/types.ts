@@ -223,13 +223,6 @@ export interface AnalyzedDeath {
   victimSteamId: string;
 }
 
-/** Where one death of the player happened. `place` is empty when the demo names none. */
-export interface DeathSpot extends Pos {
-  side: Side;
-  place: string;
-  tags: DeathTag[];
-}
-
 export interface PlayerStats {
   steamId: string;
   name: string;
@@ -246,6 +239,9 @@ export interface PlayerStats {
   utility: UtilityStats;
   trades: TradeStats;
   clutches: Clutch[];
+  places: PlaceStats[];
+  rounds: RoundResult[];
+  landings: UtilityLanding[];
 }
 
 /** What one player's grenades did (`analysis/utility.ts`). Every field is a sum, so matches can be added up. */
@@ -261,6 +257,23 @@ export interface UtilityStats {
   fireDamage: number;
   /** HE and fire damage to teammates. */
   teamDamage: number;
+}
+
+/** Where one of the player's grenades went off (`analysis/utility.ts`). */
+export interface UtilityLanding extends Pos {
+  type: UtilityType;
+  side: Side;
+}
+
+/** Where the player was at one sampled second of a round they were alive in. */
+export interface PlayerPosition extends Pos {
+  side: Side;
+}
+
+export interface PositionsResponse {
+  steamId: string;
+  /** One per second, from freeze end until the player died or the round ended. */
+  positions: PlayerPosition[];
 }
 
 /** How one player answered their teammates' deaths (`analysis/trades.ts`). Every field is a sum, so matches can be added up. */
@@ -294,6 +307,16 @@ export interface PlaceStats {
   side: Side;
   kills: number;
   deaths: number;
+}
+
+/** One round from the player's side (`analysis/rounds.ts`). */
+export interface RoundResult {
+  side: Side;
+  won: boolean;
+  /** The team's average buy. `pistol` is the first round of a half, unless the team starts it with more money. */
+  buy: 'pistol' | 'eco' | 'force' | 'full';
+  /** The site the bomb was planted on, or null without a plant. */
+  plant: 'A' | 'B' | 'unknown' | null;
 }
 
 export interface DeathSummary {
@@ -397,10 +420,8 @@ export interface InsightsResponse {
     trades: TradeStats;
     clutches: Clutch[];
     places: PlaceStats[];
-    spots: DeathSpot[];
+    rounds: RoundResult[];
   }[];
-  /** Radar placement of every map in `demos`, or null when the map has no radar image installed. */
-  radars: Record<string, RadarView | null>;
   summary: DeathSummary;
   aim: AimBreakdown | null; // pooled raw samples over the listed demos
   reanalysing: { id: string; map: string | null }[];

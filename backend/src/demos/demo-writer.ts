@@ -1,14 +1,14 @@
 import { Database, Tx } from '../db/database';
 import { DemoRow } from '../db/entities';
 import { saveMatch } from '../match-data/match-store';
-import { MatchData } from '../types';
+import { ParsedDemo } from '../types';
 import { toDemoRow } from './demo-codec';
 import type { DemoMeta } from './demos.service';
 
-/** A parse result to store: the entry as it will be, and its match. */
+/** A parse result to store: the entry as it will be, and what the parser returned. */
 export interface ParsedSave {
   next: DemoMeta;
-  data: MatchData;
+  data: ParsedDemo;
   /** Publishes `next` in memory, once it is stored. */
   committed(): void;
 }
@@ -59,7 +59,7 @@ export class DemoWriter {
         const g = this.gen.get(id);
         await this.db.tx(async (t) => {
           const settle = await this.replaceRow(t, id, entry, save.next);
-          await saveMatch(t.em, save.data);
+          await saveMatch(t.em, save.data, save.data.positions);
           t.afterCommit(() => {
             save.committed();
             settle(this.gen.get(id) === g);

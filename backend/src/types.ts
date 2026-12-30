@@ -1,5 +1,4 @@
 // Shared data model. The frontend keeps a copy in frontend/src/app/core/types.ts.
-import type { RadarView } from './maps/radar';
 
 export type Side = 'T' | 'CT';
 
@@ -116,6 +115,20 @@ export interface UtilityEvent {
   y: number;
 }
 
+/** Where and when a grenade went off. Fire counts from the moment it starts to burn. */
+export interface Detonation extends Pos {
+  tick: number;
+  round: number;
+  thrower: string;
+  type: UtilityType;
+}
+
+/** Where a living player was. Sampled every `POSITION_STEP_SEC` from freeze end to round end. */
+export interface Position extends Pos {
+  round: number;
+  player: string;
+}
+
 /** A line-of-sight span: `enemy` is visible to `player` (map geometry and smoke), `start` = first sight (FS), gaps shorter than the merge window joined. */
 export interface Sighting {
   round: number;
@@ -183,10 +196,8 @@ export interface InsightsResponse {
     trades: TradeStats;
     clutches: Clutch[];
     places: PlaceStats[];
-    spots: DeathSpot[];
+    rounds: RoundResult[];
   }[];
-  /** Radar placement of every map in `demos`, or null when the map has no radar image installed. */
-  radars: Record<string, RadarView | null>;
   summary: DeathSummary;
   aim: AimBreakdown | null; // pooled raw samples over the listed demos
   reanalysing: { id: string; map: string | null }[];
@@ -209,10 +220,20 @@ export interface MatchData {
   blinds: Blind[];
   sightings: Sighting[];
   shots: Shot[];
+  /** Throws, with the thrower's position. `detonations` has the landings, not matched to the throws. */
   utility: UtilityEvent[];
+  detonations: Detonation[];
   /** Quantized walkable area [x, y] pairs, used to draw a rough map outline. */
   walkable: [number, number][];
   bounds: { minX: number; maxX: number; minY: number; maxY: number };
+}
+
+/**
+ * What the parser returns. `positions` is stored but not part of `MatchData`: it is about as large
+ * as the rest of a match, and only the Heat map tab reads it, for one player.
+ */
+export interface ParsedDemo extends MatchData {
+  positions: Position[];
 }
 
 // ---- Analysis output ----
@@ -251,13 +272,6 @@ export interface AnalyzedDeath {
   victimSteamId: string;
 }
 
-/** Where one death of the player happened. `place` is empty when the demo names none. */
-export interface DeathSpot extends Pos {
-  side: Side;
-  place: string;
-  tags: DeathTag[];
-}
-
 export interface PlayerStats {
   steamId: string;
   name: string;
@@ -274,6 +288,9 @@ export interface PlayerStats {
   utility: UtilityStats;
   trades: TradeStats;
   clutches: Clutch[];
+  places: PlaceStats[];
+  rounds: RoundResult[];
+  landings: UtilityLanding[];
 }
 
 /** What one player's grenades did (`analysis/utility.ts`). Every field is a sum, so matches can be added up. */
@@ -289,6 +306,23 @@ export interface UtilityStats {
   fireDamage: number;
   /** HE and fire damage to teammates. */
   teamDamage: number;
+}
+
+/** Where one of the player's grenades went off (`analysis/utility.ts`). */
+export interface UtilityLanding extends Pos {
+  type: UtilityType;
+  side: Side;
+}
+
+/** Where the player was at one sampled second of a round they were alive in. */
+export interface PlayerPosition extends Pos {
+  side: Side;
+}
+
+export interface PositionsResponse {
+  steamId: string;
+  /** One per second, from freeze end until the player died or the round ended. */
+  positions: PlayerPosition[];
 }
 
 /** How one player answered their teammates' deaths (`analysis/trades.ts`). Every field is a sum, so matches can be added up. */
@@ -322,6 +356,16 @@ export interface PlaceStats {
   side: Side;
   kills: number;
   deaths: number;
+}
+
+/** One round from the player's side (`analysis/rounds.ts`). */
+export interface RoundResult {
+  side: Side;
+  won: boolean;
+  /** The team's average buy. `pistol` is the first round of a half, unless the team starts it with more money. */
+  buy: 'pistol' | 'eco' | 'force' | 'full';
+  /** The site the bomb was planted on, or null without a plant. */
+  plant: 'A' | 'B' | 'unknown' | null;
 }
 
 export interface DeathSummary {

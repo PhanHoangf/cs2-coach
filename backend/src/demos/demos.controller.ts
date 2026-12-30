@@ -8,11 +8,11 @@ import { loadWalls } from '../maps/map-walls';
 import { radarPath, radarView } from '../maps/radar';
 import { DemoMeta, DemosService } from './demos.service';
 import { analyzeDeaths } from '../analysis/death-analyzer';
-import { placeStats } from '../analysis/callouts';
-import { deathSpots, playerStats, summarizeDeaths } from '../analysis/aggregate';
+import { playerStats, summarizeDeaths } from '../analysis/aggregate';
 import { hasAimData, matchAim } from '../analysis/aim';
+import { playerPositions } from '../analysis/positions';
 import { PlayerReport, playerReport, pooledReport } from '../analysis/player-report';
-import { InsightsResponse, MatchData } from '../types';
+import { InsightsResponse, MatchData, PositionsResponse } from '../types';
 import { ResolvePlayerPipe } from '../settings/resolve-player.pipe';
 
 /** A demo id is the first 16 hex characters of the file's SHA-1. */
@@ -91,6 +91,16 @@ export class DemosController {
     return { steamId: sid, deaths, summary: summarizeDeaths(deaths), rules: GAME_RULES };
   }
 
+  /** Where the player was while alive, one position per second. */
+  @Get('demos/:id/positions')
+  async positions(
+    @Param('id', DemoIdPipe) id: string,
+    @Query('steamId', ResolvePlayerPipe) sid: string,
+  ): Promise<PositionsResponse> {
+    const m = await this.demos.match(id);
+    return { steamId: sid, positions: playerPositions(m, sid, await this.demos.positions(id, sid)) };
+  }
+
   /** Aim and mechanics for every player of one demo, plus the match-wide figures. */
   @Get('demos/:id/aim')
   async aim(@Param('id', DemoIdPipe) id: string, @Query('steamId', ResolvePlayerPipe) sid: string) {
@@ -128,7 +138,7 @@ export class DemosController {
         id, map: m.map, playedAt: meta.playedAt ?? meta.uploadedAt, deaths: report.deaths.length,
         kills: report.stats?.kills ?? 0, adr: report.stats?.adr ?? 0, summary: report.summary, aim: report.aim!.overall,
         utility: report.stats!.utility, trades: report.stats!.trades, clutches: report.stats!.clutches,
-        places: placeStats(m, sid), spots: deathSpots(report.deaths),
+        places: report.stats!.places, rounds: report.stats!.rounds,
       });
     }
     for (const meta of this.demos.list()) {
@@ -136,7 +146,6 @@ export class DemosController {
         reanalysing.push({ id: meta.id, map: meta.map ?? null });
       }
     }
-    const radars = Object.fromEntries(perDemo.map(({ map }) => [map, radarView(DIRS.maps, map)]));
-    return { steamId: sid, rules: GAME_RULES, demos: perDemo, radars, ...pooledReport(reports), reanalysing, noMapData };
+    return { steamId: sid, rules: GAME_RULES, demos: perDemo, ...pooledReport(reports), reanalysing, noMapData };
   }
 }

@@ -1,6 +1,6 @@
 import { spawn } from 'child_process';
 import * as path from 'path';
-import { MatchData } from '../types';
+import { ParsedDemo } from '../types';
 import { MATCH_DATA_VERSION } from './constants';
 
 export const PARSE_TIMEOUT_MS = 5 * 60_000;
@@ -18,7 +18,7 @@ export function startParse(
   file: string,
   demoId: string,
   opts: { timeoutMs?: number; entry?: string; mapsDir?: string } = {},
-): { result: Promise<MatchData>; kill(): void } {
+): { result: Promise<ParsedDemo>; kill(): void } {
   const entry = opts.entry ?? path.join(__dirname, `parse-child${path.extname(__filename)}`);
   const loader = entry.endsWith('.ts') ? ['-r', require.resolve('ts-node/register/transpile-only')] : [];
   const child = spawn(process.execPath, [...loader, entry, path.resolve(file), demoId, opts.mapsDir ?? ''], {
@@ -30,7 +30,7 @@ export function startParse(
     child.kill('SIGKILL');
   };
 
-  const result = new Promise<MatchData>((resolve, reject) => {
+  const result = new Promise<ParsedDemo>((resolve, reject) => {
     let message: any;
     let timedOut = false;
     let settled = false;
@@ -40,7 +40,7 @@ export function startParse(
     }, opts.timeoutMs ?? PARSE_TIMEOUT_MS);
     process.once('exit', kill);
 
-    const settle = (outcome: MatchData | Error) => {
+    const settle = (outcome: ParsedDemo | Error) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
@@ -65,7 +65,7 @@ export function startParse(
 }
 
 /** The parsed match, the parser's own error, or null when the message is missing or invalid. */
-function readMessage(message: any, demoId: string): MatchData | Error | null {
+function readMessage(message: any, demoId: string): ParsedDemo | Error | null {
   if (message?.ok === false && typeof message.error === 'string') return new Error(message.error);
   const data = message?.ok === true ? message.data : null;
   if (data?.version !== MATCH_DATA_VERSION || data.demoId !== demoId || !Array.isArray(data.rounds)) return null;

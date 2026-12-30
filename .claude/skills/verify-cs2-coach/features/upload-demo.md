@@ -11,7 +11,7 @@ The user adds `.dem` files, watches them parse and finds them in the match histo
 
 ## How to get to it (user POV)
 
-- Sidebar `Matches`, or `Add a match` on an empty Today or Leak map page.
+- Sidebar `Matches`, or `Add a match` on an empty Today page.
 - Drop files anywhere, click the drop area, or `Choose files`.
 
 ## Driving it with Playwright

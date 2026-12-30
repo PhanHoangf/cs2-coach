@@ -4,11 +4,13 @@
 import type { EntityManager, EntityTarget, ObjectLiteral } from 'typeorm';
 import {
   BlindRow,
+  DetonationRow,
   HurtRow,
   KillRow,
   KillSnapshotRow,
   MatchPlayerRow,
   ParsedMatchRow,
+  PositionRow,
   RoundPlayerRow,
   RoundRow,
   ShotRow,
@@ -17,12 +19,14 @@ import {
 } from './match-entities';
 import type {
   Blind,
+  Detonation,
   Hurt,
   Kill,
   MatchData,
   PlayerInfo,
   PlayerRoundState,
   PlayerSnapshot,
+  Position,
   Round,
   Shot,
   Sighting,
@@ -62,11 +66,13 @@ export interface KillSnapshotColumns extends ChildKey, PlayerSnapshot {
 export interface HurtColumns extends ChildKey, Hurt {}
 export interface BlindColumns extends ChildKey, Blind {}
 export interface UtilityColumns extends ChildKey, UtilityEvent {}
+export interface DetonationColumns extends ChildKey, Detonation {}
 export interface SightingColumns extends ChildKey, Omit<Sighting, 'start' | 'end'> {
   startTick: number;
   endTick: number;
 }
 export interface ShotColumns extends ChildKey, Shot {}
+export interface PositionColumns extends ChildKey, Position {}
 
 export interface MatchRows {
   parsed: ParsedColumns;
@@ -78,6 +84,7 @@ export interface MatchRows {
   hurts: HurtColumns[];
   blinds: BlindColumns[];
   utility: UtilityColumns[];
+  detonations: DetonationColumns[];
   sightings: SightingColumns[];
   shots: ShotColumns[];
 }
@@ -122,6 +129,7 @@ export function matchToRows(d: MatchData): MatchRows {
     hurts: keyed(d.hurts),
     blinds: keyed(d.blinds),
     utility: keyed(d.utility),
+    detonations: keyed(d.detonations),
     sightings: keyed(
       d.sightings.map(({ start, end, ...s }) => ({
         ...s,
@@ -274,6 +282,15 @@ export function rowsToMatch(r: MatchRows): MatchData {
       x: row.x,
       y: row.y,
     })),
+    detonations: r.detonations.map((row) => ({
+      tick: row.tick,
+      round: row.round,
+      thrower: row.thrower,
+      type: row.type,
+      x: row.x,
+      y: row.y,
+      z: row.z,
+    })),
     walkable,
     bounds: {
       minX: p.boundsMinX,
@@ -301,8 +318,15 @@ async function insertRows(
   }
 }
 
-/** Replaces the stored match of `data.demoId`. Call it inside a transaction. */
-export async function saveMatch(em: EntityManager, data: MatchData): Promise<void> {
+/**
+ * Replaces the stored match of `data.demoId` and where its players were. Call it inside a
+ * transaction.
+ */
+export async function saveMatch(
+  em: EntityManager,
+  data: MatchData,
+  positions: Position[] = [],
+): Promise<void> {
   const rows = matchToRows(data);
   // The child rows go with the parent (cascade).
   await em.getRepository(ParsedMatchRow).delete({ demoId: data.demoId });
@@ -316,8 +340,14 @@ export async function saveMatch(em: EntityManager, data: MatchData): Promise<voi
   await insertRows(em, HurtRow, rows.hurts);
   await insertRows(em, BlindRow, rows.blinds);
   await insertRows(em, UtilityEventRow, rows.utility);
+  await insertRows(em, DetonationRow, rows.detonations);
   await insertRows(em, SightingRow, rows.sightings);
   await insertRows(em, ShotRow, rows.shots);
+  await insertRows(
+    em,
+    PositionRow,
+    positions.map((p, ordinal) => ({ demoId: data.demoId, ordinal, ...p })),
+  );
 }
 
 /** The rows of one demo as plain objects with the entity's property names, sorted by `order`. */
@@ -350,9 +380,23 @@ export function loadMatch(manager: EntityManager, id: string): Promise<MatchData
       hurts: await readRows(em, HurtRow, id),
       blinds: await readRows(em, BlindRow, id),
       utility: await readRows(em, UtilityEventRow, id),
+      detonations: await readRows(em, DetonationRow, id),
       sightings: await readRows(em, SightingRow, id),
       shots: await readRows(em, ShotRow, id),
     });
+  });
+}
+
+/** Where one player was in a stored match, in time order. */
+export function loadPositions(
+  manager: EntityManager,
+  demoId: string,
+  player: string,
+): Promise<Omit<Position, 'player'>[]> {
+  return manager.getRepository(PositionRow).find({
+    select: { round: true, x: true, y: true, z: true },
+    where: { demoId, player },
+    order: { ordinal: 'ASC' },
   });
 }
 

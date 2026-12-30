@@ -5,10 +5,11 @@ import { injectInsights, newestFirst } from '../../shared/insights';
 import { prettyMap } from '../../shared/map-format';
 import { TAG_LABELS, tagHelp } from '../../shared/death-tags';
 import { verdict } from '../../shared/verdict';
+import { MapBriefingComponent } from './map-briefing/map-briefing.component';
 
 @Component({
   selector: 'app-today',
-  imports: [RouterLink, DatePipe],
+  imports: [RouterLink, DatePipe, MapBriefingComponent],
   templateUrl: './today.component.html',
 })
 export class TodayComponent {

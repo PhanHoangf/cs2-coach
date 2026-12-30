@@ -1,0 +1,67 @@
+@if (failed()) {
+  <p class="loss" role="alert">Could not load the heat map.</p>
+} @else if (!data()) {
+  <p class="muted">Loading heat map…</p>
+} @else if (view(); as v) {
+  <section class="card @container" aria-labelledby="heat-map">
+    <h2 id="heat-map" class="mb-3 text-lg font-bold tracking-tight">
+      Where {{ viewed().name }} {{ viewed().isYou ? 'play' : 'plays' }}
+    </h2>
+
+    <div class="flex flex-col gap-2.5">
+      @for (f of filters(); track f.name) {
+        <app-chip-group [name]="f.name" [chips]="f.chips" />
+      }
+    </div>
+
+    <!-- The text sits next to the radar when the card is wide enough, and below it otherwise. -->
+    <div
+      class="mt-4 grid grid-cols-1 items-start gap-6 @2xl:grid-cols-[minmax(0,640px)_minmax(200px,1fr)]"
+    >
+      @if (radar(); as r) {
+        <div class="min-w-0">
+          <app-radar-canvas
+            [map]="match().map"
+            [radar]="r"
+            [lower]="v.choice.level === 'lower'"
+            [layer]="heat()"
+            [label]="radarLabel()"
+          />
+          <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+            Less time
+            <span
+              aria-hidden="true"
+              class="h-2 w-40 max-w-[35%] rounded-full"
+              [style.background]="legend"
+            ></span>
+            More time
+          </div>
+        </div>
+      } @else {
+        <p class="muted m-0 rounded-lg border border-dashed border-line p-6">
+          No radar image for this map. Run <code>npm run maps:setup</code> to install the images,
+          then reload this page.
+        </p>
+      }
+
+      <div class="min-w-0">
+        <p class="m-0 text-xs font-semibold tracking-widest text-muted uppercase">
+          Time alive{{ v.choice.level ? ', ' + v.choice.level + ' level' : '' }}
+        </p>
+        <p
+          class="m-0 mt-1 font-display text-3xl font-bold tracking-tight tabular-nums"
+          aria-live="polite"
+        >
+          {{ time() }}
+        </p>
+        <p class="mt-3 mb-0 text-[12.5px] text-muted">
+          The brighter a spot, the longer {{ viewed().name }}
+          {{ viewed().isYou ? 'were' : 'was' }} there. It counts every second alive, from the end of
+          freeze time to the end of the round.
+        </p>
+      </div>
+    </div>
+  </section>
+} @else {
+  <div class="card">No positions of {{ viewed().name }} in this match.</div>
+}

@@ -24,7 +24,7 @@ export function match(kills: Kill[], extra: Partial<MatchData> = {}): MatchData 
     version: 1, rankType: null, demoId: 'x', map: 'de_test', tickRate: 64, geometryId: null,
     players: [ME, MATE].map((s) => ({ steamId: s, name: s, team: 'B' as const })).concat([E1, E2].map((s) => ({ steamId: s, name: s, team: 'A' as const }))),
     rounds: [{ number: 1, startTick: START, endTick: sec(100), winnerSide: 'CT', winnerTeam: 'A', reason: 't_eliminated', bombPlantTick: null, bombSite: null, players: [], scoreA: 1, scoreB: 0 }],
-    kills, hurts: [], blinds: [], sightings: [], shots: [], utility: [], walkable: [], bounds: { minX: 0, maxX: 1, minY: 0, maxY: 1 },
+    kills, hurts: [], blinds: [], sightings: [], shots: [], utility: [], detonations: [], walkable: [], bounds: { minX: 0, maxX: 1, minY: 0, maxY: 1 },
     ...extra,
   };
 }

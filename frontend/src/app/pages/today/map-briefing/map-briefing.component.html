@@ -1,0 +1,70 @@
+@let eyebrow = 'm-0 text-xs font-semibold uppercase tracking-widest text-muted';
+@let tile = 'briefing-tile min-w-0 rounded-2xl border border-line-soft bg-card p-5';
+@let big = 'mt-1.5 font-display text-4xl leading-[1.1] font-bold';
+@let sub = 'mt-1.5 text-[13px] text-muted';
+
+@if (briefing(); as b) {
+  <section class="flex flex-col gap-3" aria-labelledby="map-briefing">
+    <div class="flex flex-wrap items-baseline justify-between gap-3">
+      <h2 id="map-briefing" class="m-0 text-lg font-bold tracking-tight">Map briefing</h2>
+      <span class="text-xs text-muted" aria-live="polite"
+        >From {{ b.matches }} {{ b.matches === 1 ? 'match' : 'matches' }} on this map</span
+      >
+    </div>
+    <app-chip-group name="Map" [chips]="maps()" />
+    @if (b.smallSample) {
+      <p class="small-sample m-0 text-[13px] text-warn">
+        Small sample: only {{ b.matches }} {{ b.matches === 1 ? 'match' : 'matches' }}. Read this as
+        a hint, not as a pattern.
+      </p>
+    }
+
+    <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] gap-3">
+      <div [class]="tile">
+        <p [class]="eyebrow">Rounds won</p>
+        <div [class]="big">{{ b.rounds.pct === null ? '–' : b.rounds.pct + '%' }}</div>
+        <div [class]="sub">{{ b.rounds.won }} of {{ b.rounds.played }} rounds</div>
+      </div>
+      @if (side(); as s) {
+        <div [class]="tile">
+          <p [class]="eyebrow">Weaker side</p>
+          <div [class]="big">{{ s.value }}</div>
+          <div [class]="sub">{{ s.sub }}</div>
+        </div>
+      }
+      <div [class]="tile">
+        <p [class]="eyebrow">You die most at</p>
+        @for (p of b.deadliest; track p.place) {
+          <div class="place mt-2 flex justify-between gap-3">
+            <span class="truncate" [title]="p.place">{{ p.place }}</span>
+            <span class="text-muted tabular-nums">{{ p.deaths }}</span>
+          </div>
+        } @empty {
+          <p class="muted mt-2 mb-0">No named places yet.</p>
+        }
+      </div>
+      <div [class]="tile">
+        <p [class]="eyebrow">You kill most at</p>
+        @for (p of b.best; track p.place) {
+          <div class="place mt-2 flex justify-between gap-3">
+            <span class="truncate" [title]="p.place">{{ p.place }}</span>
+            <span class="text-muted tabular-nums">{{ p.kills }}</span>
+          </div>
+        } @empty {
+          <p class="muted mt-2 mb-0">No named places yet.</p>
+        }
+      </div>
+    </div>
+
+    <div [class]="tile">
+      <p [class]="eyebrow">Your most common mistake here</p>
+      @if (mistake(); as m) {
+        <p class="mt-1.5 mb-0 font-display text-2xl leading-tight font-bold">{{ m.label }}</p>
+        <p class="mt-1.5 mb-0">{{ m.headline }}.</p>
+        <p class="muted mt-1 mb-0">{{ m.help }}.</p>
+      } @else {
+        <p class="muted mt-2 mb-0">Nothing stands out on this map.</p>
+      }
+    </div>
+  </section>
+}

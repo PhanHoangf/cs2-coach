@@ -1,5 +1,5 @@
 import { DeathSummary, TradeStats, UtilityStats } from '../core/types';
-import { byMap, DemoInsight, deathsByTime, form, totals, worstSpot } from './insights';
+import { byMap, DemoInsight, form, sumDeaths, totals } from './insights';
 
 const utility = (over: Partial<UtilityStats> = {}): UtilityStats => ({
   flashesThrown: 0,
@@ -39,29 +39,59 @@ const demo = (map: string, day: number, over: Partial<DemoInsight> = {}) =>
     ...over,
   }) as DemoInsight;
 
-const places = (...list: [string, number][]) =>
-  ({
-    tagCounts: {},
-    byPlace: list.map(([place, deaths]) => ({ place, deaths })),
-  }) as unknown as DeathSummary;
+describe('sumDeaths', () => {
+  const summary = (over: Partial<DeathSummary>): DeathSummary => ({
+    totalDeaths: 2,
+    tagCounts: { untraded: 1 } as DeathSummary['tagCounts'],
+    byPlace: [],
+    bySide: { T: 1, CT: 1 },
+    byTime: [
+      { bucket: '0-20s', deaths: 2 },
+      { bucket: '75s+', deaths: 0 },
+    ],
+    ...over,
+  });
 
-describe('byMap and worstSpot', () => {
-  it('adds up places per map and never names an unknown one', () => {
-    const maps = byMap([
-      demo('de_mirage', 1, { summary: places(['Unknown', 4], ['Jungle', 1]) }),
-      demo('de_mirage', 2, { summary: places(['Jungle', 2]) }),
-      demo('de_nuke', 3, { summary: places(['Ramp', 2]) }),
+  it('adds up every count, most deaths first for the places', () => {
+    const total = sumDeaths([
+      summary({ byPlace: [{ place: 'Palace', deaths: 2 }] }),
+      summary({
+        totalDeaths: 4,
+        tagCounts: { untraded: 2, moving: 3 } as DeathSummary['tagCounts'],
+        byPlace: [
+          { place: 'Jungle', deaths: 3 },
+          { place: 'Palace', deaths: 1 },
+        ],
+        bySide: { T: 0, CT: 4 },
+        byTime: [
+          { bucket: '0-20s', deaths: 1 },
+          { bucket: '75s+', deaths: 3 },
+        ],
+      }),
     ]);
-    expect(maps.map((m) => [m.map, m.matches, m.deaths])).toEqual([
-      ['de_mirage', 2, 10],
-      ['de_nuke', 1, 5],
-    ]);
-    expect(worstSpot(maps)).toEqual({
-      place: 'Jungle',
-      map: 'de_mirage',
-      deaths: 3,
-      mapDeaths: 10,
+    expect(total).toMatchObject({
+      totalDeaths: 6,
+      tagCounts: { untraded: 3, moving: 3, isolated: 0 },
+      bySide: { T: 1, CT: 5 },
     });
+    expect(total.byPlace).toEqual([
+      { place: 'Palace', deaths: 3 },
+      { place: 'Jungle', deaths: 3 },
+    ]);
+    expect(total.byTime).toEqual([
+      { bucket: '0-20s', deaths: 3 },
+      { bucket: '75s+', deaths: 3 },
+    ]);
+  });
+});
+
+describe('byMap', () => {
+  it('adds up the matches of each map, most deaths first', () => {
+    const maps = byMap([demo('de_nuke', 3), demo('de_mirage', 1), demo('de_mirage', 2)]);
+    expect(maps.map((m) => [m.map, m.matches, m.deaths, m.untradedShare])).toEqual([
+      ['de_mirage', 2, 10, 0.4],
+      ['de_nuke', 1, 5, 0.4],
+    ]);
   });
 });
 
@@ -149,21 +179,5 @@ describe('form', () => {
     expect(form(demos).recent).toMatchObject({ matches: 12, kd: 2 });
     expect(form(demos).before).toMatchObject({ matches: 1, kd: 0 });
     expect(form(demos.slice(0, 3)).before).toBeNull();
-  });
-});
-
-describe('deathsByTime', () => {
-  it('marks the first busiest bucket only', () => {
-    const rows = deathsByTime({
-      totalDeaths: 4,
-      byTime: [
-        { bucket: 'a', deaths: 2 },
-        { bucket: 'b', deaths: 2 },
-      ],
-    } as DeathSummary);
-    expect(rows.map((r) => [r.share, r.top])).toEqual([
-      [0.5, true],
-      [0.5, false],
-    ]);
   });
 });

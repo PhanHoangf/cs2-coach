@@ -1,0 +1,54 @@
+<section class="card" aria-labelledby="callout-report">
+  <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+    <h2 id="callout-report" class="m-0">Kills and deaths by callout</h2>
+    <app-chip-group name="Side" [chips]="sides()" />
+  </div>
+
+  @if (rows(); as list) {
+    @if (list.length) {
+      <table
+        class="max-w-[640px] table-fixed [&_td]:px-1.5 [&_td]:py-2 [&_th]:px-1.5 [&_th]:tracking-normal"
+      >
+        <colgroup>
+          <col />
+          <col span="3" class="w-17" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th>Place</th>
+            <th class="num">Kills</th>
+            <th class="num">Deaths</th>
+            <th class="num">Share</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (p of list; track p.place) {
+            <tr>
+              <td>
+                <span class="block truncate" [title]="p.place">{{ p.place }}</span>
+                <span class="mt-1 block h-1 overflow-hidden rounded-full bg-sunk"
+                  ><span
+                    class="block h-full rounded-full"
+                    [class]="p.top ? 'bg-accent' : 'bg-muted'"
+                    [style.width.%]="p.width"
+                  ></span
+                ></span>
+              </td>
+              <td class="num">{{ p.kills }}</td>
+              <td class="num">{{ p.deaths }}</td>
+              <td class="num">{{ p.pct }}%</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    } @else {
+      <p class="muted m-0">No named places.</p>
+    }
+    <p class="mt-3.5 mb-0 text-[12.5px] text-muted">
+      A kill counts where {{ viewed().name }} stood. Share is the share of
+      {{ viewed().possessive }} deaths in this match{{ side() ? ' on ' + side() + ' side' : '' }}.
+    </p>
+  } @else {
+    <p class="muted m-0">No kills or deaths {{ side() ? 'on ' + side() + ' side' : 'in this match' }}.</p>
+  }
+</section>

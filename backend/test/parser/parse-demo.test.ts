@@ -69,6 +69,56 @@ test('warmup deaths and round ends are dropped', () => {
   assert.deepEqual(m.kills.map((k) => [k.round, k.victim, k.attacker]), [[1, B, A]]);
 });
 
+test('each grenade type lands where its event says, in tick order, without warmup and unknown throwers', () => {
+  const at = (event_name: string, tick: number, extra: Row = {}): Row => ({
+    event_name, tick, user_steamid: A, x: 10.4, y: -20.6, z: -300.2, ...extra,
+  });
+  const live = endOf(1) - 500;
+  const events = [
+    at('flashbang_detonate', 100, { is_warmup_period: true }),
+    freezeEnd(1), roundEnd(1, 'CT'), freezeEnd(2), roundEnd(2, 'CT'),
+    at('decoy_started', live + 5),
+    at('inferno_startburn', live + 4, { user_steamid: B }),
+    at('hegrenade_detonate', live + 3),
+    at('flashbang_detonate', live + 2),
+    at('smokegrenade_detonate', live + 1),
+    at('flashbang_detonate', live + 6, { user_steamid: null }),
+    at('flashbang_detonate', endOf(2) - 1),
+  ];
+  const m = parseDemo(source(events, () => 'CT'), 'x');
+  assert.deepEqual(m.detonations.map((d) => [d.tick - live, d.round, d.thrower, d.type]), [
+    [1, 1, A, 'smoke'],
+    [2, 1, A, 'flash'],
+    [3, 1, A, 'he'],
+    [4, 1, B, 'molotov'],
+    [5, 1, A, 'decoy'],
+    [2499, 2, A, 'flash'],
+  ]);
+  const { x, y, z } = m.detonations[0];
+  assert.deepEqual([x, y, z], [10, -21, -300]);
+});
+
+test('positions are sampled every second from freeze end to round end, for living players only', () => {
+  const events = [freezeEnd(1), roundEnd(1, 'CT'), freezeEnd(2), roundEnd(2, 'CT')];
+  const start = endOf(1) - 1000;
+  const demo = source(events, () => 'CT');
+  // B dies 10 s into round 1, and a spectator is there all the time.
+  const ticks: DemoSource['ticks'] = (props, wanted) =>
+    demo.ticks(props, wanted).flatMap((r) => [
+      { ...r, X: r.tick - start + 0.4, Z: -300.2, is_alive: r.steamid === A || r.tick < start + 640 || r.tick > endOf(1) },
+      ...(r.steamid === A ? [{ ...r, steamid: '9', team_num: 1 }] : []),
+    ]);
+  const { positions } = parseDemo({ ...demo, ticks }, 'x');
+  const of = (round: number, player: string) => positions.filter((p) => p.round === round && p.player === player);
+
+  // Rounds last 1000 ticks, so 16 samples 64 ticks apart.
+  assert.deepEqual(of(1, A).map((p) => p.x), Array.from({ length: 16 }, (_, i) => i * 64));
+  assert.deepEqual(of(1, A)[0], { round: 1, player: A, x: 0, y: 0, z: -300 });
+  assert.equal(of(1, B).length, 10);
+  assert.deepEqual([of(2, A).length, of(2, B).length], [16, 16]);
+  assert.equal(positions.length, 58);
+});
+
 test('a file shorter than a demo header never reaches the native parser', () => {
   assert.throws(() => demoparserSource(Buffer.alloc(8)), /too small/);
 });

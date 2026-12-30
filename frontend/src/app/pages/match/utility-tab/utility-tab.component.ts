@@ -3,11 +3,12 @@ import { MatchOverview } from '../../../core/types';
 import { matchTiles, UTILITY_COLUMNS } from '../../../shared/utility-stats';
 import { ViewedPlayer } from '../../../shared/viewed-player';
 import { PlayerColumn, TeamTablesComponent } from '../team-tables/team-tables.component';
+import { UtilityMapComponent } from '../utility-map/utility-map.component';
 
 /** What the viewed player's grenades did, and everyone else's for comparison. */
 @Component({
   selector: 'app-utility-tab',
-  imports: [TeamTablesComponent],
+  imports: [TeamTablesComponent, UtilityMapComponent],
   templateUrl: './utility-tab.component.html',
   host: { class: 'block' },
 })
@@ -20,8 +21,12 @@ export class UtilityTabComponent {
     cell: (p) => c.cell(p.utility),
   }));
 
+  protected own = computed(() =>
+    this.match().stats.find((p) => p.steamId === this.viewed().steamId),
+  );
+
   tiles = computed(() => {
-    const own = this.match().stats.find((p) => p.steamId === this.viewed().steamId);
+    const own = this.own();
     return own ? matchTiles(own.utility) : [];
   });
 

@@ -1,5 +1,5 @@
-import type { Page } from '@playwright/test';
-import type { Clutch, MatchOverview, PlayerStats } from '../src/app/core/types';
+import type { Locator, Page } from '@playwright/test';
+import type { Clutch, MatchOverview, PlaceStats, PlayerStats } from '../src/app/core/types';
 import {
   deaths,
   DEMO_ID,
@@ -27,9 +27,18 @@ const clutch = (over: Partial<Clutch> = {}): Clutch => ({
   ...over,
 });
 
+/** 10 deaths, 6 of them on T side. The kill at the unnamed place is not listed. */
+const PLACES: PlaceStats[] = [
+  { place: 'Palace', side: 'T', kills: 2, deaths: 6 },
+  { place: 'Palace', side: 'CT', kills: 1, deaths: 0 },
+  { place: 'Connector', side: 'CT', kills: 1, deaths: 3 },
+  { place: 'A Ramp', side: 'CT', kills: 0, deaths: 1 },
+  { place: '', side: 'T', kills: 1, deaths: 0 },
+];
+
 /** The sample match with other team play for some players. The one who `died` did so in round 1. */
 function matchWith(
-  byName: Record<string, Partial<Pick<PlayerStats, 'trades' | 'clutches'>>>,
+  byName: Record<string, Partial<Pick<PlayerStats, 'trades' | 'clutches' | 'places'>>>,
   died?: string,
 ): MatchOverview {
   const m = match();
@@ -165,7 +174,7 @@ test('Team play tab: a player without chances or clutches', async ({ page, api }
 
 test('Team play tab names the viewed player', async ({ page, api }) => {
   api.auth(signedIn(OUTSIDER));
-  api.on(MATCH, { json: matchWith({ Bob: { clutches: [clutch()] } }) });
+  api.on(MATCH, { json: matchWith({ Bob: { clutches: [clutch()], places: PLACES } }) });
   api.on(`${MATCH}/deaths`, { json: deaths(idOf('Bob')) });
   await page.goto(`/match/${DEMO_ID}`);
   await page.locator('.pbtn', { hasText: 'Bob' }).click();
@@ -175,8 +184,65 @@ test('Team play tab names the viewed player', async ({ page, api }) => {
   await expect(tab.getByRole('heading', { name: "Bob's clutches" })).toBeVisible();
   await expect(tab).toContainText('when Bob is the last one alive');
   await expect(tab).toContainText('while Bob was alive');
+  await expect(tab).toContainText("where Bob stood. Share is the share of Bob's deaths in this match.");
   await expect(tab.locator('tr.me td').first()).toHaveText('Bob');
   expect(await tab.innerText()).not.toMatch(/\b(you|your)\b/i);
+});
+
+/** The callout report of the open tab, with the cells of every row. */
+function callouts(tab: Locator) {
+  const report = tab.getByRole('region', { name: 'Kills and deaths by callout' });
+  return {
+    report,
+    side: (name: string) => report.getByRole('button', { name, exact: true }),
+    rows: () =>
+      report
+        .locator('tbody tr')
+        .evaluateAll((trs) =>
+          trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent!.trim())),
+        ),
+  };
+}
+
+test('Callout report: kills, deaths and share of deaths, for both sides or one', async ({
+  page,
+  api,
+}) => {
+  const tab = await openTab(page, api, matchWith({ Me: { places: PLACES } }));
+  const { report, side, rows } = callouts(tab);
+  await expect(report.locator('th')).toHaveText(['Place', 'Kills', 'Deaths', 'Share']);
+  await expect(side('All')).toHaveAttribute('aria-pressed', 'true');
+  await expect(report).toContainText('where you stood. Share is the share of your deaths in this match.');
+  expect(await rows()).toEqual([
+    ['Palace', '3', '6', '60%'],
+    ['Connector', '1', '3', '30%'],
+    ['A Ramp', '0', '1', '10%'],
+  ]);
+
+  await side('T').click();
+  await expect(side('T')).toHaveAttribute('aria-pressed', 'true');
+  await expect(side('All')).toHaveAttribute('aria-pressed', 'false');
+  await expect(report).toContainText('your deaths in this match on T side.');
+  expect(await rows()).toEqual([['Palace', '2', '6', '100%']]);
+
+  await side('CT').click();
+  expect(await rows()).toEqual([
+    ['Connector', '1', '3', '75%'],
+    ['A Ramp', '0', '1', '25%'],
+    ['Palace', '1', '0', '0%'],
+  ]);
+});
+
+test('Callout report: no named places, and a side without kills or deaths', async ({
+  page,
+  api,
+}) => {
+  const places: PlaceStats[] = [{ place: '', side: 'T', kills: 1, deaths: 2 }];
+  const { report, side } = callouts(await openTab(page, api, matchWith({ Me: { places } })));
+  await expect(report).toContainText('No named places.');
+  await side('CT').click();
+  await expect(report).toContainText('No kills or deaths on CT side.');
+  await expect(report).not.toContainText('NaN');
 });
 
 test('Overview: trades per match and clutches over all matches', async ({ page, api }) => {
@@ -219,11 +285,14 @@ test('Overview: no trade chances and no clutches', async ({ page, api }) => {
 
 test('team play fits a phone without sideways scrolling', async ({ page, api }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  const tab = await openTab(page, api, matchWith({ Me: { clutches: [clutch()] } }, 'Me'));
-  await expect(tab.locator('table')).toHaveCount(3);
-  // My clutches are short enough to fit without scrolling their card either.
-  const mine = tab.getByRole('region', { name: 'Your clutches' });
-  expect(await mine.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(false);
+  const places = PLACES.map((p) => ({ ...p, place: p.place && `${p.place} LongPlaceName` }));
+  const tab = await openTab(page, api, matchWith({ Me: { clutches: [clutch()], places } }, 'Me'));
+  await expect(tab.locator('table')).toHaveCount(4);
+  // My clutches and callouts are short enough to fit without scrolling their cards either.
+  for (const name of ['Your clutches', 'Kills and deaths by callout']) {
+    const card = tab.getByRole('region', { name });
+    expect(await card.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(false);
+  }
   expect(await pageOverflows(page)).toBe(false);
 
   api.on('GET /api/insights', { json: insightsWithAim() });
