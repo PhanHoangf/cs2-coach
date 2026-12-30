@@ -1,8 +1,8 @@
 import { AnalyzedDeath, MatchData, Side } from '../types';
-import { analyzeDeaths } from '../analysis/death-analyzer';
 import { ALL_TAGS, DEATH_TAGS } from '../analysis/death-tags';
-import { playerStats, summarizeDeaths } from '../analysis/aggregate';
-import { collectAimSamples, hasAimData, summarizeAim } from '../analysis/aim';
+import { playerStats } from '../analysis/aggregate';
+import { collectAimSamples, summarizeAim } from '../analysis/aim';
+import { playerReport } from '../analysis/player-report';
 
 const mmss = (sec: number) => {
   const s = Math.max(0, Math.round(sec));
@@ -24,9 +24,8 @@ export function buildDigest(m: MatchData, steamId: string): string {
   if (!me) throw new Error('Player not in this match');
   const name = (s: string | null) => (s ? m.players.find((p) => p.steamId === s)?.name ?? '?' : 'world');
   const stats = playerStats(m);
-  const deaths = analyzeDeaths(m, steamId);
+  const { deaths, summary, aim } = playerReport(m, steamId);
   const deathByRound = new Map<number, AnalyzedDeath>(deaths.map((d) => [d.round, d]));
-  const summary = summarizeDeaths(deaths);
   const last = m.rounds[m.rounds.length - 1];
   const myScore = me.team === 'A' ? last.scoreA : last.scoreB;
   const theirScore = me.team === 'A' ? last.scoreB : last.scoreA;
@@ -43,8 +42,8 @@ export function buildDigest(m: MatchData, steamId: string): string {
     lines.push(`| ${s.name}${s.steamId === steamId ? ' (YOU)' : ''} | ${s.team === me.team ? 'mine' : 'enemy'} | ${s.kills} | ${s.deaths} | ${s.assists} | ${s.adr} | ${s.hsPct} | ${s.openingKills}/${s.openingDeaths} | ${s.tradedDeathPct} | ${s.utilityThrown} |`);
   }
   lines.push('');
-  if (hasAimData(m)) {
-    const own = summarizeAim([collectAimSamples(m, steamId)]).overall;
+  if (aim) {
+    const own = aim.overall;
     const all = summarizeAim(m.players.map((p) => collectAimSamples(m, p.steamId))).overall;
     const val = (v: number | null, fmt: (n: number) => string) => (v == null ? 'n/a' : fmt(v));
     const deg = (n: number) => `${n.toFixed(1)}°`;
