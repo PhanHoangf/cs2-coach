@@ -424,6 +424,7 @@ export interface InsightsResponse {
   }[];
   summary: DeathSummary;
   aim: AimBreakdown | null; // pooled raw samples over the listed demos
+  aimByMap: Record<string, AimBreakdown | null>; // the same over the demos of each map
   reanalysing: { id: string; map: string | null }[];
   noMapData: { id: string; map: string | null }[];
 }

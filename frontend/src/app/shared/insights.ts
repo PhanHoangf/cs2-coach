@@ -110,6 +110,20 @@ export function sumDeaths(summaries: DeathSummary[]): DeathSummary {
   };
 }
 
+/** What the Insights would be if the player had only played one map. */
+export function onMap(insights: InsightsResponse, map: string): InsightsResponse {
+  const here = (d: { map: string | null }) => d.map === map;
+  const demos = insights.demos.filter(here);
+  return {
+    ...insights,
+    demos,
+    summary: sumDeaths(demos.map((d) => d.summary)),
+    aim: insights.aimByMap[map] ?? null,
+    reanalysing: insights.reanalysing.filter(here),
+    noMapData: insights.noMapData.filter(here),
+  };
+}
+
 export const newestFirst = (demos: DemoInsight[]) =>
   [...demos].sort((a, b) => b.playedAt.localeCompare(a.playedAt));
 

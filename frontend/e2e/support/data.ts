@@ -361,6 +361,7 @@ export function insights(matches: number): InsightsResponse {
     demos,
     summary: summary(13 * matches),
     aim: null,
+    aimByMap: {},
     reanalysing: [],
     noMapData: [],
   };
@@ -379,6 +380,7 @@ export function insightsWithAim(): InsightsResponse {
       overall: aimMetrics(),
       byClass: { rifle: aimMetrics(), pistol: pistolMetrics() },
     },
+    aimByMap: {},
     reanalysing: [{ id: 'q', map: 'de_nuke' }],
     noMapData: [],
   };
@@ -522,6 +524,14 @@ export function richInsights(): InsightsResponse {
     demos,
     summary: total,
     aim: { overall: aimMetrics(), byClass: { rifle: aimMetrics() } },
+    aimByMap: {
+      de_mirage: { overall: aimMetrics(), byClass: {} },
+      de_inferno: {
+        overall: aimMetrics({ accuracy: { pct: 40, hits: 20, shots: 50 } }),
+        byClass: {},
+      },
+      de_nuke: null,
+    },
     reanalysing: [],
     noMapData: [],
   };

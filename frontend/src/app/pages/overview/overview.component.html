@@ -3,9 +3,14 @@
 @let bigNum = 'font-display font-bold';
 @let h2 = 'mb-3 text-lg font-bold tracking-tight';
 
-<header class="mb-7">
-  <h1 class="m-0 text-3xl font-bold tracking-tight">Player overview</h1>
-  <p class="muted mt-1 mb-0">{{ subtitle() }}</p>
+<header class="mb-7 flex flex-wrap items-end justify-between gap-4">
+  <div>
+    <h1 class="m-0 text-3xl font-bold tracking-tight">Player overview</h1>
+    <p class="muted mt-1 mb-0" aria-live="polite">{{ subtitle() }}</p>
+  </div>
+  @if (mapChips().length) {
+    <app-chip-group name="Map" [chips]="mapChips()" />
+  }
 </header>
 
 @if (failed()) {
@@ -99,31 +104,33 @@
             </div>
           }
         </div>
-        <div class="card mt-4">
-          <h3 [class]="h2">Utility by map</h3>
-          <table>
-            <thead>
-              <tr>
-                <th>Map</th>
-                <th class="num">Matches</th>
-                @for (c of utilityColumns; track c.label) {
-                  <th class="num">{{ c.label }}</th>
-                }
-              </tr>
-            </thead>
-            <tbody>
-              @for (m of byMap(); track m.map) {
+        @if (!map()) {
+          <div class="card mt-4">
+            <h3 [class]="h2">Utility by map</h3>
+            <table>
+              <thead>
                 <tr>
-                  <td>{{ m.name }}</td>
-                  <td class="num">{{ m.matches }}</td>
-                  @for (v of m.utility; track $index) {
-                    <td class="num">{{ v }}</td>
+                  <th>Map</th>
+                  <th class="num">Matches</th>
+                  @for (c of utilityColumns; track c.label) {
+                    <th class="num">{{ c.label }}</th>
                   }
                 </tr>
-              }
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                @for (m of byMap(); track m.map) {
+                  <tr>
+                    <td>{{ m.name }}</td>
+                    <td class="num">{{ m.matches }}</td>
+                    @for (v of m.utility; track $index) {
+                      <td class="num">{{ v }}</td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
       </section>
 
       <section>
@@ -141,7 +148,7 @@
           }
         </div>
         <div class="card mt-4">
-          <h3 [class]="h2">Clutches won, all matches</h3>
+          <h3 [class]="h2">Clutches won, all matches{{ map() ? ' on ' + map()!.name : '' }}</h3>
           <dl class="m-0 grid grid-cols-[repeat(auto-fit,minmax(110px,1fr))] gap-4">
             @for (c of clutchTiles(); track c.label) {
               <div class="clutch">
@@ -221,37 +228,39 @@
         }
       </section>
 
-      <section class="card">
-        <h2 [class]="h2">By map</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>Map</th>
-              <th class="num">Matches</th>
-              <th class="num">K / D</th>
-              <th class="num">ADR</th>
-              <th class="num">Untraded</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (m of byMap(); track m.map) {
+      @if (!map()) {
+        <section class="card">
+          <h2 [class]="h2">By map</h2>
+          <table>
+            <thead>
               <tr>
-                <td class="tabular-nums">{{ m.name }}</td>
-                <td class="num">{{ m.matches }}</td>
-                <td class="num">
-                  @if (m.bad) {
-                    <span class="loss">{{ m.kd }}</span>
-                  } @else {
-                    {{ m.kd }}
-                  }
-                </td>
-                <td class="num">{{ m.adr }}</td>
-                <td class="num">{{ m.untraded }}</td>
+                <th>Map</th>
+                <th class="num">Matches</th>
+                <th class="num">K / D</th>
+                <th class="num">ADR</th>
+                <th class="num">Untraded</th>
               </tr>
-            }
-          </tbody>
-        </table>
-      </section>
+            </thead>
+            <tbody>
+              @for (m of byMap(); track m.map) {
+                <tr>
+                  <td class="tabular-nums">{{ m.name }}</td>
+                  <td class="num">{{ m.matches }}</td>
+                  <td class="num">
+                    @if (m.bad) {
+                      <span class="loss">{{ m.kd }}</span>
+                    } @else {
+                      {{ m.kd }}
+                    }
+                  </td>
+                  <td class="num">{{ m.adr }}</td>
+                  <td class="num">{{ m.untraded }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </section>
+      }
 
       @if (reanalysing()) {
         <p class="muted m-0">Re-analysing: {{ reanalysing() }}</p>

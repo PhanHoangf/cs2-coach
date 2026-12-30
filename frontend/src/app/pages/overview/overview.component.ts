@@ -1,5 +1,14 @@
-import { Component, computed } from '@angular/core';
-import { byMap, DemoInsight, form, injectInsights, totals, trend } from '../../shared/insights';
+import { Component, computed, signal } from '@angular/core';
+import { Chip, ChipGroupComponent } from '../../shared/chip-group/chip-group.component';
+import {
+  byMap,
+  DemoInsight,
+  form,
+  injectInsights,
+  onMap,
+  totals,
+  trend,
+} from '../../shared/insights';
 import { prettyMap } from '../../shared/map-format';
 import { TAG_LABELS, tagHelp } from '../../shared/death-tags';
 import { clutchesByEnemies, perMatchTradeTiles, tradeHelp } from '../../shared/team-play-stats';
@@ -20,13 +29,34 @@ function change(now: number, was: number, text: (n: number) => string) {
 
 @Component({
   selector: 'app-overview',
-  imports: [AimSummaryComponent],
+  imports: [AimSummaryComponent, ChipGroupComponent],
   templateUrl: './overview.component.html',
 })
 export class OverviewComponent {
   private insights = injectInsights();
-  data = this.insights.data;
   failed = this.insights.failed;
+
+  private askedMap = signal<string | null>(null);
+  /** The map the page is about, or null for all of them. */
+  protected map = computed(() => this.byMap().find((m) => m.map === this.askedMap()) ?? null);
+  /** No chips for a player with one map, because there is nothing to choose. */
+  protected mapChips = computed((): Chip[] => {
+    const maps = this.byMap();
+    if (maps.length < 2) return [];
+    const chip = (label: string, map: string | null) => ({
+      label,
+      selected: (this.map()?.map ?? null) === map,
+      choose: () => this.askedMap.set(map),
+    });
+    return [chip('All maps', null), ...maps.map((m) => chip(`${m.name} · ${m.matches}`, m.map))];
+  });
+
+  /** The insights of the picked map. Everything on the page but the comparison of maps reads this. */
+  data = computed(() => {
+    const all = this.insights.data();
+    const map = this.map();
+    return all && map ? onMap(all, map.map) : all;
+  });
 
   /** The three most common fixable patterns. Shares are of all deaths, so they can add up to more than 100%. */
   priorities = computed(() => {
@@ -110,11 +140,11 @@ export class OverviewComponent {
 
   private totals = computed(() => totals(this.data()?.demos ?? []));
 
-  /** Per match, over every match. */
+  /** Per match, over every match shown. */
   utilityTiles = computed(() => perMatchTiles(this.totals().utility, this.totals().matches));
   tradeTiles = computed(() => perMatchTradeTiles(this.totals().trades, this.totals().matches));
 
-  /** Over every match, 1v1 to 1v5. */
+  /** Over every match shown, 1v1 to 1v5. */
   clutchTiles = computed(() => clutchesByEnemies(this.totals().clutches));
 
   tradeHelp = computed(() => {
@@ -124,9 +154,9 @@ export class OverviewComponent {
 
   protected utilityColumns = UTILITY_COLUMNS.filter((c) => c.perMatch);
 
-  /** One row per map, busiest first. */
+  /** One row per map the player has, busiest first, whichever map is picked. */
   byMap = computed(() =>
-    byMap(this.data()?.demos ?? [])
+    byMap(this.insights.data()?.demos ?? [])
       .map((m) => ({
         map: m.map,
         name: prettyMap(m.map),

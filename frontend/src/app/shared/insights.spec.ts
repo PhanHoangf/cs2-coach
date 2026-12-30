@@ -1,5 +1,11 @@
-import { DeathSummary, TradeStats, UtilityStats } from '../core/types';
-import { byMap, DemoInsight, form, sumDeaths, totals } from './insights';
+import {
+  AimBreakdown,
+  DeathSummary,
+  InsightsResponse,
+  TradeStats,
+  UtilityStats,
+} from '../core/types';
+import { byMap, DemoInsight, form, onMap, sumDeaths, totals } from './insights';
 
 const utility = (over: Partial<UtilityStats> = {}): UtilityStats => ({
   flashesThrown: 0,
@@ -82,6 +88,40 @@ describe('sumDeaths', () => {
       { bucket: '0-20s', deaths: 3 },
       { bucket: '75s+', deaths: 3 },
     ]);
+  });
+});
+
+describe('onMap', () => {
+  it('keeps the matches, summary, aim and notes of one map', () => {
+    const died = (map: string, day: number, totalDeaths: number) =>
+      demo(map, day, {
+        summary: {
+          totalDeaths,
+          tagCounts: { untraded: 1 } as DeathSummary['tagCounts'],
+          byPlace: [],
+          bySide: { T: totalDeaths, CT: 0 },
+          byTime: [],
+        },
+      });
+    const nukeAim = {} as AimBreakdown;
+    const all = {
+      steamId: 'me',
+      demos: [died('de_nuke', 1, 4), died('de_mirage', 2, 8), died('de_nuke', 3, 5)],
+      aimByMap: { de_nuke: nukeAim, de_mirage: null },
+      reanalysing: [
+        { id: 'a', map: 'de_mirage' },
+        { id: 'b', map: null },
+      ],
+      noMapData: [{ id: 'de_nuke-1', map: 'de_nuke' }],
+    } as Partial<InsightsResponse> as InsightsResponse;
+
+    const nuke = onMap(all, 'de_nuke');
+    expect(nuke.demos.map((d) => d.id)).toEqual(['de_nuke-1', 'de_nuke-3']);
+    expect(nuke.summary).toMatchObject({ totalDeaths: 9, tagCounts: { untraded: 2 } });
+    expect(nuke.aim).toBe(nukeAim);
+    expect(nuke.reanalysing).toEqual([]);
+    expect(nuke.noMapData).toEqual([{ id: 'de_nuke-1', map: 'de_nuke' }]);
+    expect(onMap(all, 'de_mirage').aim).toBeNull();
   });
 });
 

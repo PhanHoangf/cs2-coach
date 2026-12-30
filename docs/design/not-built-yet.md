@@ -9,7 +9,7 @@ The new UI from this folder is in place except for the pieces below. Each one ne
 - **Match details** keep their own tabs: Overview, Deaths, Heat map, Stats, Utility, Team play and Coach. Heat map has no mockup and reuses the look of the utility map. There is no 2D breakdown tab. Stats follows `Stats.dc.html`: five aim tiles (with "match avg"), Aim by weapon, Economy and Duels and trades. The old per-player aim table and the lobby rails were removed from this tab to match the mockup. Their code has since been deleted; Player overview still uses the aim summary.
 - **Matches** (`/matches`) follows `Matches.dc.html`: drop zone, processing queue and match history. The queue shows a real percentage only for Valve downloads. A parse shows a pulsing bar, with no percentage.
 - **Settings** (`/settings`) follows `Settings.dc.html`. The match list with Download and Retry stays below it, because the mockup has no place for those.
-- **Player overview** (`/overview`) has the orange focus card, a KPI strip (K/D and ADR show "was" against the 12 matches before) and death-pattern cards. It has no skill scores, and no map filter, because the backend pools the summary and aim stats over all matches.
+- **Player overview** (`/overview`) has the orange focus card, a KPI strip (K/D and ADR show "was" against the 12 matches before) and death-pattern cards. The map filter is a row of chips instead of the mockup's dropdown, lists only maps with a match, and is hidden for a player with one map. It narrows the whole page, and the two by-map tables disappear while a map is picked. It has no skill scores.
 
 ## Needs backend work
 
@@ -26,5 +26,4 @@ The new UI from this folder is in place except for the pieces below. Each one ne
 
 ## Needs a decision
 
-- Whether to add a map filter to Player overview. It needs the insights endpoint to take a map.
 - Whether the Today "Ask your coach" box should open a chat for the latest match.
