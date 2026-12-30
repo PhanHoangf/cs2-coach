@@ -8,11 +8,11 @@ import {
   PlayerInfo,
   PlayerRoundState,
   PlayerSnapshot,
-  Position,
   Round,
   Shot,
   Side,
   Sighting,
+  Track,
   UtilityEvent,
   UtilityType,
 } from '../types';
@@ -509,26 +509,19 @@ export function parseDemo(source: DemoSource, demoId: string, opts: ParseOptions
   }
   sightings.sort((a, b) => a.start - b.start);
 
-  // ---------- Walkable area (rough map outline) and positions ----------
-  const groundTicks: number[] = [];
-  const positionRound = new Map<number, number>();
+  // ---------- Walkable area (rough map outline) and tracks ----------
+  const sampleAt = new Map<number, { round: number; index: number }>();
   roundSkeleton.forEach((r, i) => {
-    for (let t = r.startTick; t <= r.endTick; t += TICK_RATE / 2) {
-      groundTicks.push(t);
-      if ((t - r.startTick) % (POSITION_STEP_SEC * TICK_RATE) === 0) positionRound.set(t, i + 1);
+    const step = POSITION_STEP_SEC * TICK_RATE;
+    for (let index = 0; r.startTick + index * step <= r.endTick; index++) {
+      sampleAt.set(r.startTick + index * step, { round: i + 1, index });
     }
   });
-  const groundRows = groundTicks.length
-    ? source.ticks(['X', 'Y', 'Z', 'is_alive', 'team_num'], groundTicks)
+  const groundRows = sampleAt.size
+    ? source.ticks(['X', 'Y', 'Z', 'yaw', 'is_alive', 'team_num'], [...sampleAt.keys()])
     : [];
   const walkable = buildWalkable(groundRows);
-  const positions: Position[] = [];
-  for (const r of groundRows) {
-    const round = positionRound.get(r.tick);
-    const player = sid(r.steamid);
-    if (!round || !player || !r.is_alive || !sideFromTeamNum(r.team_num)) continue;
-    positions.push({ round, player, x: Math.round(num(r.X)), y: Math.round(num(r.Y)), z: Math.round(num(r.Z)) });
-  }
+  const tracks = buildTracks(groundRows, sampleAt);
 
   const players: PlayerInfo[] = [...teamOf.entries()].map(([steamId, team]) => ({ steamId, name: names.get(steamId) ?? '?', team }));
 
@@ -548,10 +541,35 @@ export function parseDemo(source: DemoSource, demoId: string, opts: ParseOptions
     shots,
     utility,
     detonations,
-    positions,
+    tracks,
     walkable: walkable.points,
     bounds: walkable.bounds,
   };
+}
+
+/**
+ * Joins the samples of each living player into tracks, in the order they start. A new round and a
+ * sample the player wasn't alive in start a new track. The rows must be in tick order.
+ */
+function buildTracks(rows: Row[], sampleAt: Map<number, { round: number; index: number }>): Track[] {
+  const tracks: Track[] = [];
+  const latest = new Map<string, Track>();
+  for (const r of rows) {
+    const sample = sampleAt.get(r.tick);
+    const player = sid(r.steamid);
+    if (!sample || !player || !r.is_alive || !sideFromTeamNum(r.team_num)) continue;
+    let track = latest.get(player);
+    if (track?.round !== sample.round || track.start + track.x.length !== sample.index) {
+      track = { round: sample.round, player, start: sample.index, x: [], y: [], z: [], yaw: [] };
+      latest.set(player, track);
+      tracks.push(track);
+    }
+    track.x.push(Math.round(num(r.X)));
+    track.y.push(Math.round(num(r.Y)));
+    track.z.push(Math.round(num(r.Z)));
+    track.yaw.push(Math.round(num(r.yaw)));
+  }
+  return tracks;
 }
 
 const CELL = 48;

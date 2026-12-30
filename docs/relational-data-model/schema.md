@@ -2,7 +2,7 @@
 
 Status: Implemented (phase 1 = sections 1-3, phase 2 = section 4)
 Design: ./design.md
-Last updated: 2026-12-29
+Last updated: 2026-12-30
 
 All tables are in the app schema (`DATABASE_SCHEMA`, default `public`). Every column has an explicit type. "NN" means `NOT NULL`. "PK" means primary key, "FK" a foreign key, and every FK uses `ON DELETE CASCADE` unless noted. Domain types: `DemoMeta` (`backend/src/demos/demos.service.ts`), `SteamState`/`StoredValveMatch` (`backend/src/steam/state/steam-store.ts`), `CoachState` (`backend/src/coach/coach-store.ts`, new) and `MatchData` (`backend/src/types.ts`).
 
@@ -30,7 +30,7 @@ erDiagram
   parsed_matches ||--o{ detonations : ""
   parsed_matches ||--o{ sightings : ""
   parsed_matches ||--o{ shots : ""
-  parsed_matches ||--o{ positions : ""
+  parsed_matches ||--o{ tracks : ""
 ```
 
 ## Enum types
@@ -224,8 +224,8 @@ Every child table has `demo_id text` and an FK → `parsed_matches.demo_id`. Tic
 ### `shots` (`shots[]`), PK (`demo_id`, `ordinal`)
 `tick integer NN`, `round integer NN`, `shooter text NN`, `weapon text NN`, `speed integer NN`, `pitch double precision NN`, `yaw double precision NN` (0.1°), `ducked boolean NN`.
 
-### `positions` (`ParsedDemo.positions[]`), PK (`demo_id`, `ordinal`)
-`round integer NN`, `player text NN`, `x integer NN`, `y integer NN`, `z integer NN`. One row per living player per second, from freeze end until they die or the round ends, about 7,500 to 13,000 rows per match. Not part of `MatchData`: `loadPositions` reads one player's rows on demand. Added by the migration `1766900000000-positions`.
+### `tracks` (`ParsedDemo.tracks[]`), PK (`demo_id`, `ordinal`)
+`round integer NN`, `player text NN`, `start integer NN`, `x integer[] NN`, `y integer[] NN`, `z integer[] NN`, `yaw integer[] NN` (degrees, rounded). One row per player per round, sampled four times a second (`POSITION_STEP_SEC`) from freeze end until they die or the round ends. The four arrays are equally long, and element i is sample `start + i`. A gap, when the player was not alive, starts a new row. About 200 rows for a match of 20 rounds. Not part of `MatchData`: `loadTracks` reads one player (heat map) or one round (replay) on demand. Added by the migration `1767000000000-tracks`, which dropped its predecessor `positions` (one row per sample).
 
 ## Example queries
 
@@ -291,5 +291,5 @@ UNION ALL SELECT 'kill_snapshots', count(*) FROM kill_snapshots WHERE demo_id = 
 UNION ALL SELECT 'hurts', count(*) FROM hurts WHERE demo_id = :demo
 UNION ALL SELECT 'shots', count(*) FROM shots WHERE demo_id = :demo
 UNION ALL SELECT 'sightings', count(*) FROM sightings WHERE demo_id = :demo
-UNION ALL SELECT 'positions', count(*) FROM positions WHERE demo_id = :demo;
+UNION ALL SELECT 'tracks', count(*) FROM tracks WHERE demo_id = :demo;
 ```

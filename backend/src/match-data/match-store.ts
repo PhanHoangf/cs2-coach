@@ -10,11 +10,11 @@ import {
   KillSnapshotRow,
   MatchPlayerRow,
   ParsedMatchRow,
-  PositionRow,
   RoundPlayerRow,
   RoundRow,
   ShotRow,
   SightingRow,
+  TrackRow,
   UtilityEventRow,
 } from './match-entities';
 import type {
@@ -26,10 +26,10 @@ import type {
   PlayerInfo,
   PlayerRoundState,
   PlayerSnapshot,
-  Position,
   Round,
   Shot,
   Sighting,
+  Track,
   UtilityEvent,
 } from '../types';
 
@@ -72,7 +72,7 @@ export interface SightingColumns extends ChildKey, Omit<Sighting, 'start' | 'end
   endTick: number;
 }
 export interface ShotColumns extends ChildKey, Shot {}
-export interface PositionColumns extends ChildKey, Position {}
+export interface TrackColumns extends ChildKey, Track {}
 
 export interface MatchRows {
   parsed: ParsedColumns;
@@ -319,13 +319,13 @@ async function insertRows(
 }
 
 /**
- * Replaces the stored match of `data.demoId` and where its players were. Call it inside a
+ * Replaces the stored match of `data.demoId` and how its players moved. Call it inside a
  * transaction.
  */
 export async function saveMatch(
   em: EntityManager,
   data: MatchData,
-  positions: Position[] = [],
+  tracks: Track[] = [],
 ): Promise<void> {
   const rows = matchToRows(data);
   // The child rows go with the parent (cascade).
@@ -345,8 +345,8 @@ export async function saveMatch(
   await insertRows(em, ShotRow, rows.shots);
   await insertRows(
     em,
-    PositionRow,
-    positions.map((p, ordinal) => ({ demoId: data.demoId, ordinal, ...p })),
+    TrackRow,
+    tracks.map((t, ordinal) => ({ demoId: data.demoId, ordinal, ...t })),
   );
 }
 
@@ -387,15 +387,15 @@ export function loadMatch(manager: EntityManager, id: string): Promise<MatchData
   });
 }
 
-/** Where one player was in a stored match, in time order. */
-export function loadPositions(
+/** How one player moved in a stored match, or everyone in one of its rounds, in time order. */
+export function loadTracks(
   manager: EntityManager,
   demoId: string,
-  player: string,
-): Promise<Omit<Position, 'player'>[]> {
-  return manager.getRepository(PositionRow).find({
-    select: { round: true, x: true, y: true, z: true },
-    where: { demoId, player },
+  of: { player: string } | { round: number },
+): Promise<Track[]> {
+  return manager.getRepository(TrackRow).find({
+    select: { round: true, player: true, start: true, x: true, y: true, z: true, yaw: true },
+    where: { demoId, ...of },
     order: { ordinal: 'ASC' },
   });
 }

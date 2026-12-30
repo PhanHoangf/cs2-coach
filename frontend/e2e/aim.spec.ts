@@ -34,6 +34,7 @@ test('TS-207: Aim tab shows six aim stats', async ({ page, api }) => {
     'Overview',
     'My deaths',
     'Heat map',
+    '2D breakdown',
     'Stats',
     'Utility',
     'Team play',

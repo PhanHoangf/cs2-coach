@@ -8,11 +8,12 @@ import { RoundReportComponent } from './round-report/round-report.component';
 import { DeathsTabComponent } from './deaths-tab/deaths-tab.component';
 import { CoachTabComponent } from './coach-tab/coach-tab.component';
 import { HeatmapTabComponent } from './heatmap-tab/heatmap-tab.component';
+import { ReplayTabComponent } from './replay-tab/replay-tab.component';
 import { AimTabComponent } from './aim-tab/aim-tab.component';
 import { UtilityTabComponent } from './utility-tab/utility-tab.component';
 import { TeamPlayTabComponent } from './team-play-tab/team-play-tab.component';
 
-type Tab = 'overview' | 'deaths' | 'heatmap' | 'aim' | 'utility' | 'team' | 'coach';
+type Tab = 'overview' | 'deaths' | 'heatmap' | 'replay' | 'aim' | 'utility' | 'team' | 'coach';
 
 /** Equipment value that fills the buy bar under a round, in dollars. */
 const MAX_BUY = 5500;
@@ -25,6 +26,7 @@ const MAX_BUY = 5500;
     DeathsTabComponent,
     CoachTabComponent,
     HeatmapTabComponent,
+    ReplayTabComponent,
     AimTabComponent,
     UtilityTabComponent,
     TeamPlayTabComponent,

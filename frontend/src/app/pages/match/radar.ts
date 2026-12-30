@@ -1,5 +1,5 @@
 import { Signal, signal } from '@angular/core';
-import { RadarView } from '../../core/types';
+import { MatchOverview, RadarView } from '../../core/types';
 
 /** Width and height of every radar image, in image pixels. */
 const RADAR_PX = 1024;
@@ -30,6 +30,26 @@ export function radarProjection(radar: RadarView, px: number) {
   return {
     tx: (x: number) => (x - radar.x) * k,
     ty: (y: number) => (radar.y - y) * k, // world Y is up
+    /** Pixels per world unit. */
+    scale: k,
+  };
+}
+
+/** World position -> pixel on a square canvas of `px` that shows the whole `bounds` with `pad` around it. */
+export function boundsProjection(
+  { minX, maxX, minY, maxY }: MatchOverview['bounds'],
+  px: number,
+  pad: number,
+) {
+  const span = Math.max(maxX - minX, maxY - minY) || 1;
+  const scale = (px - pad * 2) / span;
+  const offX = pad + ((span - (maxX - minX)) * scale) / 2;
+  const offY = pad + ((span - (maxY - minY)) * scale) / 2;
+  return {
+    tx: (x: number) => offX + (x - minX) * scale,
+    ty: (y: number) => offY + (maxY - y) * scale, // world Y is up
+    /** Pixels per world unit. */
+    scale,
   };
 }
 

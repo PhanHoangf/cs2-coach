@@ -39,7 +39,6 @@ Canvas: https://claude.ai/artifact/GDN8cwsx1VSXDBiCesjJZi
 
 Ask before building any of these, and don't show made-up data in the app:
 
-- 2D replay movement (the parser stores positions only at deaths; needs a parser change and a `MATCH_DATA_VERSION` bump)
 - Skill scores out of 100 (need formulas)
 - Drills and goals (need storage and checking)
 - Per-death coach notes (more Claude usage)

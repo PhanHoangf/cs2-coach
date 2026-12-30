@@ -86,6 +86,9 @@ test('TS-205: /aim controller and insights', async () => {
   assert.deepEqual(r.aim?.overall.accuracy, own.accuracy);
   assert.deepEqual(r.aim?.overall.accuracy, { hits: 3, shots: 10, pct: 30 });
   assert.equal(r.aim?.overall.headAccuracy.hits, 33);
+  assert.deepEqual(Object.keys(r.aimByMap), ['de_inferno', 'de_nuke']);
+  assert.deepEqual(r.aimByMap.de_inferno, summarizeAim([collectAimSamples(a, ME)]));
+  assert.deepEqual(r.aimByMap.de_nuke, summarizeAim([collectAimSamples(b, ME)]));
   assert.deepEqual(r.reanalysing, [{ id: 'q', map: 'de_inferno' }]);
   assert.ok(r.summary);
 
@@ -93,6 +96,7 @@ test('TS-205: /aim controller and insights', async () => {
     asService({ readyIds: () => [], match: async () => matches.a, meta: () => ({}), list: () => [] }),
   ).insights(ME);
   assert.equal(none.aim, null);
+  assert.deepEqual(none.aimByMap, {});
   assert.deepEqual(none.demos, []);
   assert.deepEqual(none.noMapData, []);
 });

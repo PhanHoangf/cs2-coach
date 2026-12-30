@@ -71,5 +71,13 @@ _Avoid_: Throw, detonation (that is the parser's record of it)
 Where the **Viewed Player** spent their time alive in one match, brighter where they stayed longer.
 _Avoid_: Death map (that shows one death)
 
+**2D Breakdown**:
+One round played back from above: where every player was and looked at each moment, with the kills and **Landings**.
+_Avoid_: Film, 2D replay (a Valve replay is the demo file)
+
+**Track**:
+How one player moved in one round while alive, as evenly spaced samples of place and view angle.
+_Avoid_: Path, positions (those are the **Heat Map**'s, one per second)
+
 **Callout**:
 A named place on a map, as the demo gives it.

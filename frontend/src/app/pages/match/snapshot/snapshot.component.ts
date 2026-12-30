@@ -1,6 +1,6 @@
 import { Component, ElementRef, effect, input, viewChild } from '@angular/core';
 import { PlayerSnapshot, RadarView } from '../../../core/types';
-import { onLowerLevel, radarImage, radarProjection } from '../radar';
+import { boundsProjection, onLowerLevel, radarImage, radarProjection } from '../radar';
 
 /**
  * Top-down freeze frame of everyone's position at the moment of a death.
@@ -59,15 +59,9 @@ export class SnapshotComponent {
       ({ tx, ty } = radarProjection(radar, px));
       ctx.drawImage(radarImg, 0, 0, px, px);
     } else {
-      const b = this.bounds();
-      const pad = 14;
-      const span = Math.max(b.maxX - b.minX, b.maxY - b.minY) || 1;
-      const scale = (px - pad * 2) / span;
-      const offX = pad + ((span - (b.maxX - b.minX)) * scale) / 2;
-      const offY = pad + ((span - (b.maxY - b.minY)) * scale) / 2;
-      tx = (x) => offX + (x - b.minX) * scale;
-      ty = (y) => offY + (b.maxY - y) * scale; // world Y is up
-      this.drawOutline(ctx, tx, ty, scale);
+      const outline = boundsProjection(this.bounds(), px, 14);
+      ({ tx, ty } = outline);
+      this.drawOutline(ctx, tx, ty, outline.scale);
     }
     const stageLower = lowerOf(victimZ);
 

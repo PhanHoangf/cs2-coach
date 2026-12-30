@@ -24,6 +24,8 @@ test('TS-43: Insights for two matches on one map', async ({ page, api }) => {
   api.on('GET /api/insights', { json: insights(2) });
   await page.goto('/overview');
   await expect(page.getByText('2 matches, 26 deaths')).toBeVisible();
+  // One map: nothing to filter by.
+  await expect(page.getByRole('group', { name: 'Map', exact: true })).toHaveCount(0);
   const first = page.locator('.prio').first();
   await expect(first).toContainText('Untraded');
   await expect(first).toContainText('100%');
@@ -111,6 +113,52 @@ test('Insights: sections in order, priorities, trend and map table', async ({ pa
   for (const name of ['Why you die', 'Where you die', 'When you die', 'Per match']) {
     await expect(page.getByRole('heading', { name, exact: true })).toHaveCount(0);
   }
+});
+
+test('Insights: a picked map narrows the whole page to its matches', async ({ page, api }) => {
+  const data = richInsights();
+  data.reanalysing = [
+    { id: 'q1', map: 'de_inferno' },
+    { id: 'q2', map: 'de_mirage' },
+  ];
+  data.noMapData = [{ id: 'demo3', map: 'de_nuke' }];
+  api.auth(signedIn());
+  api.on('GET /api/insights', { json: data });
+  await page.goto('/overview');
+  const maps = page.getByRole('group', { name: 'Map', exact: true });
+  await expect(maps.getByRole('button')).toHaveText([
+    'All maps',
+    'Mirage · 8',
+    'Inferno · 4',
+    'Nuke · 2',
+  ]);
+  await expect(maps.locator('[aria-pressed=true]')).toHaveText('All maps');
+  const accuracy = page.locator('.stat', { has: page.getByText('Accuracy', { exact: true }) });
+  await expect(page.getByText('Re-analysing: Inferno, Mirage')).toBeVisible();
+  await expect(page.getByText(LEFT_OUT_ONE)).toBeVisible();
+
+  await maps.getByRole('button', { name: 'Inferno · 4' }).click();
+  await expect(maps.locator('[aria-pressed=true]')).toHaveText('Inferno · 4');
+  await expect(page.getByText('4 matches, 40 deaths')).toBeVisible();
+  // Untraded: 5 of 10 deaths in the two early Inferno matches, 3 of 10 in the two late ones.
+  await expect(page.locator('.prio').first()).toContainText('Untraded');
+  await expect(page.locator('.prio').first()).toContainText('16 deaths');
+  await expect(accuracy).toContainText('20 of 50 shots');
+  await expect(page.getByText('K / D, last 4 matches')).toBeVisible();
+  await expect(page.getByText('Re-analysing: Inferno', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Sight-based aim stats leave out/)).toHaveCount(0);
+  await expect(page.getByText('Clutches won, all matches on Inferno')).toBeVisible();
+  // One map leaves nothing to compare.
+  await expect(page.getByRole('heading', { name: /by map$/i })).toHaveCount(0);
+
+  await maps.getByRole('button', { name: 'Nuke · 2' }).click();
+  await expect(accuracy).toContainText('not enough data');
+  await expect(page.getByText(LEFT_OUT_ONE)).toBeVisible();
+
+  await maps.getByRole('button', { name: 'All maps' }).click();
+  await expect(page.getByText(/14 matches, 140 deaths/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: /by map$/i })).toHaveCount(2);
+  expect(api.calls.filter((c) => c.startsWith('GET /api/insights'))).toHaveLength(1);
 });
 
 test('Insights: the trend title follows the priority-1 tag', async ({ page, api }) => {

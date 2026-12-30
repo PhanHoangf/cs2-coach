@@ -10,6 +10,7 @@ Review your CS2 demos without starting the game:
 - **Team play**: how often you trade a teammate's death, how often a close one goes untraded, and your clutches, on the match page (Team play tab, with every player) and over all matches on the Player overview page.
 - **Map briefing** (Today page): what to read before you queue a map you have played: rounds won there, your weaker side, the callouts where you die and kill most, and your most common mistake.
 - **Heat map** (match page, Heat map tab): where you spent your time alive in the match, on the map's radar image, with filters for side and level.
+- **2D breakdown** (match page, 2D breakdown tab): any round played back from above, with where everyone was and looked, the grenades that landed and the kills to jump to.
 - **Utility map** (match page, Utility tab): where your grenades landed in the match, on the map's radar image, with filters for side, grenade type and level.
 - **AI coach**: Claude reads the match from your point of view and writes a game-sense review that cites round numbers. You can ask follow-up questions.
 - **Insights**: your death patterns across every demo you've added.
