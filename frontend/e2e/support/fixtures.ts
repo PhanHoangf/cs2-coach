@@ -15,7 +15,10 @@ export class FakeApi {
   readonly problems: string[] = [];
   /** When true, every call fails as if the backend were stopped. */
   down = false;
-  private handlers = new Map<string, Handler>([['GET /api/valve/status', { json: valveStatus() }]]);
+  private handlers = new Map<string, Handler>([
+    ['GET /api/valve/status', { json: valveStatus() }],
+    ['GET /api/demos', { json: [] }],
+  ]);
   private expectedStatuses = new Set<number>();
 
   on(key: string, handler: Handler) {

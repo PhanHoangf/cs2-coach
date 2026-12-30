@@ -23,7 +23,7 @@ Frontend (Angular 22, run from `frontend/`):
 - `npm start` starts `ng serve` on http://localhost:4310 and proxies `/api` to `:3100` via `proxy.conf.json`.
 - `npm run build` runs a production build.
 - `npm run e2e` runs the Playwright UI tests in `e2e/`. It starts its own dev server on port 4311 and uses the installed Chrome. One test: `npm run e2e -- -g "TS-42"`. `npm run e2e:typecheck` typechecks them.
-- `angular.json` has no test target, so `npm test` won't work.
+- `npm test` runs the unit tests (`src/**/*.spec.ts`, Vitest through `ng test`).
 - Prettier config: `.prettierrc` (100 cols, single quotes).
 
 Environment: the AI coach needs `ANTHROPIC_API_KEY` in `backend/.env`, loaded by `main.ts` through `process.loadEnvFile`. `STEAM_API_KEY` is needed for Valve matches, `APP_ORIGIN` (default `http://localhost:4310`) is the browser origin the guard allows, and `HOST` (default `127.0.0.1`) is the bind address. `DATABASE_URL` (required) and `DATABASE_SCHEMA` (optional, default `public`) select the PostgreSQL database, `STEAM_SECRET_KEY` (required, 32 random bytes in base64) encrypts the stored Steam login, and `TEST_DATABASE_URL` is the database the tests use. `DATA_DIR` and `PORT` can override the defaults. `CS2_DIR` (optional) is the CS2 install folder, read only by `maps:setup`/`maps:status` through `cs2Dir()` in `config/env.ts` to record and compare the game version. **Read env vars at call time** (inside the function, through `backend/src/config/env.ts`), never at module load, so tests and a changed `.env` behave.
@@ -50,13 +50,15 @@ Environment: the AI coach needs `ANTHROPIC_API_KEY` in `backend/.env`, loaded by
 - **"Me" resolution:** `deaths`, `aim`, `insights` and the coach endpoints take an optional `steamId` (a per-view override for a demo the user isn't in) and otherwise use the signed-in account, which `settings.json` mirrors. Without a sign-in the guard answers 401.
 - **Frontend auth:** `ApiService.auth` (signal) and `me` (computed) hold the signed-in account, and `authInterceptor` handles 401 answers. Lazy routes: one folder per page in `pages/`, named after its route.
 
+**Frontend modules** (terms: `GLOSSARY.md`, decisions: `docs/frontend-deepening/design.md`): `shared/insights.ts` loads and calculates Insights, `shared/viewed-player.ts` says who a match is read for and puts their score first, `core/activity.ts` loads the demo list and Valve status and polls while the backend is busy, `shared/aim-stats.ts` describes each aim stat once, and `shared/death-tags.ts` words the Death Tags. Keyed loads use `resource()`. Game rules (thresholds, buy sizes) live in the backend (`analysis/game-rules.ts`) and are sent with the data as `rules`; don't copy them into the frontend.
+
 **Shared types are duplicated by hand.** `backend/src/types.ts` is the source of truth, and `frontend/src/app/core/types.ts` is a manual copy. Update both together.
 
 ## Testing approach
 
 Backend tests sit in `backend/test/<area>/`, mirroring `src/`. `test/analysis/analyzer.test.ts` builds small synthetic `MatchData` objects with the helpers `kill()`, `snap()` and `match()` and checks which tags result. To test a new heuristic, add a case built with those helpers. Tests don't need real demo files. `test/parser/los.test.ts` builds synthetic map geometry with `writeMesh` (no real meshes needed). The other files (`coach`, `demos`, `steam`, `valve`, `storage`) cover the rest of the backend. Any test that touches storage must use `test/helpers/temp-data-dir.ts` so `data/` is never touched. Any test that touches the database imports `test/helpers/temp-database.ts`, which creates a throwaway schema in `TEST_DATABASE_URL` for the process (never `DATABASE_URL`) and drops it afterwards. It exports `resetDb()` (empty the tables between tests), `freshSchemaEnv()` (a new schema and the env for a spawned child backend) and `testDb()`. `test/helpers/fail-writes.ts` has `failWrites()` to make database writes fail. A spawned child process must get `DATABASE_URL`, `DATABASE_SCHEMA`, `STEAM_SECRET_KEY` and `DATA_DIR` set explicitly.
 
-`frontend/e2e/` tests the UI with every `/api` call faked in the browser, so no backend runs and `data/` is never touched. Import `test` from `e2e/support/fixtures.ts`: it fails on console errors, unexpected HTTP errors and API calls with no fake answer. `FakeApi` answers `GET /api/valve/status` by default, and a spec can replace it with `api.on`. Sample data is in `e2e/support/data.ts`. Prefer these tests over driving Chrome by hand, which uses far more tokens.
+`frontend/e2e/` tests the UI with every `/api` call faked in the browser, so no backend runs and `data/` is never touched. Import `test` from `e2e/support/fixtures.ts`: it fails on console errors, unexpected HTTP errors and API calls with no fake answer. `FakeApi` answers `GET /api/valve/status` and `GET /api/demos` by default, and a spec can replace it with `api.on`. Sample data is in `e2e/support/data.ts`. Prefer these tests over driving Chrome by hand, which uses far more tokens.
 
 ## Writing code
 

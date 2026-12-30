@@ -1,3 +1,4 @@
+import { GAME_RULES } from '../analysis/game-rules';
 import * as fs from 'fs';
 import { BadRequestException, Controller, Delete, Get, Header, Injectable, NotFoundException, Param, PipeTransform, Post, Query, StreamableFile, UploadedFiles, UseInterceptors } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
@@ -60,6 +61,7 @@ export class DemosController {
     const m = await this.demos.match(id);
     return {
       meta,
+      rules: GAME_RULES,
       map: m.map,
       players: m.players,
       rounds: m.rounds.map(({ players, ...r }) => ({ ...r, players })),
@@ -85,7 +87,7 @@ export class DemosController {
   async deaths(@Param('id', DemoIdPipe) id: string, @Query('steamId', ResolvePlayerPipe) sid: string) {
     const m = await this.demos.match(id);
     const deaths = analyzeDeaths(m, sid);
-    return { steamId: sid, deaths, summary: summarizeDeaths(deaths) };
+    return { steamId: sid, deaths, summary: summarizeDeaths(deaths), rules: GAME_RULES };
   }
 
   /** Aim and mechanics for every player of one demo, plus the match-wide figures. */
@@ -131,6 +133,6 @@ export class DemosController {
         reanalysing.push({ id: meta.id, map: meta.map ?? null });
       }
     }
-    return { steamId: sid, demos: perDemo, ...pooledReport(reports), reanalysing, noMapData };
+    return { steamId: sid, rules: GAME_RULES, demos: perDemo, ...pooledReport(reports), reanalysing, noMapData };
   }
 }

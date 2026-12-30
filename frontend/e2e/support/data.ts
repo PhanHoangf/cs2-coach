@@ -1,7 +1,13 @@
 import type {
-  AimMetrics, AimResponse, AuthStatus, DeathsResponse, DeathSummary, DeathTag, DemoMeta, InsightsResponse, MatchOverview, PlayerInfo, PlayerSnapshot, PlayerStats, ValveStatus,
+  AimMetrics, AimResponse, AuthStatus, DeathsResponse, DeathSummary, DeathTag, DemoMeta, GameRules, InsightsResponse, MatchOverview, PlayerInfo, PlayerSnapshot, PlayerStats, ValveStatus,
 } from '../../src/app/core/types';
-import { TAG_LABELS } from '../../src/app/core/types';
+import { TAG_LABELS } from '../../src/app/shared/death-tags';
+
+export const rules: GameRules = {
+  tradeWindowSec: 5, isolatedDist: 900, crossfireWindowSec: 3, flashWindowSec: 2, earlySec: 20,
+  lateRemainingSec: 15, roundLengthSec: 115, movingSpeed: 110, stillSpeed: 60, unusedUtilMin: 2,
+  ecoRatio: 2, ecoMinValue: 2500, forceBuyMin: 1500, fullBuyMin: 4000, coachTeamFullBuyMin: 3500,
+};
 
 export const DEMO_ID = '3a064b52e02dbaab';
 export const ME = '76561198000000001';
@@ -36,6 +42,7 @@ const stats = (p: PlayerInfo): PlayerStats => ({
 export function match(over: Partial<DemoMeta> = {}): MatchOverview {
   const meta = demo(over);
   return {
+    rules,
     meta, map: 'de_mirage', players, stats: players.map(stats), kills: [],
     rounds: [{
       number: 1, startTick: 0, endTick: 1000, winnerSide: 'CT', winnerTeam: 'A', reason: 'ct_killed',
@@ -67,7 +74,7 @@ export function deaths(steamId: string, over: Partial<DeathsResponse['deaths'][n
   const killer = players.find((p) => p.name === 'Al')!;
   const victim = players.find((p) => p.steamId === steamId)!;
   return {
-    steamId, summary: summary(1),
+    rules, steamId, summary: summary(1),
     deaths: [{
       round: 1, tick: 500, side: 'T', timeIntoRound: 15, place: 'Palace', killerName: 'Al', killerWeapon: 'ak47', myWeapon: 'glock',
       tags: ['untraded'], flags: ['headshot'], teammatesAlive: 1, enemiesAlive: 2, nearestTeammateDist: 300,
@@ -151,7 +158,7 @@ export function insights(matches: number): InsightsResponse {
     id: `demo${i}`, map: 'de_mirage', playedAt: '2026-12-01T10:00:00.000Z', deaths: 13, kills: 10, adr: 80, summary: summary(13),
     aim: emptyMetrics(), mapData: true,
   }));
-  return { steamId: ME, demos, summary: summary(13 * matches), aim: null, reanalysing: [], noMapData: [] };
+  return { rules, steamId: ME, demos, summary: summary(13 * matches), aim: null, reanalysing: [], noMapData: [] };
 }
 
 export function insightsWithAim(): InsightsResponse {
@@ -240,7 +247,7 @@ export function richInsights(): InsightsResponse {
   }
   total.byPlace.sort((a, b) => b.deaths - a.deaths);
   return {
-    steamId: ME, demos, summary: total, aim: { overall: aimMetrics(), byClass: { rifle: aimMetrics() } }, reanalysing: [], noMapData: [],
+    rules, steamId: ME, demos, summary: total, aim: { overall: aimMetrics(), byClass: { rifle: aimMetrics() } }, reanalysing: [], noMapData: [],
   };
 }
 

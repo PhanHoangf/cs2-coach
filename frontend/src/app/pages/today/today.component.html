@@ -25,7 +25,7 @@
                 {{ labels[f.tag] }}
               </p>
               <p class="mt-4 mb-1 max-w-md text-base font-semibold">{{ f.headline }}.</p>
-              <p class="m-0 max-w-md text-base">{{ help[f.tag] }}.</p>
+              <p class="m-0 max-w-md text-base">{{ help()![f.tag] }}.</p>
               @if (f.where) {
                 <p class="mt-1 mb-0 max-w-md text-base">{{ f.where }}</p>
               }

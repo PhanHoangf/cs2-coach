@@ -144,7 +144,7 @@ test('TS-212: Insights where every demo has no map data', async ({ page, api }) 
     'Crosshair placement', 'Time to damage', 'Accuracy (enemy spotted)', 'Spray accuracy', 'Headshot accuracy', 'Counter-strafing',
   ]);
   for (const i of [0, 1, 2, 3, 5]) await expect(aim.locator('dd').nth(i)).toHaveText(/^–/);
-  await expect(aim.locator('dd').nth(4)).toContainText('18 %, 13 / 71 hits');
+  await expect(aim.locator('dd').nth(4)).toContainText('18%, 13 / 71 hits');
   await expect(page.getByText(LEFT_OUT_ALL)).toBeVisible();
 });
 
@@ -155,4 +155,12 @@ test('TS-138: Insights with no ready demos but some re-analysing', async ({ page
   await expect(page.getByText('No parsed demos with you in them yet')).toBeVisible();
   await expect(page.getByText('Re-analysing: Nuke')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Aim', exact: true })).toHaveCount(0);
+});
+
+test('Insights: a failed load says so', async ({ page, api }) => {
+  api.auth(signedIn());
+  api.expectStatus(500);
+  api.on('GET /api/insights', { status: 500, json: {} });
+  await page.goto('/overview');
+  await expect(page.getByRole('alert')).toHaveText(/Could not load your matches/);
 });

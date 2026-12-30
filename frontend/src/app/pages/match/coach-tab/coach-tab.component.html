@@ -17,8 +17,8 @@
   <div class="card intro max-w-[62ch]">
     <h2>AI match review</h2>
     <p class="muted">
-      Claude reads the whole match from {{ whose() }} point of view (every round,
-      {{ whose() }} deaths and their tags, economy, utility, trades) and writes a review focused on
+      Claude reads the whole match from {{ viewed().possessive }} point of view (every round,
+      {{ viewed().possessive }} deaths and their tags, economy, utility, trades) and writes a review focused on
       game sense, citing round numbers. Then you can ask follow-up questions.
     </p>
     <button class="primary mt-1.5" [disabled]="busy()" (click)="generate()">Generate review</button>
@@ -42,7 +42,7 @@
         }
       </div>
       @if (streaming() === 'report' && !report()) {
-        <p class="muted">Watching {{ viewedName() ? 'the' : 'your' }} match… this takes a minute.</p>
+        <p class="muted">Watching {{ viewed().isYou ? 'your' : 'the' }} match… this takes a minute.</p>
       }
       <div class="markdown" [innerHTML]="html(report())" (click)="onText($event)"></div>
     </div>
@@ -88,7 +88,7 @@
               [(ngModel)]="question"
               name="q"
               [placeholder]="
-                'Ask the coach, e.g. what should ' + (viewedName() ?? 'I') + ' have done in round 14?'
+                'Ask the coach, e.g. what should ' + (viewed().isYou ? 'I' : viewed().name) + ' have done in round 14?'
               "
             />
             <button class="primary" [disabled]="!question.trim()">Ask</button>

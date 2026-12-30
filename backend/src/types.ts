@@ -1,4 +1,4 @@
-// Shared data model. The frontend keeps a copy in frontend/src/app/types.ts.
+// Shared data model. The frontend keeps a copy in frontend/src/app/core/types.ts.
 
 export type Side = 'T' | 'CT';
 
@@ -166,6 +166,7 @@ export interface AimResponse {
 }
 
 export interface InsightsResponse {
+  rules: GameRules;
   steamId: string;
   demos: {
     id: string;
@@ -305,4 +306,23 @@ export interface ConnectStatus {
   qrUrl?: string; // only while waiting/scanned
   expiresAt?: string;
   error?: string;
+}
+
+/** Thresholds and buy sizes, owned by the backend (`analysis/game-rules.ts`). */
+export interface GameRules {
+  tradeWindowSec: number;
+  isolatedDist: number;
+  crossfireWindowSec: number;
+  flashWindowSec: number;
+  earlySec: number;
+  lateRemainingSec: number;
+  roundLengthSec: number;
+  movingSpeed: number;
+  stillSpeed: number;
+  unusedUtilMin: number;
+  ecoRatio: number;
+  ecoMinValue: number;
+  forceBuyMin: number;
+  fullBuyMin: number;
+  coachTeamFullBuyMin: number;
 }

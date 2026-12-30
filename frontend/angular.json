@@ -102,6 +102,14 @@
             "proxyConfig": "proxy.conf.json",
             "port": 4310
           }
+        },
+        "test": {
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "tsConfig": "tsconfig.spec.json",
+            "runner": "vitest",
+            "watch": false
+          }
         }
       }
     }

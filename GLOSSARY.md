@@ -4,6 +4,18 @@ A local reviewer of CS2 demos: it parses a match and coaches one of its players 
 
 ## Language
 
+### Insights
+
+**Insights**:
+What the app says about one player across all their ready demos, such as recurring Death Tags, worst places and recent form.
+_Avoid_: History (that is the list of demos), stats
+
+### Players
+
+**Viewed Player**:
+The player a match is read for: the signed-in player, or one they pick for a demo they aren't in.
+_Avoid_: Subject, me (when it may be another player)
+
 ### Coaching
 
 **Coach Review**:
