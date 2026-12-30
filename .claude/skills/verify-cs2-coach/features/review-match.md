@@ -1,0 +1,31 @@
+# Review a match
+
+The user opens a match to see the score, rounds, scoreboard, each death with its tags and map, and aim stats.
+
+## Sub-features
+
+- `match-overview` shows the score, round tiles and scoreboard.
+- `match-deaths` lists deaths, filters them by tag and draws each on the map.
+- `match-stats` shows aim and mechanics figures.
+- `match-view-as` picks a player when the signed-in one is not in the match.
+
+## How to get to it (user POV)
+
+- `Open` on a match row (Matches or Today).
+- A round tile with a ✕ on the overview opens that death.
+
+## Driving it with Playwright
+
+Preconditions: one parsed demo.
+
+- **Overview.** Click the link `Open <map>, <date>`. Headings `Rounds` and `Scoreboard` appear.
+- **Deaths.** Click the button `My deaths`. The list `Deaths in this match` appears and the heading reads `<n> deaths — what they have in common`.
+- **Tag filter.** Click a tag bar, then `Show all`. The list shrinks and returns.
+- **Stats.** Click the button `Stats` (exact). A table appears.
+- **View as.** For a run without your player, the heading `You're not in this match` lists players as buttons.
+
+## Gotchas
+
+- The tabs are buttons, not ARIA tabs.
+- The death map is a canvas. Only a screenshot proves what it draws.
+- A map with no mesh in `data/maps` shows `–` for five aim stats.
