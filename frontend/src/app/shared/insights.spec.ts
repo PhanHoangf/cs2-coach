@@ -7,7 +7,7 @@ import {
   TradeStats,
   UtilityStats,
 } from '../core/types';
-import { byMap, form, matchRecord, onMap, sumDeaths, totals } from './insights';
+import { byMap, form, matchRecord, onMap, openingDuels, sumDeaths, totals } from './insights';
 
 const utility = (over: Partial<UtilityStats> = {}): UtilityStats => ({
   flashesThrown: 0,
@@ -172,6 +172,20 @@ describe('matchRecord', () => {
     const unscored = demo('de_nuke', 2, { score: null });
     expect(matchRecord([played(13, 7), unscored]).winPct).toBe(100);
     expect(matchRecord([unscored]).winPct).toBeNull();
+  });
+});
+
+describe('openingDuels', () => {
+  it('says how often the first fight was taken and won', () => {
+    const t = tally({ roundsPlayed: 40, openingKills: 6, openingDeaths: 4 });
+    expect(openingDuels(t, 3)).toEqual({ fought: 10, takenPct: 25, wonPct: 60 });
+  });
+
+  it('gives no win rate for fewer duels than the minimum', () => {
+    const two = tally({ roundsPlayed: 20, openingKills: 2, openingDeaths: 0 });
+    expect(openingDuels(two, 3)).toEqual({ fought: 2, takenPct: 10, wonPct: null });
+    const none = tally({ roundsPlayed: 0, openingKills: 0, openingDeaths: 0 });
+    expect(openingDuels(none, 0)).toEqual({ fought: 0, takenPct: null, wonPct: null });
   });
 });
 

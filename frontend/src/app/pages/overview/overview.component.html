@@ -120,6 +120,14 @@
               <div [class]="bigNum + ' mt-1 text-4xl leading-[1.1]'">{{ p.accuracy }}</div>
               <div class="mt-1 text-[13px] text-muted">{{ p.accuracyNote }}</div>
             </div>
+            <div [class]="tile + ' stat'">
+              <p [class]="eyebrow">Opening duels</p>
+              <div [class]="bigNum + ' mt-1 text-4xl leading-[1.1]'">{{ p.opening }}</div>
+              <div class="mt-1 text-[13px] text-muted">{{ p.openingNote }}</div>
+              @if (p.openingTaken) {
+                <div class="text-[13px] text-muted">{{ p.openingTaken }}</div>
+              }
+            </div>
           </div>
         </section>
       }

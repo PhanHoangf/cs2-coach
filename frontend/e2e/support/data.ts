@@ -39,6 +39,7 @@ export const rules: GameRules = {
   forceBuyMin: 1500,
   fullBuyMin: 4000,
   coachTeamFullBuyMin: 3500,
+  minSamples: 3,
 };
 
 export const DEMO_ID = '3a064b52e02dbaab';

@@ -73,6 +73,21 @@ export function sumTallies(tallies: PlayerTally[]): PlayerTally {
 export const killsPerDeath = (t: PlayerTally) => t.kills / Math.max(1, t.deaths);
 export const damagePerRound = (t: PlayerTally) => t.damage / Math.max(1, t.roundsPlayed);
 
+/** `part` of `whole` in percent, or null when `whole` is too small to say anything. */
+export const share = (part: number, whole: number, minSamples: number) =>
+  whole >= Math.max(1, minSamples) ? (part / whole) * 100 : null;
+
+/** The first kill of a round, which the player got or died to. */
+export function openingDuels(t: PlayerTally, minSamples: number) {
+  const fought = t.openingKills + t.openingDeaths;
+  return {
+    fought,
+    /** Percent of the rounds with the player in the duel. */
+    takenPct: share(fought, t.roundsPlayed, minSamples),
+    wonPct: share(t.openingKills, fought, minSamples),
+  };
+}
+
 /** The matches won, lost and drawn. A match without a score is in none of them. */
 export function matchRecord(demos: DemoInsight[]) {
   const results = demos.flatMap((d) => (d.score ? matchResult(d.score.mine, d.score.theirs) : []));

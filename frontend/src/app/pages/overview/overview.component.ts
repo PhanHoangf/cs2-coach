@@ -2,7 +2,16 @@ import { Component, computed, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Chip, ChipGroupComponent } from '../../shared/chip-group/chip-group.component';
 import { DemoInsight } from '../../core/types';
-import { byMap, form, injectInsights, latest, onMap, totals, trend } from '../../shared/insights';
+import {
+  byMap,
+  form,
+  injectInsights,
+  latest,
+  onMap,
+  openingDuels,
+  totals,
+  trend,
+} from '../../shared/insights';
 import { prettyMap } from '../../shared/map-format';
 import { TAG_LABELS, tagHelp } from '../../shared/death-tags';
 import { clutchesByEnemies, perMatchTradeTiles, tradeHelp } from '../../shared/team-play-stats';
@@ -10,6 +19,8 @@ import { perMatchTiles, UTILITY_COLUMNS } from '../../shared/utility-stats';
 import { rankBadTags } from '../../shared/verdict';
 import { matchResult } from '../../shared/viewed-player';
 import { AimSummaryComponent } from './aim-summary/aim-summary.component';
+
+const percent = (pct: number | null) => (pct === null ? '–' : `${Math.round(pct)}%`);
 
 const RESULTS = {
   W: { word: 'Win', cls: 'border-win-line border-t-win bg-win-wash text-win' },
@@ -115,17 +126,26 @@ export class OverviewComponent {
     const { kd, kills, deaths } = recent;
     const adr = Math.round(recent.adr);
     const acc = d.aim?.overall.accuracy;
+    const opening = openingDuels(recent, d.rules.minSamples);
     return {
       kd: kd.toFixed(2),
       kdNote: before ? change(kd, before.kd, (n) => n.toFixed(2)) : null,
       kdPlain: `${kills} kills, ${deaths} deaths`,
       adr: String(adr),
       adrNote: before ? change(adr, Math.round(before.adr), String) : null,
-      accuracy: acc?.pct == null ? '–' : `${Math.round(acc.pct)}%`,
+      accuracy: percent(acc?.pct ?? null),
       accuracyNote:
         acc?.pct == null
           ? 'not enough data'
           : `${acc.hits.toLocaleString('en-US')} of ${acc.shots.toLocaleString('en-US')} shots`,
+      opening: percent(opening.wonPct),
+      openingNote: opening.fought
+        ? `${recent.openingKills} of ${opening.fought} won`
+        : 'no opening duels',
+      openingTaken:
+        opening.fought && opening.takenPct !== null
+          ? `taken in ${percent(opening.takenPct)} of rounds`
+          : null,
     };
   });
 
@@ -182,7 +202,7 @@ export class OverviewComponent {
         map: m.map,
         name: prettyMap(m.map),
         matches: m.matches,
-        winRate: m.record.winPct === null ? '–' : `${m.record.winPct}%`,
+        winRate: percent(m.record.winPct),
         utility: UTILITY_COLUMNS.flatMap((c) => c.perMatch?.(m.utility, m.matches) ?? []),
         kd: m.kd.toFixed(2),
         bad: m.kd < 1,

@@ -482,4 +482,6 @@ export interface GameRules {
   forceBuyMin: number;
   fullBuyMin: number;
   coachTeamFullBuyMin: number;
+  /** A share of fewer than this many things is not shown. */
+  minSamples: number;
 }

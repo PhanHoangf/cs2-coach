@@ -92,6 +92,11 @@ test('Insights: sections in order, priorities, trend and map table', async ({ pa
   await expect(tile('Accuracy')).toContainText('31%');
   await expect(tile('Accuracy')).toContainText('70 of 226 shots');
 
+  // 3 opening kills and 2 opening deaths in each of the last 12 matches of 20 rounds.
+  await expect(tile('Opening duels')).toContainText('60%');
+  await expect(tile('Opening duels')).toContainText('36 of 60 won');
+  await expect(tile('Opening duels')).toContainText('taken in 25% of rounds');
+
   await expect(page.locator('app-aim-summary')).toContainText('8.1°, 24 duels');
 
   await expect(page.getByText('K / D, last 12 matches')).toBeVisible();
@@ -188,6 +193,23 @@ test('Insights: a match without a score has no result', async ({ page, api }) =>
   await page.goto('/overview');
   await expect(page.getByRole('heading', { name: 'How you are playing' })).toBeVisible();
   await expect(page.locator('.form')).toHaveCount(0);
+});
+
+test('Insights: too few opening duels have no win rate', async ({ page, api }) => {
+  const data = insights(1);
+  Object.assign(data.demos[0], { openingKills: 2, openingDeaths: 0 });
+  api.auth(signedIn());
+  api.on('GET /api/insights', { json: data });
+  await page.goto('/overview');
+  const tile = page.locator('.stat', { has: page.getByText('Opening duels', { exact: true }) });
+  await expect(tile).toContainText('–');
+  await expect(tile).toContainText('2 of 2 won');
+
+  Object.assign(data.demos[0], { openingKills: 0 });
+  await page.reload();
+  await expect(tile).toContainText('–');
+  await expect(tile).toContainText('no opening duels');
+  await expect(tile).not.toContainText('taken in');
 });
 
 test('Insights: the trend title follows the priority-1 tag', async ({ page, api }) => {
