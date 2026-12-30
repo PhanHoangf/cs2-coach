@@ -1,5 +1,5 @@
-import { PlaceStats, Side } from '../../../core/types';
-import { calloutReport } from './callouts';
+import { PlaceStats, Side } from '../core/types';
+import { calloutReport, placeTotals } from './callouts';
 
 const at = (place: string, side: Side, kills: number, deaths: number): PlaceStats => ({
   place,
@@ -69,6 +69,14 @@ describe('calloutReport', () => {
     expect(m.places).toHaveLength(8);
     expect(m.places[0].place).toBe('Place 9');
     expect(m.more).toBe(2);
+  });
+
+  it('leaves the kills of unlisted places to placeTotals', () => {
+    const places = Array.from({ length: 9 }, (_, i) => at(`Place ${i}`, 'T', 0, 1));
+    const demo = { map: 'de_dust2', places: [...places, at('Long', 'T', 5, 0)] };
+    expect(calloutReport([demo], null)[0].places.map((p) => p.place)).not.toContain('Long');
+    expect(placeTotals([demo], null)!.places.at(-1)).toMatchObject({ place: 'Long', kills: 5 });
+    expect(placeTotals([demo], 'CT')).toBeNull();
   });
 
   it('is empty without matches', () => {

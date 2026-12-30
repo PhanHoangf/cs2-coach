@@ -1,5 +1,5 @@
 import { DeathSummary, TradeStats, UtilityStats } from '../core/types';
-import { byMap, DemoInsight, deathsByTime, form, totals, worstSpot } from './insights';
+import { byMap, DemoInsight, deathsByTime, form, sumDeaths, totals, worstSpot } from './insights';
 
 const utility = (over: Partial<UtilityStats> = {}): UtilityStats => ({
   flashesThrown: 0,
@@ -44,6 +44,52 @@ const places = (...list: [string, number][]) =>
     tagCounts: {},
     byPlace: list.map(([place, deaths]) => ({ place, deaths })),
   }) as unknown as DeathSummary;
+
+describe('sumDeaths', () => {
+  const summary = (over: Partial<DeathSummary>): DeathSummary => ({
+    totalDeaths: 2,
+    tagCounts: { untraded: 1 } as DeathSummary['tagCounts'],
+    byPlace: [],
+    bySide: { T: 1, CT: 1 },
+    byTime: [
+      { bucket: '0-20s', deaths: 2 },
+      { bucket: '75s+', deaths: 0 },
+    ],
+    ...over,
+  });
+
+  it('adds up every count, most deaths first for the places', () => {
+    const total = sumDeaths([
+      summary({ byPlace: [{ place: 'Palace', deaths: 2 }] }),
+      summary({
+        totalDeaths: 4,
+        tagCounts: { untraded: 2, moving: 3 } as DeathSummary['tagCounts'],
+        byPlace: [
+          { place: 'Jungle', deaths: 3 },
+          { place: 'Palace', deaths: 1 },
+        ],
+        bySide: { T: 0, CT: 4 },
+        byTime: [
+          { bucket: '0-20s', deaths: 1 },
+          { bucket: '75s+', deaths: 3 },
+        ],
+      }),
+    ]);
+    expect(total).toMatchObject({
+      totalDeaths: 6,
+      tagCounts: { untraded: 3, moving: 3, isolated: 0 },
+      bySide: { T: 1, CT: 5 },
+    });
+    expect(total.byPlace).toEqual([
+      { place: 'Palace', deaths: 3 },
+      { place: 'Jungle', deaths: 3 },
+    ]);
+    expect(total.byTime).toEqual([
+      { bucket: '0-20s', deaths: 3 },
+      { bucket: '75s+', deaths: 3 },
+    ]);
+  });
+});
 
 describe('byMap and worstSpot', () => {
   it('adds up places per map and never names an unknown one', () => {

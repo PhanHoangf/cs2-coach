@@ -10,6 +10,9 @@ A local reviewer of CS2 demos: it parses a match and coaches one of its players 
 What the app says about one player across all their ready demos, such as recurring Death Tags, worst places and recent form.
 _Avoid_: History (that is the list of demos), stats
 
+**Map Briefing**:
+What Insights says about one map the player has played, to read before queuing it. Its weaker side is the one with the lower round win rate, unlike the Leak map's, which is the side with more deaths.
+
 ### Players
 
 **Viewed Player**:

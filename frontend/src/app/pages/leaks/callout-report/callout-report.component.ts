@@ -1,8 +1,8 @@
 import { Component, computed, input, signal } from '@angular/core';
 import { InsightsResponse, Side } from '../../../core/types';
+import { calloutReport } from '../../../shared/callouts';
 import { Chip, ChipGroupComponent } from '../../../shared/chip-group/chip-group.component';
 import { prettyMap } from '../../../shared/map-format';
-import { calloutReport } from './callouts';
 
 /** Kills and deaths per place, one card per map, for both sides or one. */
 @Component({

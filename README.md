@@ -9,6 +9,7 @@ Review your CS2 demos without starting the game:
 - **Round win report** (Leak map page): how many rounds your team wins by side, by buy (pistol, eco, force, full), after your plants and on retakes per site, on one map or all.
 - **Callout report** (Leak map page): your kills and deaths per place on each map, for both sides or one.
 - **Team play**: how often you trade a teammate's death, how often a close one goes untraded, and your clutches, on the match page (Team play tab, with every player) and over all matches on the Player overview page.
+- **Map briefing** (Today page): what to read before you queue a map you have played: rounds won there, your weaker side, the callouts where you die and kill most, and your most common mistake.
 - **AI coach**: Claude reads the match from your point of view and writes a game-sense review that cites round numbers. You can ask follow-up questions.
 - **Insights**: your death patterns across every demo you've added.
 
