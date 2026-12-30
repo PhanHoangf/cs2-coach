@@ -2383,9 +2383,9 @@ test('sign-out: a kept available match downloads after the round trip', async (t
 test('review fix: valve work queued before a switch writes nothing into the new account', async () => {
   const { store, valve } = await withQr();
   const identity = { steamId: OTHER, name: 'Other', signedInAt: '2026-12-21T00:00:00.000Z' };
-  const staleEpoch = (valve as any).epoch;
+  const staleScope = (valve as any).scope;
   const switched = store.update(() => ({ ...emptyState(), identity }));
-  const stale = (valve as any).saveWithRetry(staleEpoch, (s: any) => {
+  const stale = staleScope.updateWithRetry((s: any) => {
     s.fetch.latestShareCode = CODE;
     s.matches[CODE] = valveMatch(CODE, {});
   }) as Promise<boolean>;

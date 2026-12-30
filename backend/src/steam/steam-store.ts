@@ -21,6 +21,9 @@ import { ValveMatchStatus, ValveMode } from '../types';
 import * as env from '../config/env';
 import { redactSecrets } from './redact';
 import { decryptSecret, encryptSecret } from './secret-crypto';
+import { isInterrupted, moveMatch } from './match-transitions';
+
+export { isInterrupted } from './match-transitions';
 
 export interface StoredValveMatch {
   shareCode: string;
@@ -61,11 +64,6 @@ export function emptyState(): SteamState {
   };
 }
 
-/** A match whose download was running or waiting (FR-19). */
-export function isInterrupted(m: StoredValveMatch): boolean {
-  return m.status === 'downloading' || m.status === 'queued';
-}
-
 /** Sign-out reset, used as `store.update(signedOut)`. Keeps the match list and lastCheckAt. */
 export function signedOut(s: SteamState): void {
   s.listOwner = s.identity?.steamId ?? s.listOwner;
@@ -73,7 +71,7 @@ export function signedOut(s: SteamState): void {
   s.gc = null;
   s.lastError = null;
   s.fetch = { authCode: null, latestShareCode: null };
-  for (const m of Object.values(s.matches)) if (isInterrupted(m)) m.status = 'available';
+  for (const m of Object.values(s.matches)) if (isInterrupted(m)) moveMatch(m, 'available');
 }
 
 /** The `steam_state` columns. All columns of an absent group (`identity`, `gc`) are null. */
