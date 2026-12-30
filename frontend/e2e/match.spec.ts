@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { TAG_HELP, TAG_HELP_NEUTRAL, type DeathTag } from '../src/app/types';
+import { TAG_HELP, TAG_HELP_NEUTRAL, type DeathTag } from '../src/app/core/types';
 import { deaths, DEMO_ID, match, ME, OUTSIDER, players, signedIn, summary } from './support/data';
 import { expect, test, type FakeApi } from './support/fixtures';
 

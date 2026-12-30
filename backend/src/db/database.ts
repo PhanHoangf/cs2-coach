@@ -2,7 +2,7 @@ import { DataSource, EntityManager, EntityTarget, ObjectLiteral, QueryRunner } f
 import type { Logger } from 'typeorm';
 import type { PostgresDriver } from 'typeorm/driver/postgres/PostgresDriver';
 import { CORE_ENTITIES } from './entities';
-import { MATCH_ENTITIES } from './match-entities';
+import { MATCH_ENTITIES } from '../match-data/match-entities';
 import { InitialSchema1766400000000 } from './migrations/1766400000000-initial-schema';
 import { ParsedGeometryId1766500000000 } from './migrations/1766500000000-parsed-geometry-id';
 import { RelationalPhase11766600000000 } from './migrations/1766600000000-relational-phase1';
@@ -10,7 +10,7 @@ import { RelationalPhase21766700000000 } from './migrations/1766700000000-relati
 import * as env from '../config/env';
 import { migrate } from './migrate';
 import { importJson } from './json-import';
-import { DATA_DIR } from '../storage';
+import { DATA_DIR } from '../common/storage';
 import { DbError, StartupError, UnreadableRowError, isDbFailure, toDbError } from './errors';
 
 export { DbError, StartupError, UnreadableRowError, isDbFailure, toDbError };

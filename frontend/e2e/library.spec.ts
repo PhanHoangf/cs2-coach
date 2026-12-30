@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { DemoMeta } from '../src/app/types';
+import type { DemoMeta } from '../src/app/core/types';
 import { demo, OUTSIDER, signedIn, valveStatus } from './support/data';
 import { expect, test } from './support/fixtures';
 

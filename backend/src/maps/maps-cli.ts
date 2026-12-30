@@ -86,7 +86,7 @@ function print(result: InstallResult, mapsDir: string): void {
 async function setup(args: string[]): Promise<void> {
   const opts = parseArgs(args);
   // storage.ts creates the data folders when imported, so it is only loaded when no --maps-dir is given.
-  const mapsDir = opts.mapsDir ?? (await import('../storage')).DIRS.maps;
+  const mapsDir = opts.mapsDir ?? (await import('../common/storage')).DIRS.maps;
   const cs2 = opts.cs2 ?? cs2Dir();
   if (opts.dir) {
     print(importDir({ dir: opts.dir, mapsDir, cs2Dir: cs2 }), mapsDir);
@@ -124,7 +124,7 @@ function printStatus(mapsDir: string, cs2: string | undefined, latestRelease?: s
 async function status(args: string[]): Promise<void> {
   const online = args.includes('--online');
   const opts = parseArgs(args.filter((a) => a !== '--online'));
-  const mapsDir = opts.mapsDir ?? (await import('../storage')).DIRS.maps;
+  const mapsDir = opts.mapsDir ?? (await import('../common/storage')).DIRS.maps;
   let latest: string | undefined;
   if (online) {
     const m = JSON.parse((await getBuffer(assetUrl('manifest.json'))).toString('utf8')) as Manifest;

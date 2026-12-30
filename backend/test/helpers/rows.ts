@@ -2,11 +2,11 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { Database } from '../../src/db/database';
-import { DIRS } from '../../src/storage';
+import { DIRS } from '../../src/common/storage';
 import { DemoRow, SteamStateRow, ValveMatchRow } from '../../src/db/entities';
 import { fromDemoRow, toDemoRow } from '../../src/demos/demo-codec';
 import type { DemoMeta } from '../../src/demos/demos.service';
-import { writeSteamState, type SteamState } from '../../src/steam/steam-store';
+import { writeSteamState, type SteamState } from '../../src/steam/state/steam-store';
 
 /** Inserts one demo. Fields that `meta` leaves out get defaults. */
 export async function insertDemo(db: Database, meta: Partial<DemoMeta> & { id: string }) {

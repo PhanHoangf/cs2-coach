@@ -12,7 +12,7 @@ import * as path from 'path';
 import { DemosController } from '../../src/demos/demos.controller';
 import { DemosService } from '../../src/demos/demos.service';
 import { startParse } from '../../src/parser/parse-runner';
-import { DIRS } from '../../src/storage';
+import { DIRS } from '../../src/common/storage';
 import { MatchData } from '../../src/types';
 
 const REPO = path.resolve(__dirname, '..', '..', '..');

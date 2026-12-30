@@ -4,7 +4,7 @@ Status: Implemented (phase 1 = sections 1-3, phase 2 = section 4)
 Design: ./design.md
 Last updated: 2026-12-29
 
-All tables are in the app schema (`DATABASE_SCHEMA`, default `public`). Every column has an explicit type. "NN" means `NOT NULL`. "PK" means primary key, "FK" a foreign key, and every FK uses `ON DELETE CASCADE` unless noted. Domain types: `DemoMeta` (`backend/src/demos/demos.service.ts`), `SteamState`/`StoredValveMatch` (`backend/src/steam/steam-store.ts`), `CoachState` (`backend/src/coach/coach-store.ts`, new) and `MatchData` (`backend/src/types.ts`).
+All tables are in the app schema (`DATABASE_SCHEMA`, default `public`). Every column has an explicit type. "NN" means `NOT NULL`. "PK" means primary key, "FK" a foreign key, and every FK uses `ON DELETE CASCADE` unless noted. Domain types: `DemoMeta` (`backend/src/demos/demos.service.ts`), `SteamState`/`StoredValveMatch` (`backend/src/steam/state/steam-store.ts`), `CoachState` (`backend/src/coach/coach-store.ts`, new) and `MatchData` (`backend/src/types.ts`).
 
 General rules:
 - A nullable column whose source is an optional field (`field?:`) maps NULL to "key absent". A column whose source is `T | null` maps NULL to `null`.

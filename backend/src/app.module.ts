@@ -6,7 +6,7 @@ import { DatabaseModule } from './db/database.module';
 import { CoachModule } from './coach/coach.module';
 import { DemosModule } from './demos/demos.module';
 import { SettingsModule } from './settings/settings.module';
-import { SteamAuthGuard } from './steam/auth.guard';
+import { SteamAuthGuard } from './steam/auth/auth.guard';
 import { SteamModule } from './steam/steam.module';
 
 @Module({

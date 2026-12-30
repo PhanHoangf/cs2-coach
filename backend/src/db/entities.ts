@@ -11,7 +11,7 @@ import {
 } from 'typeorm';
 import type { DemoColumns } from '../demos/demo-codec';
 import type { BlockColumns, ChatTurn } from '../coach/coach-store';
-import type { SteamColumns, ValveMatchColumns } from '../steam/steam-store';
+import type { SteamColumns, ValveMatchColumns } from '../steam/state/steam-store';
 import {
   COACH_BLOCK_TYPE,
   COACH_BLOCK_TYPE_ENUM,

@@ -1,8 +1,8 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { ApiService } from '../../api.service';
-import { prettyMap } from '../../map-format';
-import { InsightsResponse } from '../../types';
+import { ApiService } from '../../core/api.service';
+import { prettyMap } from '../../shared/map-format';
+import { InsightsResponse } from '../../core/types';
 
 /** Deaths with no named place are counted in the totals but never shown as a "spot". */
 const named = (place: string) => !!place && place !== 'Unknown';

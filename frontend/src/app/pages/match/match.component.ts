@@ -1,11 +1,11 @@
 import { Component, computed, effect, inject, input, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { ApiService } from '../../api.service';
-import { DeathTag, DeathsResponse, MatchOverview, PlayerStats, Round } from '../../types';
-import { verdict } from '../../verdict';
-import { DeathsTabComponent } from '../../components/deaths-tab/deaths-tab.component';
-import { CoachTabComponent } from '../../components/coach-tab/coach-tab.component';
-import { AimTabComponent } from '../../components/aim-tab/aim-tab.component';
+import { ApiService } from '../../core/api.service';
+import { DeathTag, DeathsResponse, MatchOverview, PlayerStats, Round } from '../../core/types';
+import { verdict } from '../../shared/verdict';
+import { DeathsTabComponent } from './deaths-tab/deaths-tab.component';
+import { CoachTabComponent } from './coach-tab/coach-tab.component';
+import { AimTabComponent } from './aim-tab/aim-tab.component';
 
 type Tab = 'overview' | 'deaths' | 'aim' | 'coach';
 

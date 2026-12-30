@@ -1,6 +1,6 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { ApiService } from './api.service';
+import { ApiService } from './core/api.service';
 
 @Component({
   selector: 'app-root',
