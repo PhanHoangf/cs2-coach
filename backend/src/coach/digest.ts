@@ -1,5 +1,5 @@
 import { AnalyzedDeath, MatchData, Side } from '../types';
-import { ALL_TAGS, DEATH_TAGS } from '../analysis/death-tags';
+import { ALL_TAGS, DEATH_TAGS, THRESHOLDS } from '../analysis/death-tags';
 import { BUY } from '../analysis/game-rules';
 import { playerStats } from '../analysis/aggregate';
 import { collectAimSamples, summarizeAim } from '../analysis/aim';
@@ -37,10 +37,10 @@ export function buildDigest(m: MatchData, steamId: string): string {
   lines.push(`Player being coached: ${me.name}. Final score (their team first): ${myScore}-${theirScore} (${myScore > theirScore ? 'WIN' : myScore < theirScore ? 'LOSS' : 'DRAW'}). ${m.rounds.length} rounds. Round timer is 1:55 after freeze time; times below are seconds since freeze time ended.`);
   lines.push('');
   lines.push('## Scoreboard');
-  lines.push('| Player | Team | K | D | A | ADR | HS% | Opening K/D | Deaths traded % | Utility thrown |');
-  lines.push('|---|---|---|---|---|---|---|---|---|---|');
+  lines.push('| Player | Team | K | D | A | ADR | HS% | Opening K/D | Deaths traded % | Teammate deaths traded | Clutches won | Utility thrown |');
+  lines.push('|---|---|---|---|---|---|---|---|---|---|---|---|');
   for (const s of [...stats].sort((a, b) => (a.team === me.team ? -1 : 1) - (b.team === me.team ? -1 : 1) || b.kills - a.kills)) {
-    lines.push(`| ${s.name}${s.steamId === steamId ? ' (YOU)' : ''} | ${s.team === me.team ? 'mine' : 'enemy'} | ${s.kills} | ${s.deaths} | ${s.assists} | ${s.adr} | ${s.hsPct} | ${s.openingKills}/${s.openingDeaths} | ${s.tradedDeathPct} | ${s.utilityThrown} |`);
+    lines.push(`| ${s.name}${s.steamId === steamId ? ' (YOU)' : ''} | ${s.team === me.team ? 'mine' : 'enemy'} | ${s.kills} | ${s.deaths} | ${s.assists} | ${s.adr} | ${s.hsPct} | ${s.openingKills}/${s.openingDeaths} | ${s.tradedDeathPct} | ${s.trades.traded}/${s.trades.chances} | ${s.clutches.filter((c) => c.won).length}/${s.clutches.length} | ${s.utilityThrown} |`);
   }
   lines.push('');
   if (aim) {
@@ -69,6 +69,17 @@ export function buildDigest(m: MatchData, steamId: string): string {
   );
   lines.push(`Deadliest places: ${summary.byPlace.slice(0, 6).map((p) => `${p.place} (${p.deaths})`).join(', ') || 'n/a'}.`);
   lines.push(`Deaths by time into round: ${summary.byTime.map((b) => `${b.bucket}: ${b.deaths}`).join(', ')}.`);
+  lines.push('');
+  const { trades, clutches } = stats.find((s) => s.steamId === steamId)!;
+  lines.push(`## Team play of ${me.name}`);
+  lines.push(
+    `Trade chances (a teammate killed by an enemy while I was alive): ${trades.chances}. I traded ${trades.traded}, another teammate traded ${trades.tradedByMates}. I was close (within ${THRESHOLDS.isolatedDist} units) for ${trades.closeChances} of them: I traded ${trades.closeTraded}, nobody traded ${trades.closeUntraded}. A trade is a kill on the killer within ${THRESHOLDS.tradeWindowSec}s.`,
+  );
+  lines.push(
+    `Clutches (rounds where I was the last one alive on my team): ${
+      clutches.map((c) => `R${c.round} 1v${c.versus} as ${c.side}, ${c.kills} ${c.kills === 1 ? 'kill' : 'kills'}, ${c.won ? 'WON' : 'LOST'}`).join('; ') || 'none'
+    }.`,
+  );
   lines.push('');
   lines.push(`Tag definitions: ${ALL_TAGS.map((t) => `${t} = ${DEATH_TAGS[t].definition}`).join('; ')}.`);
   lines.push('');
