@@ -265,6 +265,17 @@ export interface UtilityLanding extends Pos {
   side: Side;
 }
 
+/** Where the player was at one sampled second of a round they were alive in. */
+export interface PlayerPosition extends Pos {
+  side: Side;
+}
+
+export interface PositionsResponse {
+  steamId: string;
+  /** One per second, from freeze end until the player died or the round ended. */
+  positions: PlayerPosition[];
+}
+
 /** How one player answered their teammates' deaths (`analysis/trades.ts`). Every field is a sum, so matches can be added up. */
 export interface TradeStats {
   /** Teammates killed by an enemy while the player was alive. */

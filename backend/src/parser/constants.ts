@@ -1,8 +1,11 @@
-export const MATCH_DATA_VERSION = 5;
+export const MATCH_DATA_VERSION = 6;
 
 // Every constant in this file changes parser output: changing one needs a MATCH_DATA_VERSION bump.
 /** Tick step of the visibility sampling. */
 export const VIS_STEP = 2;
+
+/** Seconds between two samples of where the players are. A multiple of half a second. */
+export const POSITION_STEP_SEC = 1;
 
 /** Line-of-sight ticks less than this many seconds apart are merged into one span. */
 export const LOS_MERGE_SEC = 0.25;

@@ -922,10 +922,10 @@ test('demos queue: a geometry change re-parses the demo [TS-194]', async () => {
   assert.deepEqual(again.sort(), ['nullnow', 'other', 'same']);
 });
 
-test('demos queue: version 5 re-parses a version 4 library once [TS-129]', async () => {
+test('demos queue: version 6 re-parses a version 5 library once [TS-129]', async () => {
   await seed(meta({ id: 'v2', status: 'ready' }), meta({ id: 'current', status: 'ready' }));
   touchDem('v2');
-  await seedParsed('v2', { ...parsed('v2'), version: 4 });
+  await seedParsed('v2', { ...parsed('v2'), version: 5 });
   await seedParsed('current', parsed('current'));
   const service = await fake();
   await settled();
@@ -935,7 +935,7 @@ test('demos queue: version 5 re-parses a version 4 library once [TS-129]', async
   await idle(service);
   assert.equal(service.meta('v2').status, 'ready');
   assert.equal((await (await testDb()).repo(ParsedMatchRow).findOneByOrFail({ demoId: 'v2' })).version, MATCH_DATA_VERSION);
-  assert.equal(MATCH_DATA_VERSION, 5);
+  assert.equal(MATCH_DATA_VERSION, 6);
 
   const second = await fake();
   await settled();

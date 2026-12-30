@@ -123,6 +123,12 @@ export interface Detonation extends Pos {
   type: UtilityType;
 }
 
+/** Where a living player was. Sampled every `POSITION_STEP_SEC` from freeze end to round end. */
+export interface Position extends Pos {
+  round: number;
+  player: string;
+}
+
 /** A line-of-sight span: `enemy` is visible to `player` (map geometry and smoke), `start` = first sight (FS), gaps shorter than the merge window joined. */
 export interface Sighting {
   round: number;
@@ -222,6 +228,14 @@ export interface MatchData {
   bounds: { minX: number; maxX: number; minY: number; maxY: number };
 }
 
+/**
+ * What the parser returns. `positions` is stored but not part of `MatchData`: it is about as large
+ * as the rest of a match, and only the Heat map tab reads it, for one player.
+ */
+export interface ParsedDemo extends MatchData {
+  positions: Position[];
+}
+
 // ---- Analysis output ----
 
 export type DeathTag =
@@ -298,6 +312,17 @@ export interface UtilityStats {
 export interface UtilityLanding extends Pos {
   type: UtilityType;
   side: Side;
+}
+
+/** Where the player was at one sampled second of a round they were alive in. */
+export interface PlayerPosition extends Pos {
+  side: Side;
+}
+
+export interface PositionsResponse {
+  steamId: string;
+  /** One per second, from freeze end until the player died or the round ended. */
+  positions: PlayerPosition[];
 }
 
 /** How one player answered their teammates' deaths (`analysis/trades.ts`). Every field is a sum, so matches can be added up. */

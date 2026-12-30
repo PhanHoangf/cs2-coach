@@ -10,8 +10,9 @@ import { DemoMeta, DemosService } from './demos.service';
 import { analyzeDeaths } from '../analysis/death-analyzer';
 import { playerStats, summarizeDeaths } from '../analysis/aggregate';
 import { hasAimData, matchAim } from '../analysis/aim';
+import { playerPositions } from '../analysis/positions';
 import { PlayerReport, playerReport, pooledReport } from '../analysis/player-report';
-import { InsightsResponse, MatchData } from '../types';
+import { InsightsResponse, MatchData, PositionsResponse } from '../types';
 import { ResolvePlayerPipe } from '../settings/resolve-player.pipe';
 
 /** A demo id is the first 16 hex characters of the file's SHA-1. */
@@ -88,6 +89,16 @@ export class DemosController {
     const m = await this.demos.match(id);
     const deaths = analyzeDeaths(m, sid);
     return { steamId: sid, deaths, summary: summarizeDeaths(deaths), rules: GAME_RULES };
+  }
+
+  /** Where the player was while alive, one position per second. */
+  @Get('demos/:id/positions')
+  async positions(
+    @Param('id', DemoIdPipe) id: string,
+    @Query('steamId', ResolvePlayerPipe) sid: string,
+  ): Promise<PositionsResponse> {
+    const m = await this.demos.match(id);
+    return { steamId: sid, positions: playerPositions(m, sid, await this.demos.positions(id, sid)) };
   }
 
   /** Aim and mechanics for every player of one demo, plus the match-wide figures. */

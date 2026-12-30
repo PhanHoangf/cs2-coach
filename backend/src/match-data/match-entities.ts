@@ -29,6 +29,7 @@ import type {
   KillSnapshotColumns,
   MatchPlayerColumns,
   ParsedColumns,
+  PositionColumns,
   RoundColumns,
   RoundPlayerColumns,
   ShotColumns,
@@ -374,6 +375,24 @@ export class DetonationRow extends MatchChildRow implements DetonationColumns {
   z: number;
 }
 
+@Entity({ name: 'positions' })
+export class PositionRow extends MatchChildRow implements PositionColumns {
+  @Column({ name: 'round', ...INTEGER })
+  round: number;
+
+  @Column({ name: 'player', ...TEXT })
+  player: string;
+
+  @Column({ name: 'x', ...INTEGER })
+  x: number;
+
+  @Column({ name: 'y', ...INTEGER })
+  y: number;
+
+  @Column({ name: 'z', ...INTEGER })
+  z: number;
+}
+
 @Entity({ name: 'sightings' })
 export class SightingRow extends MatchChildRow implements SightingColumns {
   @Column({ name: 'round', ...INTEGER })
@@ -441,4 +460,5 @@ export const MATCH_ENTITIES = [
   DetonationRow,
   SightingRow,
   ShotRow,
+  PositionRow,
 ];

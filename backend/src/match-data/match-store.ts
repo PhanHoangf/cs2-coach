@@ -10,6 +10,7 @@ import {
   KillSnapshotRow,
   MatchPlayerRow,
   ParsedMatchRow,
+  PositionRow,
   RoundPlayerRow,
   RoundRow,
   ShotRow,
@@ -25,6 +26,7 @@ import type {
   PlayerInfo,
   PlayerRoundState,
   PlayerSnapshot,
+  Position,
   Round,
   Shot,
   Sighting,
@@ -70,6 +72,7 @@ export interface SightingColumns extends ChildKey, Omit<Sighting, 'start' | 'end
   endTick: number;
 }
 export interface ShotColumns extends ChildKey, Shot {}
+export interface PositionColumns extends ChildKey, Position {}
 
 export interface MatchRows {
   parsed: ParsedColumns;
@@ -315,8 +318,15 @@ async function insertRows(
   }
 }
 
-/** Replaces the stored match of `data.demoId`. Call it inside a transaction. */
-export async function saveMatch(em: EntityManager, data: MatchData): Promise<void> {
+/**
+ * Replaces the stored match of `data.demoId` and where its players were. Call it inside a
+ * transaction.
+ */
+export async function saveMatch(
+  em: EntityManager,
+  data: MatchData,
+  positions: Position[] = [],
+): Promise<void> {
   const rows = matchToRows(data);
   // The child rows go with the parent (cascade).
   await em.getRepository(ParsedMatchRow).delete({ demoId: data.demoId });
@@ -333,6 +343,11 @@ export async function saveMatch(em: EntityManager, data: MatchData): Promise<voi
   await insertRows(em, DetonationRow, rows.detonations);
   await insertRows(em, SightingRow, rows.sightings);
   await insertRows(em, ShotRow, rows.shots);
+  await insertRows(
+    em,
+    PositionRow,
+    positions.map((p, ordinal) => ({ demoId: data.demoId, ordinal, ...p })),
+  );
 }
 
 /** The rows of one demo as plain objects with the entity's property names, sorted by `order`. */
@@ -369,6 +384,19 @@ export function loadMatch(manager: EntityManager, id: string): Promise<MatchData
       sightings: await readRows(em, SightingRow, id),
       shots: await readRows(em, ShotRow, id),
     });
+  });
+}
+
+/** Where one player was in a stored match, in time order. */
+export function loadPositions(
+  manager: EntityManager,
+  demoId: string,
+  player: string,
+): Promise<Omit<Position, 'player'>[]> {
+  return manager.getRepository(PositionRow).find({
+    select: { round: true, x: true, y: true, z: true },
+    where: { demoId, player },
+    order: { ordinal: 'ASC' },
   });
 }
 

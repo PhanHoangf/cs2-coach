@@ -98,6 +98,27 @@ test('each grenade type lands where its event says, in tick order, without warmu
   assert.deepEqual([x, y, z], [10, -21, -300]);
 });
 
+test('positions are sampled every second from freeze end to round end, for living players only', () => {
+  const events = [freezeEnd(1), roundEnd(1, 'CT'), freezeEnd(2), roundEnd(2, 'CT')];
+  const start = endOf(1) - 1000;
+  const demo = source(events, () => 'CT');
+  // B dies 10 s into round 1, and a spectator is there all the time.
+  const ticks: DemoSource['ticks'] = (props, wanted) =>
+    demo.ticks(props, wanted).flatMap((r) => [
+      { ...r, X: r.tick - start + 0.4, Z: -300.2, is_alive: r.steamid === A || r.tick < start + 640 || r.tick > endOf(1) },
+      ...(r.steamid === A ? [{ ...r, steamid: '9', team_num: 1 }] : []),
+    ]);
+  const { positions } = parseDemo({ ...demo, ticks }, 'x');
+  const of = (round: number, player: string) => positions.filter((p) => p.round === round && p.player === player);
+
+  // Rounds last 1000 ticks, so 16 samples 64 ticks apart.
+  assert.deepEqual(of(1, A).map((p) => p.x), Array.from({ length: 16 }, (_, i) => i * 64));
+  assert.deepEqual(of(1, A)[0], { round: 1, player: A, x: 0, y: 0, z: -300 });
+  assert.equal(of(1, B).length, 10);
+  assert.deepEqual([of(2, A).length, of(2, B).length], [16, 16]);
+  assert.equal(positions.length, 58);
+});
+
 test('a file shorter than a demo header never reaches the native parser', () => {
   assert.throws(() => demoparserSource(Buffer.alloc(8)), /too small/);
 });

@@ -8,6 +8,7 @@ import { ParsedGeometryId1766500000000 } from './migrations/1766500000000-parsed
 import { RelationalPhase11766600000000 } from './migrations/1766600000000-relational-phase1';
 import { RelationalPhase21766700000000 } from './migrations/1766700000000-relational-phase2';
 import { Detonations1766800000000 } from './migrations/1766800000000-detonations';
+import { Positions1766900000000 } from './migrations/1766900000000-positions';
 import * as env from '../config/env';
 import { migrate } from './migrate';
 import { importJson } from './json-import';
@@ -125,6 +126,7 @@ function newDataSource(url: string, schema: string, connectTimeoutMS: number): D
       RelationalPhase11766600000000,
       RelationalPhase21766700000000,
       Detonations1766800000000,
+      Positions1766900000000,
     ],
     migrationsTableName: 'schema_migrations',
     migrationsTransactionMode: 'all',
