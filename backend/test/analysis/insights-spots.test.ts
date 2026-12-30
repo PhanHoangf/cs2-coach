@@ -85,6 +85,8 @@ test('insights lists where the player\'s own grenades went off, with their side 
     { type: 'smoke', side: 'T', x: 1, y: 2, z: -3 },
     { type: 'molotov', side: 'CT', x: 1, y: 2, z: -3 },
   ]);
+  // The match overview reads the same list from the player's stats.
+  assert.deepEqual(playerStats(m).find((p) => p.steamId === ME)!.landings, demos[0].landings);
 });
 
 test('insights carries the radar placement of every map played', async () => {

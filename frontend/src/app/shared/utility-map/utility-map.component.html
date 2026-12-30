@@ -1,6 +1,6 @@
 @if (view(); as v) {
   <section class="card @container" aria-labelledby="utility-map">
-    <h2 id="utility-map" class="mb-3 text-lg font-bold tracking-tight">Where your grenades land</h2>
+    <h2 id="utility-map" class="mb-3 text-lg font-bold tracking-tight">Where {{ whose() }} grenades land</h2>
 
     <div class="flex flex-col gap-2.5">
       @for (f of filters(); track f.name) {
@@ -62,7 +62,7 @@
           <p class="muted mt-2 mb-0">No grenades match these filters.</p>
         }
         <p class="mt-3 mb-0 text-[12.5px] text-muted">
-          Each dot is where one of your grenades went off. A molotov that never burned has none.
+          Each dot is where one of {{ whose() }} grenades went off. A molotov that never burned has none.
         </p>
       </div>
     </div>

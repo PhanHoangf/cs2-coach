@@ -1,7 +1,7 @@
 import { DeathSpot, DeathTag, InsightsResponse } from '../../../core/types';
 import { TAG_LABELS } from '../../../shared/death-tags';
 import { isNamedPlace } from '../../../shared/verdict';
-import { SpotChoice, spotsOnMap } from '../map-spots';
+import { SpotChoice, spotsOnMap } from '../../../shared/map-spots';
 
 /** How many places the table lists. */
 const TOP_PLACES = 8;

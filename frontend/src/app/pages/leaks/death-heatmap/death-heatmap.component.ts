@@ -4,7 +4,7 @@ import { ChipGroupComponent } from '../../../shared/chip-group/chip-group.compon
 import { TAG_LABELS } from '../../../shared/death-tags';
 import { prettyMap } from '../../../shared/map-format';
 import { HeatRadarComponent } from '../heat-radar/heat-radar.component';
-import { SpotChoice, spotFilters } from '../map-spots';
+import { SpotChoice, spotFilters } from '../../../shared/map-spots';
 import { deathHeatmap } from './death-spots';
 
 /** Every death of the player on one map's radar, filtered by side, Death Tag and level. */

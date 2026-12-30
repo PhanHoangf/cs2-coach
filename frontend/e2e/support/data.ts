@@ -143,6 +143,7 @@ const stats = (p: PlayerInfo): PlayerStats => ({
   utility: utility(),
   trades: trades(),
   clutches: [],
+  landings: [],
 });
 
 export function match(over: Partial<DemoMeta> = {}): MatchOverview {

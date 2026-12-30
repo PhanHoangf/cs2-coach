@@ -36,6 +36,7 @@ const demo = (map: string, day: number, over: Partial<DemoInsight> = {}) =>
     utility: utility(),
     trades: trades(),
     clutches: [],
+    landings: [],
     ...over,
   }) as DemoInsight;
 

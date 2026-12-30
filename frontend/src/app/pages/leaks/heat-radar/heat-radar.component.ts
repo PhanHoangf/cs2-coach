@@ -1,6 +1,6 @@
 import { Component, computed, input } from '@angular/core';
 import { DeathSpot, RadarView } from '../../../core/types';
-import { RadarCanvasComponent, RadarLayer } from '../radar-canvas/radar-canvas.component';
+import { RadarCanvasComponent, RadarLayer } from '../../../shared/radar-canvas/radar-canvas.component';
 
 type Rgb = [number, number, number];
 

@@ -13,7 +13,6 @@ import { deathSpots, playerStats, summarizeDeaths } from '../analysis/aggregate'
 import { hasAimData, matchAim } from '../analysis/aim';
 import { roundResults } from '../analysis/rounds';
 import { PlayerReport, playerReport, pooledReport } from '../analysis/player-report';
-import { utilityLandings } from '../analysis/utility';
 import { InsightsResponse, MatchData } from '../types';
 import { ResolvePlayerPipe } from '../settings/resolve-player.pipe';
 
@@ -131,7 +130,7 @@ export class DemosController {
         kills: report.stats?.kills ?? 0, adr: report.stats?.adr ?? 0, summary: report.summary, aim: report.aim!.overall,
         utility: report.stats!.utility, trades: report.stats!.trades, clutches: report.stats!.clutches,
         places: placeStats(m, sid), rounds: roundResults(m, sid), spots: deathSpots(report.deaths),
-        landings: utilityLandings(m, sid),
+        landings: report.stats?.landings ?? [],
       });
     }
     for (const meta of this.demos.list()) {

@@ -3,7 +3,7 @@ import { clutches } from './clutches';
 import { ALL_TAGS } from './death-tags';
 import { cappedDamage, openingKills, sideInRound, tradeOf } from './match-facts';
 import { tradeStats } from './trades';
-import { utilityStats } from './utility';
+import { utilityLandings, utilityStats } from './utility';
 
 export function summarizeDeaths(deaths: AnalyzedDeath[]): DeathSummary {
   const tagCounts = Object.fromEntries(ALL_TAGS.map((t) => [t, 0])) as Record<DeathTag, number>;
@@ -71,6 +71,7 @@ export function playerStats(match: MatchData): PlayerStats[] {
       utility: utilityStats(match, p.steamId),
       trades: tradeStats(match, p.steamId),
       clutches: clutches(match, p.steamId),
+      landings: utilityLandings(match, p.steamId),
     };
   });
 }

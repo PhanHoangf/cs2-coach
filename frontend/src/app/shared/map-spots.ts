@@ -1,7 +1,7 @@
-import { InsightsResponse, Pos, Side } from '../../core/types';
-import { Chip } from '../../shared/chip-group/chip-group.component';
-import { prettyMap } from '../../shared/map-format';
-import { onLowerLevel } from '../../shared/radar';
+import { InsightsResponse, Pos, Side } from '../core/types';
+import { Chip } from './chip-group/chip-group.component';
+import { prettyMap } from './map-format';
+import { onLowerLevel } from './radar';
 
 export type Level = 'upper' | 'lower';
 

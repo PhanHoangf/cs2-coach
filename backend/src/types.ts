@@ -286,6 +286,7 @@ export interface PlayerStats {
   utility: UtilityStats;
   trades: TradeStats;
   clutches: Clutch[];
+  landings: UtilityLanding[];
 }
 
 /** What one player's grenades did (`analysis/utility.ts`). Every field is a sum, so matches can be added up. */

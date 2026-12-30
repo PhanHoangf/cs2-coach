@@ -1,5 +1,5 @@
 import { DeathSpot, DeathTag, InsightsResponse, RadarView, Side } from '../../../core/types';
-import { SpotChoice } from '../map-spots';
+import { SpotChoice } from '../../../shared/map-spots';
 import { deathHeatmap } from './death-spots';
 
 const spot = (side: Side, place: string, tags: DeathTag[], z = 0): DeathSpot => ({

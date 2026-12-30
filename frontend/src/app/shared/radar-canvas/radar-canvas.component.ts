@@ -9,8 +9,8 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { RadarView } from '../../../core/types';
-import { radarImage, radarProjection } from '../../../shared/radar';
+import { RadarView } from '../../core/types';
+import { radarImage, radarProjection } from '../radar';
 
 /** A dot at a world position, in any CSS colour. */
 export interface RadarDot {

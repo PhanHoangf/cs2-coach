@@ -4,7 +4,7 @@ import {
   Side,
   UtilityLanding,
   UtilityType,
-} from '../../../core/types';
+} from '../../core/types';
 import { SpotChoice } from '../map-spots';
 import { utilityMap } from './landings';
 
