@@ -43,9 +43,9 @@ For another feature, write a journey file (put one-off journeys in your scratch 
 
 ```js
 module.exports = async ({ page, expect, run, shot, log }) => {
-  await page.goto('/leaks');
-  await expect(page.getByRole('heading', { name: 'Where your rounds leak' })).toBeVisible();
-  await shot('leaks');
+  await page.goto('/overview');
+  await expect(page.getByRole('heading', { name: 'Player overview' })).toBeVisible();
+  await shot('overview');
 };
 ```
 

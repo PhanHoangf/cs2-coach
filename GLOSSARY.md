@@ -11,7 +11,7 @@ What the app says about one player across all their ready demos, such as recurri
 _Avoid_: History (that is the list of demos), stats
 
 **Map Briefing**:
-What Insights says about one map the player has played, to read before queuing it. Its weaker side is the one with the lower round win rate, unlike the Leak map's, which is the side with more deaths.
+What Insights says about one map the player has played, to read before queuing it. Its weaker side is the one with the lower round win rate, not the one with more deaths.
 
 ### Players
 

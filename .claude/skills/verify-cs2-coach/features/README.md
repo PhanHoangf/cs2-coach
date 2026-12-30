@@ -11,6 +11,6 @@ Read this before driving the app, then use the feature file.
 ## Features
 
 - [Upload a demo](./upload-demo.md)
-- [Review a match](./review-match.md): overview, deaths, stats
-- [Cross-match pages](./insights.md): Today, Leak map, Player overview
+- [Review a match](./review-match.md): overview, deaths, stats, utility, team play
+- [Cross-match pages](./insights.md): Today, Player overview
 - [AI coach](./coach.md): needs `--coach`
