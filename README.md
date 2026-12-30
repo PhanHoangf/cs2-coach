@@ -149,7 +149,7 @@ HOST=127.0.0.1                     # optional: bind address, keep the default
 DATABASE_URL=postgres://...        # required, see "Database"
 STEAM_SECRET_KEY=...               # required, see "Database"
 ```
-Then restart the backend. The coach uses `claude-opus-5-5`. A review costs a few cents, and follow-up questions reuse the cached match summary.
+Then restart the backend. The coach uses `claude-haiku-5-5`, chosen to keep the cost low. Follow-up questions reuse the cached match summary.
 
 No API key? In the AI coach tab, click **Copy prompt for Claude.ai** and paste it into a new chat at claude.ai. It contains the same instructions and match summary the app would send (`GET /api/demos/:id/coach/prompt`).
 
