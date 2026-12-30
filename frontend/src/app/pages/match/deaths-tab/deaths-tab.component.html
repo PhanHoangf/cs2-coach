@@ -1,7 +1,7 @@
 @if (data(); as d) {
   @if (!d.deaths.length) {
     <div class="card">
-      {{ viewedName() ?? 'You' }} didn't die once this match. Nothing to review here.
+      {{ viewed().Name }} didn't die once this match. Nothing to review here.
     </div>
   } @else {
     <div class="card">
@@ -102,7 +102,7 @@
               [players]="x.snapshot"
               [victimId]="x.victimSteamId"
               [killerName]="x.killerName"
-              [victimLabel]="viewedName() ?? 'YOU'"
+              [victimLabel]="viewed().isYou ? 'YOU' : viewed().name"
               [size]="mapSize"
             />
             <div class="min-w-0">

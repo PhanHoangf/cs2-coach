@@ -18,7 +18,7 @@
     </div>
   } @else {
     <div class="flex flex-col gap-5">
-      <dl class="m-0 grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-3" [attr.aria-label]="possessive() + ' aim'">
+      <dl class="m-0 grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-3" [attr.aria-label]="viewed().Possessive + ' aim'">
         @for (t of tiles(); track t.label) {
           <div class="rounded-2xl border border-line-soft bg-card p-4">
             <dt class="text-xs font-semibold tracking-widest text-muted uppercase" [attr.title]="t.tip">{{ t.label }}</dt>
@@ -32,7 +32,7 @@
       <section [class]="panel" aria-labelledby="by-weapon">
         <div [class]="panelHead">
           <h2 id="by-weapon" [class]="panelTitle">Aim by weapon</h2>
-          <span class="text-xs text-muted">{{ viewedName() ? viewedName() + "'s shots" : 'Your shots' }}</span>
+          <span class="text-xs text-muted">{{ viewed().Possessive }} shots</span>
         </div>
         <app-aim-table [rows]="classRows()" firstCol="Weapon" />
       </section>
@@ -42,7 +42,7 @@
           <section [class]="panel + ' min-w-0 flex-[1_1_420px]'" aria-labelledby="economy">
             <div [class]="panelHead">
               <h2 id="economy" [class]="panelTitle">Economy</h2>
-              <span class="text-xs text-muted">{{ viewedName() ? viewedName() + "'s team" : 'Your team' }}</span>
+              <span class="text-xs text-muted">{{ viewed().Possessive }} team</span>
             </div>
             <div class="overflow-x-auto">
               <table class="min-w-[360px] text-sm">
@@ -62,7 +62,7 @@
         <section [class]="panel" aria-labelledby="duels">
           <div [class]="panelHead">
             <h2 id="duels" [class]="panelTitle">Duels and trades</h2>
-            <span class="text-xs text-muted">{{ viewedName() ? viewedName() + "'s team" : 'Your team' }}</span>
+            <span class="text-xs text-muted">{{ viewed().Possessive }} team</span>
           </div>
           <div class="overflow-x-auto">
             <table class="min-w-[640px] text-sm">

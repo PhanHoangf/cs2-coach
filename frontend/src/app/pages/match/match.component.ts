@@ -2,6 +2,7 @@ import { Component, computed, effect, inject, input, OnInit, signal } from '@ang
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { DeathTag, DeathsResponse, MatchOverview, PlayerStats, Round } from '../../core/types';
+import { teamScore, viewedPlayer } from '../../shared/viewed-player';
 import { verdict } from '../../shared/verdict';
 import { DeathsTabComponent } from './deaths-tab/deaths-tab.component';
 import { CoachTabComponent } from './coach-tab/coach-tab.component';
@@ -27,16 +28,18 @@ export class MatchComponent implements OnInit {
   /** Player picked for a demo the signed-in account isn't in. Never saved. */
   viewAs = signal<string | null>(null);
 
-  meInMatch = computed(() => !!this.data()?.players.some((p) => p.steamId === this.api.me()));
-  /** Whose point of view the page shows. */
-  subject = computed(() => (this.meInMatch() ? this.api.me() : this.viewAs()));
-  viewAsName = computed(() => this.data()?.players.find((p) => p.steamId === this.viewAs())?.name ?? '');
-  /** The viewed player's name in texts, or null when the page is about the signed-in user ("you"). */
-  viewedName = computed(() => (this.meInMatch() ? null : this.viewAsName() || 'this player'));
-  meTeam = computed(() => this.data()?.players.find((p) => p.steamId === this.subject())?.team ?? null);
+  /** Null until there is someone to read the match for. */
+  viewed = computed(() => {
+    const m = this.data();
+    return m ? viewedPlayer(m, this.api.me(), this.viewAs()) : null;
+  });
+  private subject = computed(() => this.viewed()?.steamId ?? null);
+  meTeam = computed(() => this.viewed()?.team ?? null);
   otherTeam = computed(() => (this.meTeam() === 'A' ? 'B' : 'A'));
-  myScore = computed(() => this.finalScore(this.meTeam()));
-  theirScore = computed(() => this.finalScore(this.otherTeam()));
+  score = computed(() => {
+    const last = this.data()?.rounds.at(-1);
+    return last ? teamScore(last.scoreA, last.scoreB, this.meTeam()) : null;
+  });
   diedIn = computed(() => new Set(this.data()?.kills.filter((k) => k.victim === this.subject()).map((k) => k.round) ?? []));
 
   /** Loaded once per viewed player: the overview verdict and the Deaths tab both read it. */
@@ -103,11 +106,5 @@ export class MatchComponent implements OnInit {
 
   prettyMap(m: string) {
     return m.replace(/^de_/, '').replace(/^\w/, (c) => c.toUpperCase());
-  }
-
-  private finalScore(team: 'A' | 'B' | null) {
-    const last = this.data()?.rounds.at(-1);
-    if (!last || !team) return 0;
-    return team === 'A' ? last.scoreA : last.scoreB;
   }
 }

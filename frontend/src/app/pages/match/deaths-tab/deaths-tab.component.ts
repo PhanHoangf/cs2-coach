@@ -1,6 +1,7 @@
 import { Component, computed, effect, input, signal } from '@angular/core';
 import { DeathTag, DeathsResponse, AnalyzedDeath, MatchOverview } from '../../../core/types';
 import { TAG_LABELS, tagHelp } from '../../../shared/death-tags';
+import { ViewedPlayer } from '../../../shared/viewed-player';
 import { BAD_TAGS } from '../../../shared/verdict';
 import { SnapshotComponent } from '../snapshot/snapshot.component';
 
@@ -15,8 +16,7 @@ export class DeathsTabComponent {
   data = input<DeathsResponse | null>(null);
   error = input<string | null>(null);
   match = input.required<MatchOverview>();
-  /** Name of the viewed player, or null when the match is the signed-in user's own. */
-  viewedName = input<string | null>(null);
+  viewed = input.required<ViewedPlayer>();
   /** Pattern to filter by when the tab opens (set by the overview's "Review" button). */
   focusTag = input<DeathTag | null>(null);
   /** Round to put on the stage when the tab opens. */
@@ -25,7 +25,7 @@ export class DeathsTabComponent {
   filter = signal<DeathTag | null>(null);
   private picked = signal<number | null>(null);
   labels = TAG_LABELS;
-  help = computed(() => tagHelp(this.match().rules, !!this.viewedName()));
+  help = computed(() => tagHelp(this.match().rules, !this.viewed().isYou));
   mapSize = typeof window !== 'undefined' && window.innerWidth < 900 ? 330 : 420;
 
   shown = computed(() => {

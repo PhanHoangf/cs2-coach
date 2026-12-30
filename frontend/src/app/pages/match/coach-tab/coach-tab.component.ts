@@ -2,6 +2,7 @@ import { Component, computed, effect, inject, input, output, signal, untracked }
 import { FormsModule } from '@angular/forms';
 import { marked } from 'marked';
 import { ApiService } from '../../../core/api.service';
+import { ViewedPlayer } from '../../../shared/viewed-player';
 import { CoachSessionsService } from '../coach-sessions.service';
 
 @Component({
@@ -12,9 +13,8 @@ import { CoachSessionsService } from '../coach-sessions.service';
 export class CoachTabComponent {
   private api = inject(ApiService);
   demoId = input.required<string>();
-  steamId = input.required<string>();
-  /** Name of the viewed player, or null when the match is the signed-in user's own. */
-  viewedName = input<string | null>(null);
+  viewed = input.required<ViewedPlayer>();
+  private steamId = computed(() => this.viewed().steamId);
   /** Rounds where the viewed player died: only these become links in the coach text. */
   diedRounds = input<Set<number>>(new Set());
   openRound = output<number>();
@@ -34,10 +34,9 @@ export class CoachTabComponent {
   usage = computed(() => (this.shown() ? this.session().usage() : null));
   question = '';
 
-  whose = computed(() => (this.viewedName() ? `${this.viewedName()}'s` : 'your'));
   suggestions = computed(() => {
-    const name = this.viewedName();
-    return name
+    const { isYou, name } = this.viewed();
+    return !isYou
       ? [`Which of ${name}'s deaths were avoidable?`, `How should ${name} play the T side differently?`, `Was ${name}'s utility usage good?`, `Where was ${name}'s positioning worst?`]
       : ['Which of my deaths were avoidable?', 'How should I play my T side differently?', 'Was my utility usage good?', 'Where was my positioning worst?'];
   });

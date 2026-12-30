@@ -1,3 +1,4 @@
+import { ViewedPlayer } from '../../../shared/viewed-player';
 import { DecimalPipe } from '@angular/common';
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { ApiService } from '../../../core/api.service';
@@ -42,9 +43,8 @@ function tone(own: number | null, avg: number | null): Tile['tone'] {
 export class AimTabComponent {
   private api = inject(ApiService);
   demoId = input.required<string>();
-  subject = input.required<string>();
-  /** The viewed player's name, or null when the page is about the signed-in user. */
-  viewedName = input<string | null>(null);
+  viewed = input.required<ViewedPlayer>();
+  private subject = computed(() => this.viewed().steamId);
   match = input<MatchOverview | null>(null);
 
   data = signal<AimResponse | null>(null);
@@ -112,12 +112,10 @@ export class AimTabComponent {
     ];
   });
 
-  private team = computed(() => this.match()?.players.find((p) => p.steamId === this.subject())?.team ?? null);
-
   /** The viewed player's team: opening duels, traded deaths and time to damage. */
   duelRows = computed(() => {
     const m = this.match();
-    const team = this.team();
+    const team = this.viewed().team;
     if (!m || !team) return [];
     const aim = new Map((this.data()?.players ?? []).map((p) => [p.steamId, p.aim]));
     return m.stats
@@ -135,7 +133,7 @@ export class AimTabComponent {
   /** Rounds by the team's average buy, and how many of them it won. */
   economyRows = computed(() => {
     const m = this.match();
-    const team = this.team();
+    const team = this.viewed().team;
     if (!m || !team) return [];
     const kinds = [
       { name: 'Full buy', rounds: 0, won: 0 },
@@ -152,8 +150,6 @@ export class AimTabComponent {
     }
     return kinds.filter((k) => k.rounds).map((k) => ({ ...k, pct: Math.round((k.won / k.rounds) * 100) }));
   });
-
-  possessive = computed(() => (this.viewedName() ? `${this.viewedName()}'s` : 'Your'));
 
   constructor() {
     effect(() => {

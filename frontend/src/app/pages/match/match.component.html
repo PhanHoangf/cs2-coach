@@ -11,18 +11,18 @@
       </h1>
       <div class="muted text-xs font-semibold uppercase tracking-widest">{{ m.meta.fileName }}, {{ m.rounds.length }} rounds</div>
     </div>
-    @if (meTeam(); as t) {
+    @if (viewed() && score(); as sc) {
       <div
         class="bigscore font-display text-5xl leading-none font-bold tracking-tight tabular-nums"
-        [class.win]="myScore() > theirScore()"
-        [class.loss]="myScore() < theirScore()"
+        [class.win]="sc.result === 'W'"
+        [class.loss]="sc.result === 'L'"
       >
-        {{ myScore() }} : {{ theirScore() }}
+        {{ sc.mine }} : {{ sc.theirs }}
       </div>
     }
   </div>
 
-  @if (!subject()) {
+  @if (!viewed()) {
     <div class="card pick mt-2.5">
       <h2>You're not in this match</h2>
       <p class="muted">View it as one of these players. This choice isn't saved.</p>
@@ -39,6 +39,7 @@
       </div>
     </div>
   } @else {
+    @let who = viewed()!;
     @let tabBtn = '-mb-px min-h-11 rounded-none border-0 border-b-2 bg-transparent px-4 text-sm font-semibold hover:text-ink';
     @let tabOn = 'border-accent text-ink';
     @let tabOff = 'border-transparent text-muted';
@@ -47,7 +48,7 @@
         Overview
       </button>
       <button [class]="tabBtn + ' ' + (tab() === 'deaths' ? tabOn : tabOff)" [class.on]="tab() === 'deaths'" (click)="openTab('deaths')">
-        {{ viewAs() ? 'Deaths' : 'My deaths' }}
+        {{ who.isYou ? 'My deaths' : 'Deaths' }}
       </button>
       <button [class]="tabBtn + ' ' + (tab() === 'aim' ? tabOn : tabOff)" [class.on]="tab() === 'aim'" (click)="openTab('aim')">
         Stats
@@ -55,9 +56,9 @@
       <button [class]="tabBtn + ' ' + (tab() === 'coach' ? tabOn : tabOff)" [class.on]="tab() === 'coach'" (click)="openTab('coach')">
         Coach
       </button>
-      @if (viewAs()) {
+      @if (!who.isYou) {
         <button [class]="tabBtn + ' ' + tabOff + ' link ml-auto text-[12.5px]'" (click)="viewAs.set(null)">
-          Viewing as {{ viewAsName() }} · change
+          Viewing as {{ who.name }} · change
         </button>
       }
     </div>
@@ -124,8 +125,7 @@
             }
           </div>
           <div class="muted text-[12.5px]">
-            Green = {{ viewedName() ? viewedName() + "'s" : 'your' }} team won · ✕ =
-            {{ viewedName() ?? 'you' }} died that round
+            Green = {{ who.possessive }} team won · ✕ = {{ who.name }} died that round
           </div>
           <div class="muted mt-1 text-[12.5px]">
             Bar under a round: buy size (eco, force buy, full buy). Click a round with ✕ to open that
@@ -149,13 +149,7 @@
               <thead>
                 <tr>
                   <th class="overflow-hidden text-ellipsis">
-                    {{
-                      team !== meTeam()
-                        ? 'Enemy team'
-                        : viewedName()
-                          ? viewedName() + "'s team"
-                          : 'Your team'
-                    }}
+                    {{ team !== who.team ? 'Enemy team' : who.Possessive + ' team' }}
                   </th>
                   <th class="num">K</th>
                   <th class="num">D</th>
@@ -170,8 +164,8 @@
               <tbody>
                 @for (p of playersOf(team); track p.steamId) {
                   <tr
-                    [class.me]="p.steamId === subject()"
-                    [class]="p.steamId === subject() ? '[&>td]:bg-accent-wash [&>td]:font-semibold [&>td]:text-accent' : ''"
+                    [class.me]="p.steamId === who.steamId"
+                    [class]="p.steamId === who.steamId ? '[&>td]:bg-accent-wash [&>td]:font-semibold [&>td]:text-accent' : ''"
                   >
                     <td class="overflow-hidden text-ellipsis">{{ p.name }}</td>
                     <td class="num">{{ p.kills }}</td>
@@ -194,19 +188,18 @@
           [data]="deaths()"
           [error]="deathsError()"
           [match]="m"
-          [viewedName]="viewedName()"
+          [viewed]="who"
           [focusTag]="focusTag()"
           [focusRound]="focusRound()"
         />
       }
       @case ('aim') {
-        <app-aim-tab [demoId]="id()" [subject]="subject()!" [viewedName]="viewedName()" [match]="m" />
+        <app-aim-tab [demoId]="id()" [viewed]="who" [match]="m" />
       }
       @case ('coach') {
         <app-coach-tab
           [demoId]="id()"
-          [steamId]="subject()!"
-          [viewedName]="viewedName()"
+          [viewed]="who"
           [diedRounds]="diedIn()"
           (openRound)="openRound($event)"
         />

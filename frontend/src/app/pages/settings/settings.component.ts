@@ -3,6 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { demoScore } from '../../shared/viewed-player';
 import { ApiService } from '../../core/api.service';
 import { ValveConnectComponent } from './valve-connect/valve-connect.component';
 import { DemoMeta, ValveMatchStatus, ValveMode, ValveStatus } from '../../core/types';
@@ -56,12 +57,7 @@ export class SettingsComponent {
   protected latestScore = computed(() => {
     const id = this.latest()?.demoId;
     const d = id ? this.demos().find((x) => x.id === id) : null;
-    if (!d || d.scoreA == null || d.scoreB == null) return null;
-    const me = this.api.me();
-    const swap = !!me && !!d.teamB?.includes(me);
-    const [mine, theirs] = swap ? [d.scoreB, d.scoreA] : [d.scoreA, d.scoreB];
-    const known = !!me && (swap || !!d.teamA?.includes(me));
-    return { text: `${mine}:${theirs}`, result: known ? (mine > theirs ? 'W' : mine < theirs ? 'L' : 'D') : null };
+    return d ? demoScore(d, this.api.me()) : null;
   });
   /** Matches Valve listed that are not in the library yet. */
   protected notAdded = computed(

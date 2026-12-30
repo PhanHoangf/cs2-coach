@@ -1,6 +1,7 @@
 import { Component, computed, HostListener, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { demoScore, teamScore } from '../../shared/viewed-player';
 import { ApiService } from '../../core/api.service';
 import { DemoMeta, ValveStatus } from '../../core/types';
 
@@ -156,11 +157,7 @@ export class MatchesComponent implements OnInit, OnDestroy {
     return m ? m.replace(/^de_/, '').replace(/^\w/, (c) => c.toUpperCase()) : '—';
   }
 
-  score(d: DemoMeta): { text: string; result: 'W' | 'L' | 'D' | null } {
-    const me = this.api.me();
-    let mine = d.scoreA ?? 0, theirs = d.scoreB ?? 0, known = false;
-    if (me && d.teamB?.includes(me)) { [mine, theirs] = [theirs, mine]; known = true; }
-    else if (me && d.teamA?.includes(me)) known = true;
-    return { text: `${mine}:${theirs}`, result: known ? (mine > theirs ? 'W' : mine < theirs ? 'L' : 'D') : null };
+  score(d: DemoMeta) {
+    return demoScore(d, this.api.me()) ?? teamScore(0, 0, null);
   }
 }
