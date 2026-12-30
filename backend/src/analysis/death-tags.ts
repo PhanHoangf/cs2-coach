@@ -37,6 +37,11 @@ export const DEATH_TAGS: Record<DeathTag, { label: string; definition: string }>
     label: 'Lost gun to cheaper loadout',
     definition: `had equipment worth at least $${T.ecoMinValue} and >${T.ecoRatio}x the killer's equipment value`,
   },
+  never_seen: {
+    label: 'Never saw the killer',
+    definition:
+      'the killer was never in line of sight and field of view that round before the death (computed from map geometry and smokes, so the tag is never set on maps without geometry data)',
+  },
 };
 
 export const ALL_TAGS = Object.keys(DEATH_TAGS) as DeathTag[];

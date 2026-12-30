@@ -220,7 +220,8 @@ export type DeathTag =
   | 'late'
   | 'moving'
   | 'unused_util'
-  | 'eco_loss';
+  | 'eco_loss'
+  | 'never_seen';
 
 export interface AnalyzedDeath {
   round: number;

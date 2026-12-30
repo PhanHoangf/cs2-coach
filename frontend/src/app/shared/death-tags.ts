@@ -12,6 +12,7 @@ export const TAG_LABELS: Record<DeathTag, string> = {
   moving: 'Moving',
   unused_util: 'Unused utility',
   eco_loss: 'Lost to cheaper buy',
+  never_seen: 'Never saw them',
 };
 
 /**
@@ -32,6 +33,7 @@ export function tagHelp(r: GameRules, neutral = false): Record<DeathTag, string>
     moving: `You were running (>${r.movingSpeed} u/s) while your killer stood still`,
     unused_util: `Died holding ${r.unusedUtilMin}+ grenades without throwing any that round`,
     eco_loss: `Your loadout was worth at least $${r.ecoMinValue} and more than ${times} your killer's`,
+    never_seen: 'Your killer was never in your view that round before you died',
   };
   if (!neutral) return you;
   return {
@@ -41,5 +43,6 @@ export function tagHelp(r: GameRules, neutral = false): Record<DeathTag, string>
     team_flashed: `A teammate (or the player's own flash) blinded the player in the ${r.flashWindowSec} seconds before the death`,
     moving: `The player was running (>${r.movingSpeed} u/s) while the killer stood still`,
     eco_loss: `The player's loadout was worth at least $${r.ecoMinValue} and more than ${times} the killer's`,
+    never_seen: "The killer was never in the player's view that round before the death",
   };
 }

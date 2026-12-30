@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { analyzeDeaths } from '../../src/analysis/death-analyzer';
 import { playerStats, summarizeDeaths } from '../../src/analysis/aggregate';
-import { ME, MATE, E1, E2, sec, snap, kill, match } from '../helpers/match-builders';
+import { Kill, MatchData } from '../../src/types';
+import { ME, MATE, E1, E2, START, sec, snap, kill, match, aimMatch, sighting } from '../helpers/match-builders';
 
 test('death traded within 5s is not untraded', () => {
   const m = match([kill({ tick: sec(30), victim: ME, attacker: E1 }), kill({ tick: sec(33), victim: E1, attacker: MATE, victimSide: 'CT', attackerSide: 'T' })]);
@@ -94,4 +95,50 @@ test('damage from a teammate or yourself is not a crossfire', () => {
   const hurtBy = (attacker: string) => ({ tick: sec(29), round: 1, attacker, victim: ME, damage: 40, weapon: 'molotov', hitgroup: 'generic' as const });
   const m = match([kill({ tick: sec(30), victim: ME, attacker: E1 })], { hurts: [hurtBy(MATE), hurtBy(ME)] });
   assert.ok(!analyzeDeaths(m, ME)[0].tags.includes('crossfire'));
+});
+
+const neverSeen = (m: MatchData) => analyzeDeaths(m, ME)[0].tags.includes('never_seen');
+const deathAt = (s: number, over: Partial<Kill> = {}) => [kill({ tick: sec(s), victim: ME, attacker: E1, ...over })];
+
+test('a killer who never came into view => never_seen', () => {
+  assert.ok(neverSeen(aimMatch({ kills: deathAt(30) })));
+});
+
+test('a killer seen earlier in the round is not never_seen', () => {
+  const seen = sighting({ player: ME, enemy: E1, start: sec(5), end: sec(6) });
+  assert.ok(!neverSeen(aimMatch({ kills: deathAt(30), sightings: [seen] })));
+});
+
+test('a killer first in view on the kill tick is not never_seen, one tick later is', () => {
+  const from = (start: number) => aimMatch({ kills: deathAt(30), sightings: [sighting({ player: ME, enemy: E1, start })] });
+  assert.ok(!neverSeen(from(sec(30))));
+  assert.ok(neverSeen(from(sec(30) + 1)));
+});
+
+test('only my own view of the killer in that round clears never_seen', () => {
+  const others = {
+    'another enemy': sighting({ player: ME, enemy: E2, start: sec(20) }),
+    'a teammate saw the killer': sighting({ player: MATE, enemy: E1, start: sec(20) }),
+    'the killer saw me': sighting({ player: E1, enemy: ME, start: sec(20) }),
+  };
+  for (const [name, s] of Object.entries(others)) assert.ok(neverSeen(aimMatch({ kills: deathAt(30), sightings: [s] })), name);
+
+  const inRound1 = sighting({ player: ME, enemy: E1, start: sec(20) });
+  const deathInRound2 = kill({ round: 2, tick: START + 100000 + 30 * 64, victim: ME, attacker: E1 });
+  assert.ok(neverSeen(aimMatch({ kills: [deathInRound2], sightings: [inRound1] }, 2)), 'another round');
+});
+
+test('a map without geometry never gets never_seen', () => {
+  assert.ok(!neverSeen(aimMatch({ kills: deathAt(30), geometryId: null })));
+});
+
+test('a death without an enemy killer is not never_seen', () => {
+  assert.ok(!neverSeen(aimMatch({ kills: deathAt(30, { attacker: MATE, attackerSide: 'T' }) })), 'teammate');
+  assert.ok(!neverSeen(aimMatch({ kills: deathAt(30, { attacker: null, attackerSide: null, weapon: 'world' }) })), 'world');
+});
+
+test('a death outside the round window is not never_seen', () => {
+  assert.ok(neverSeen(aimMatch({ kills: deathAt(100) })), 'on the end tick');
+  assert.ok(!neverSeen(aimMatch({ kills: deathAt(101) })), 'after the round end');
+  assert.ok(!neverSeen(aimMatch({ kills: deathAt(-1) })), 'before the round start');
 });

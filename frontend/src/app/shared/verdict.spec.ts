@@ -21,6 +21,14 @@ describe('verdict', () => {
     });
   });
 
+  it('can lead with deaths to an enemy who was never seen', () => {
+    const tagCounts = { untraded: 1, never_seen: 2 } as DeathSummary['tagCounts'];
+    expect(verdict(summary({ tagCounts }))).toMatchObject({
+      tag: 'never_seen',
+      headline: '2 of 4 deaths came from an unseen enemy',
+    });
+  });
+
   it('says nothing without deaths', () => {
     expect(verdict(summary({ totalDeaths: 0 }))).toBeNull();
   });
