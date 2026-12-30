@@ -1,4 +1,3 @@
-import { parseEvents, parseHeader, parseTicks } from '@laihoe/demoparser2';
 import {
   Blind,
   HitGroup,
@@ -16,7 +15,8 @@ import {
   UtilityType,
 } from '../types';
 
-import { weaponClass } from '../analysis/aim';
+import type { DemoSource, Row } from './demo-source';
+import { weaponClass } from './weapons';
 import {
   DUCK_THRESHOLD,
   MATCH_DATA_VERSION,
@@ -25,15 +25,12 @@ import {
   SMOKE_Z_OFFSET,
   VIS_STEP,
 } from './constants';
-import { computeLosSpans, type LosSpan, type PoseColumns, type SmokeCloud, type World } from './los/sight';
+import { computeLosSpans, type LosSpan, type SmokeCloud, type World } from './los/sight';
 
 export type LosWorld = World & { id: string };
 export { MATCH_DATA_VERSION } from './constants';
 const TICK_RATE = 64;
-/** A demo starts with a 16-byte header. The native parser aborts the whole process on anything shorter. */
-const MIN_DEMO_BYTES = 16;
-
-export type Row = Record<string, any>;
+export type { Row } from './demo-source';
 
 const HITGROUP_IDS: HitGroup[] = [
   'generic',
@@ -195,9 +192,8 @@ export interface ParseOptions {
   world?: (map: string) => LosWorld | null;
 }
 
-export function parseDemo(buf: Buffer, demoId: string, opts: ParseOptions = {}): MatchData {
-  if (buf.length < MIN_DEMO_BYTES) throw new Error('File is too small to be a CS2 demo');
-  const header = parseHeader(buf) ?? {};
+export function parseDemo(source: DemoSource, demoId: string, opts: ParseOptions = {}): MatchData {
+  const header = source.header();
   const map: string = header.map_name ?? 'unknown';
 
   // ---------- Events ----------
@@ -215,7 +211,7 @@ export function parseDemo(buf: Buffer, demoId: string, opts: ParseOptions = {}):
     'smokegrenade_detonate',
     'smokegrenade_expired',
   ];
-  const rawEvents: Row[] = parseEvents(buf, eventNames, ['last_place_name', 'team_num', 'X', 'Y'], ['is_warmup_period', 'total_rounds_played']) ?? [];
+  const rawEvents = source.events(eventNames, ['last_place_name', 'team_num', 'X', 'Y'], ['is_warmup_period', 'total_rounds_played']);
   const ev: Record<string, Row[]> = {};
   for (const e of rawEvents) (ev[e.event_name] ??= []).push(e);
   for (const k of Object.keys(ev)) ev[k].sort((a, b) => a.tick - b.tick);
@@ -265,7 +261,7 @@ export function parseDemo(buf: Buffer, demoId: string, opts: ParseOptions = {}):
     'flash_duration', 'active_weapon_name',
     'current_equip_value', 'balance', 'inventory', 'comp_rank_type',
   ];
-  const tickRows: Row[] = wantedTicks.length ? parseTicks(buf, props, wantedTicks) ?? [] : [];
+  const tickRows: Row[] = wantedTicks.length ? source.ticks(props, wantedTicks) : [];
   const byTick = new Map<number, Row[]>();
   for (const r of tickRows) {
     if (!sid(r.steamid) || !sideFromTeamNum(r.team_num)) continue;
@@ -438,7 +434,7 @@ export function parseDemo(buf: Buffer, demoId: string, opts: ParseOptions = {}):
   let spans: LosSpan[] = [];
   const spanPose = new Map<string, { pitch: number; yaw: number }>();
   if (world && grid.length) {
-    const pose = parseTicks(buf, POSE_PROPS, grid.map((g) => g.tick), undefined, true) as PoseColumns | null;
+    const pose = source.columns(POSE_PROPS, grid.map((g) => g.tick));
     if (pose?.tick) {
       spans = computeLosSpans(pose, grid, world, smokes);
       // Look angles of each span's player at its start tick.
@@ -455,7 +451,7 @@ export function parseDemo(buf: Buffer, demoId: string, opts: ParseOptions = {}):
   const detailTicks = Array.from(new Set([...rawShots.map((s) => s.tick), ...spans.map((sp) => sp.start)])).sort(
     (a, b) => a - b,
   );
-  const detailRows: Row[] = detailTicks.length ? parseTicks(buf, DETAIL_PROPS, detailTicks) ?? [] : [];
+  const detailRows: Row[] = detailTicks.length ? source.ticks(DETAIL_PROPS, detailTicks) : [];
   const detailAt = new Map<string, Row>();
   for (const r of detailRows) {
     const id = sid(r.steamid);
@@ -491,7 +487,7 @@ export function parseDemo(buf: Buffer, demoId: string, opts: ParseOptions = {}):
   sightings.sort((a, b) => a.start - b.start);
 
   // ---------- Walkable area (rough map outline) ----------
-  const walkable = buildWalkable(buf, roundSkeleton);
+  const walkable = buildWalkable(source, roundSkeleton);
 
   const players: PlayerInfo[] = [...teamOf.entries()].map(([steamId, team]) => ({ steamId, name: names.get(steamId) ?? '?', team }));
 
@@ -516,13 +512,13 @@ export function parseDemo(buf: Buffer, demoId: string, opts: ParseOptions = {}):
 }
 
 const CELL = 48;
-function buildWalkable(buf: Buffer, rounds: { startTick: number; endTick: number }[]) {
+function buildWalkable(source: DemoSource, rounds: { startTick: number; endTick: number }[]) {
   const ticks: number[] = [];
   for (const r of rounds) for (let t = r.startTick; t <= r.endTick; t += TICK_RATE / 2) ticks.push(t);
   const cells = new Set<string>();
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   if (ticks.length) {
-    const rows: Row[] = parseTicks(buf, ['X', 'Y', 'is_alive'], ticks) ?? [];
+    const rows = source.ticks(['X', 'Y', 'is_alive'], ticks);
     for (const r of rows) {
       if (!r.is_alive) continue;
       const x = num(r.X, NaN), y = num(r.Y, NaN);

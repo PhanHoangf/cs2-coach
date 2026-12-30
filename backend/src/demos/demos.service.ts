@@ -6,7 +6,7 @@ import { DIRS } from '../storage';
 import { Database, isDbFailure, toDbError } from '../db/database';
 import { DemoRow } from '../db/entities';
 import { loadMatch, readParsedIndex, saveMatch } from '../db/match-store';
-import { MATCH_DATA_VERSION } from '../parser/parse-demo';
+import { MATCH_DATA_VERSION } from '../parser/constants';
 import { geometryId, geometryPath } from '../parser/los/map-geometry';
 import { startParse } from '../parser/parse-runner';
 import { MatchData } from '../types';
