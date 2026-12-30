@@ -132,6 +132,19 @@
         </section>
       }
 
+      <section>
+        <div class="flex flex-wrap items-baseline gap-x-2 max-[640px]:mb-3">
+          <h2 [class]="h2 + ' max-[640px]:mb-0'">You vs your lobbies</h2>
+          <span class="text-[13px] text-muted"
+            >the other players in
+            {{
+              d.demos.length === 1 ? 'the same match' : 'the same ' + d.demos.length + ' matches'
+            }}, on average</span
+          >
+        </div>
+        <app-lobby-comparison [insights]="d" />
+      </section>
+
       @if (d.aim; as a) {
         <section>
           <h2 [class]="h2">Aim</h2>

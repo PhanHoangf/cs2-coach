@@ -65,6 +65,7 @@ test('Insights: sections in order, priorities, trend and map table', async ({ pa
   await expect(headings).toHaveText([
     'What to work on',
     'How you are playing',
+    'You vs your lobbies',
     'Aim',
     'Utility',
     'Team play',
@@ -210,6 +211,60 @@ test('Insights: too few opening duels have no win rate', async ({ page, api }) =
   await expect(tile).toContainText('–');
   await expect(tile).toContainText('no opening duels');
   await expect(tile).not.toContainText('taken in');
+});
+
+test('Insights: every stat next to the average of the lobby', async ({ page, api }) => {
+  api.auth(signedIn());
+  api.on('GET /api/insights', { json: insightsWithAim() });
+  await page.goto('/overview');
+  const lobbies = page.locator('app-lobby-comparison');
+  const row = (name: string) =>
+    lobbies.locator('.versus', { has: page.getByText(name, { exact: true }) });
+  const reads = async (name: string, you: string, lobby: string, verdict?: 'better' | 'worse') => {
+    const said = verdict ? `${you} ${verdict} than the lobby` : you;
+    await expect(row(name).locator('.num')).toHaveText([said, lobby]);
+    await expect(row(name).locator('.text-win')).toHaveCount(verdict === 'better' ? 1 : 0);
+    await expect(row(name).locator('.text-loss')).toHaveCount(verdict === 'worse' ? 1 : 0);
+  };
+  await expect(page.getByText('the other players in the same 2 matches, on average')).toBeVisible();
+  await reads('K / D', '0.77', '1.00', 'worse');
+  await reads('ADR', '80', '75', 'better');
+  await reads('Headshots', '50%', '40%', 'better');
+  await reads('Opening duels taken', '25%', '19%');
+  await reads('Opening duels won', '60%', '49%', 'better');
+  await reads('Trade kills', '3.0', '3.0');
+  await reads('Enemies flashed', '14.0', '10.0', 'better');
+  await reads('HE + molotov damage', '61.0', '70.0', 'worse');
+  // Lower is better for these two.
+  await reads('Crosshair placement', '8.1°', '7.4°', 'worse');
+  await reads('Time to damage', '560 ms', '610 ms', 'better');
+  await reads('Accuracy (enemy spotted)', '31%', '27%', 'better');
+  await reads('Counter-strafing', '78%', '78%');
+});
+
+test('Insights: the lobby follows the picked map, and has no value from nothing', async ({
+  page,
+  api,
+}) => {
+  const data = richInsights();
+  // The two Nuke matches: no opening duel, and a weaker lobby.
+  for (const d of data.demos.filter((x) => x.map === 'de_nuke')) {
+    Object.assign(d, { openingKills: 0, openingDeaths: 0 });
+    d.lobby.damage = 9000;
+  }
+  api.auth(signedIn());
+  api.on('GET /api/insights', { json: data });
+  await page.goto('/overview');
+  const lobbies = page.locator('app-lobby-comparison');
+  const cells = (name: string) =>
+    lobbies.locator('.versus', { has: page.getByText(name, { exact: true }) }).locator('.num');
+  await expect(cells('ADR').last()).toHaveText('71');
+  await expect(cells('Accuracy (enemy spotted)')).toHaveCount(2);
+
+  await page.getByRole('button', { name: 'Nuke · 2' }).click();
+  await expect(cells('ADR').last()).toHaveText('50');
+  await expect(cells('Opening duels won')).toHaveText(['–', '49%']);
+  await expect(cells('Accuracy (enemy spotted)')).toHaveCount(0);
 });
 
 test('Insights: the trend title follows the priority-1 tag', async ({ page, api }) => {

@@ -1,0 +1,53 @@
+<div class="grid grid-cols-1 items-start gap-4 min-[1100px]:grid-cols-2">
+  @for (g of groups(); track g.name) {
+    <div class="card px-0 pb-1">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">{{ g.name }}</th>
+            <th scope="col" class="num">You</th>
+            <th scope="col" class="num">Lobby</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of g.rows; track r.name) {
+            <tr class="versus">
+              <td class="whitespace-normal">
+                <span
+                  [class]="
+                    r.help
+                      ? 'cursor-help underline decoration-line decoration-dotted underline-offset-[3px]'
+                      : ''
+                  "
+                  [attr.title]="r.help"
+                  >{{ r.name }}</span
+                >
+                <span class="ml-1.5 inline-block text-xs text-muted">{{ r.note }}</span>
+              </td>
+              <td
+                class="num font-semibold"
+                [class]="
+                  r.verdict === 'better'
+                    ? 'text-win'
+                    : r.verdict === 'worse'
+                      ? 'text-loss'
+                      : 'text-ink'
+                "
+              >
+                {{ r.you }}
+                @if (r.verdict) {
+                  <span class="sr-only">{{ r.verdict }} than the lobby</span>
+                }
+              </td>
+              <td class="num text-muted">{{ r.lobby }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>
+<p class="mt-3 mb-0 text-[12.5px] text-muted">
+  Green is better than the lobby, red is worse. How many opening duels you take is a choice, so it
+  has no colour.
+</p>

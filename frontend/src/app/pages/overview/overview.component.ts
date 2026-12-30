@@ -19,6 +19,7 @@ import { perMatchTiles, UTILITY_COLUMNS } from '../../shared/utility-stats';
 import { rankBadTags } from '../../shared/verdict';
 import { matchResult } from '../../shared/viewed-player';
 import { AimSummaryComponent } from './aim-summary/aim-summary.component';
+import { LobbyComparisonComponent } from './lobby-comparison/lobby-comparison.component';
 
 const percent = (pct: number | null) => (pct === null ? '–' : `${Math.round(pct)}%`);
 
@@ -41,7 +42,7 @@ function change(now: number, was: number, text: (n: number) => string) {
 
 @Component({
   selector: 'app-overview',
-  imports: [AimSummaryComponent, ChipGroupComponent, RouterLink],
+  imports: [AimSummaryComponent, ChipGroupComponent, LobbyComparisonComponent, RouterLink],
   templateUrl: './overview.component.html',
 })
 export class OverviewComponent {

@@ -15,6 +15,7 @@ export interface AimStat {
   /** Needs map geometry: there is no value on a map without map data. */
   needsMap: boolean;
   unit: '°' | ' ms' | '%';
+  better: 'higher' | 'lower';
   value: (m: AimMetrics) => number | null;
   /** The value without its unit. */
   number: (v: number) => string;
@@ -33,6 +34,7 @@ export const AIM_STATS: AimStat[] = [
     help: "Angle the player's aim moved between first seeing the enemy and the first hit. Lower is better. First sight comes from line of sight on the map, so it is close to but not exactly what the player saw.",
     needsMap: true,
     unit: '°',
+    better: 'lower',
     value: (m) => m.placement.deg,
     number: (v) => v.toFixed(1),
     samples: (m) => count(m.placement.n, 'duel', 'duels'),
@@ -44,6 +46,7 @@ export const AIM_STATS: AimStat[] = [
     help: 'Time from first seeing the enemy to the first damage. Values of 1 s or more are left out (held angles, trigger discipline). Not reaction time: it combines placement, reaction, accuracy and fire rate.',
     needsMap: true,
     unit: ' ms',
+    better: 'lower',
     value: (m) => m.ttd.ms,
     number: whole,
     samples: (m) => count(m.ttd.n, 'duel', 'duels'),
@@ -54,6 +57,7 @@ export const AIM_STATS: AimStat[] = [
     help: 'Hits divided by shots fired while an enemy was in sight. Shots with no enemy in sight (spam, prefires through walls or smoke) are left out.',
     needsMap: true,
     unit: '%',
+    better: 'higher',
     value: (m) => m.accuracy.pct,
     number: whole,
     samples: (m, of = '/') => `${m.accuracy.hits} ${of} ${m.accuracy.shots} shots`,
@@ -64,6 +68,7 @@ export const AIM_STATS: AimStat[] = [
     help: 'Rifles only. Hits divided by shots in sprays of 3 or more shots, while an enemy was in sight.',
     needsMap: true,
     unit: '%',
+    better: 'higher',
     value: (m) => m.sprayAccuracy.pct,
     number: whole,
     samples: (m, of = '/') => `${m.sprayAccuracy.hits} ${of} ${m.sprayAccuracy.shots} spray shots`,
@@ -74,6 +79,7 @@ export const AIM_STATS: AimStat[] = [
     help: 'Share of hits that hit the head. AWP hits are left out.',
     needsMap: false,
     unit: '%',
+    better: 'higher',
     value: (m) => m.headAccuracy.pct,
     number: whole,
     samples: (m, of = '/') => `${m.headAccuracy.head} ${of} ${m.headAccuracy.hits} hits`,
@@ -84,6 +90,7 @@ export const AIM_STATS: AimStat[] = [
     help: "Rifles only. Share of shots fired while an enemy was in sight at under 34 % of the weapon's top speed. Crouched shots are left out.",
     needsMap: true,
     unit: '%',
+    better: 'higher',
     value: (m) => m.counterStrafe.pct,
     number: whole,
     samples: (m) => count(m.counterStrafe.n, 'shot', 'shots'),
