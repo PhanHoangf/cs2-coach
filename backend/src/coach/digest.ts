@@ -2,7 +2,7 @@ import { AnalyzedDeath, MatchData, Side } from '../types';
 import { ALL_TAGS, DEATH_TAGS, THRESHOLDS } from '../analysis/death-tags';
 import { BUY } from '../analysis/game-rules';
 import { playerStats } from '../analysis/aggregate';
-import { collectAimSamples, summarizeAim } from '../analysis/aim';
+import { summarizeAim } from '../analysis/aim';
 import { finalScore } from '../analysis/match-facts';
 import { playerReport } from '../analysis/player-report';
 
@@ -44,7 +44,7 @@ export function buildDigest(m: MatchData, steamId: string): string {
   lines.push('');
   if (aim) {
     const own = aim.overall;
-    const all = summarizeAim(m.players.map((p) => collectAimSamples(m, p.steamId))).overall;
+    const all = summarizeAim([aim.samples, ...aim.lobbySamples]).overall;
     const val = (v: number | null, fmt: (n: number) => string) => (v == null ? 'n/a' : fmt(v));
     const deg = (n: number) => `${n.toFixed(1)}°`;
     const ms = (n: number) => `${Math.round(n)} ms`;

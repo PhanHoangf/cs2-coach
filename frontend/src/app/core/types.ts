@@ -464,7 +464,6 @@ export interface DemoInsight extends PlayerTally {
   playedAt: string;
   /** The final score from the player's team, or null without a round. */
   score: { mine: number; theirs: number } | null;
-  adr: number;
   summary: DeathSummary;
   aim: AimMetrics;
   mapData: boolean;

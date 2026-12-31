@@ -157,7 +157,7 @@ export class DemosController {
         mapData,
         id, map: m.map, playedAt: meta.playedAt ?? meta.uploadedAt, score: finalScore(m, sid),
         ...tally(m, [report.stats!]), lobby: report.lobby,
-        adr: report.stats!.adr, summary: report.summary, aim: report.aim!.overall,
+        summary: report.summary, aim: report.aim!.overall,
         clutches: report.stats!.clutches, places: report.stats!.places, rounds: report.stats!.rounds,
       });
     }

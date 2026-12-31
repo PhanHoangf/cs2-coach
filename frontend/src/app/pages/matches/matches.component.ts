@@ -3,7 +3,7 @@ import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { demoScore, teamScore } from '../../shared/viewed-player';
 import { injectActivity } from '../../core/activity';
-import { injectInsights } from '../../shared/insights';
+import { damagePerRound, injectInsights } from '../../shared/insights';
 import { ApiService } from '../../core/api.service';
 import { DemoMeta } from '../../core/types';
 
@@ -38,7 +38,7 @@ export class MatchesComponent {
     Object.fromEntries(
       (this.insights.data()?.demos ?? []).map((m) => [
         m.id,
-        { kd: `${m.kills} / ${m.deaths}`, adr: Math.round(m.adr) },
+        { kd: `${m.kills} / ${m.deaths}`, adr: Math.round(damagePerRound(m)) },
       ]),
     ),
   );
