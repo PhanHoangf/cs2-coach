@@ -402,11 +402,18 @@ export function parseDemo(source: DemoSource, demoId: string, opts: ParseOptions
 
   // ---------- Damage / blinds / utility ----------
   const hurts: Hurt[] = [];
+  // What a hit took is read from the health after it. The reported `dmg_health` runs past the health
+  // that was left, and is rounded apart from it.
+  const healthLeft = new Map<string, number>();
   for (const h of get('player_hurt')) {
     const round = roundOf(h.tick);
     const victim = sid(h.user_steamid);
     if (!round || !victim || h.is_warmup_period) continue;
-    hurts.push({ tick: h.tick, round, attacker: sid(h.attacker_steamid), victim, damage: num(h.dmg_health), weapon: cleanWeapon(h.weapon), hitgroup: normalizeHitgroup(h.hitgroup) });
+    const life = `${round}:${victim}`;
+    const before = healthLeft.get(life) ?? 100;
+    const after = num(h.health);
+    healthLeft.set(life, after);
+    hurts.push({ tick: h.tick, round, attacker: sid(h.attacker_steamid), victim, damage: before - after, weapon: cleanWeapon(h.weapon), hitgroup: normalizeHitgroup(h.hitgroup) });
   }
   const blinds: Blind[] = [];
   for (const b of get('player_blind')) {

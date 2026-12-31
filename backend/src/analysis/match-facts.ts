@@ -42,14 +42,8 @@ export function tradeOf(match: MatchData, death: Kill): Kill | undefined {
   );
 }
 
-/** One attacker's damage, counting at most 100 per victim per round. */
-export function cappedDamage(hurts: Hurt[]): number {
-  const perVictim = new Map<string, number>();
-  for (const h of hurts) {
-    const key = `${h.round}:${h.victim}`;
-    perVictim.set(key, Math.min(100, (perVictim.get(key) ?? 0) + h.damage));
-  }
-  return [...perVictim.values()].reduce((a, b) => a + b, 0);
+export function totalDamage(hurts: Hurt[]): number {
+  return hurts.reduce((n, h) => n + h.damage, 0);
 }
 
 /** The first kill of each round that has one, by round number. */

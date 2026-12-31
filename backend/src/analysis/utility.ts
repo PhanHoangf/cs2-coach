@@ -1,6 +1,6 @@
 import { MatchData, UtilityLanding, UtilityStats } from '../types';
 import { THRESHOLDS } from './death-tags';
-import { cappedDamage, sameTeam, sideInRound } from './match-facts';
+import { totalDamage, sameTeam, sideInRound } from './match-facts';
 
 const FIRE = ['inferno', 'molotov'];
 const HE = ['hegrenade'];
@@ -37,7 +37,7 @@ export function utilityStats(match: MatchData, steamId: string): UtilityStats {
 
   const hurts = match.hurts.filter((h) => h.attacker === steamId && h.victim !== steamId);
   const damage = (weapons: string[], toTeam: boolean) =>
-    cappedDamage(hurts.filter((h) => weapons.includes(h.weapon) && ownTeam(h.victim) === toTeam));
+    totalDamage(hurts.filter((h) => weapons.includes(h.weapon) && ownTeam(h.victim) === toTeam));
 
   return {
     flashesThrown: match.utility.filter((u) => u.thrower === steamId && u.type === 'flash').length,

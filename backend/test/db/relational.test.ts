@@ -1325,7 +1325,7 @@ test('relational: phase 2 re-parses the library once and keeps the reviews [RDM-
   assert.equal(service.meta(B).error, missingFile(B));
   assert.equal(service.meta(C).error, 'boom');
   assert.deepStrictEqual(await readReview(db.ds.manager, A), REVIEW);
-  assert.equal(MATCH_DATA_VERSION, 7);
+  assert.equal(MATCH_DATA_VERSION, 8);
 });
 
 test('relational: the detonations migration keeps a version 4 match, and the start parses it again', async () => {

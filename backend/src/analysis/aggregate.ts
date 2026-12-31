@@ -2,7 +2,7 @@ import { AnalyzedDeath, DeathSummary, DeathTag, MatchData, PlayerStats, PlayerTa
 import { placeStats } from './callouts';
 import { clutches } from './clutches';
 import { ALL_TAGS } from './death-tags';
-import { cappedDamage, openingKills, sideInRound, tradeOf } from './match-facts';
+import { totalDamage, openingKills, sideInRound, tradeOf } from './match-facts';
 import { roundResults } from './rounds';
 import { tradeStats } from './trades';
 import { utilityLandings, utilityStats } from './utility';
@@ -74,7 +74,7 @@ export function playerStats(match: MatchData): PlayerStats[] {
     const kills = match.kills.filter((k) => k.attacker === p.steamId && k.attackerSide !== k.victimSide);
     const deaths = match.kills.filter((k) => k.victim === p.steamId);
     const assists = match.kills.filter((k) => k.assister === p.steamId).length;
-    const damage = cappedDamage(
+    const damage = totalDamage(
       match.hurts.filter((h) => {
         if (h.attacker !== p.steamId || h.victim === p.steamId) return false;
         const victimSide = sideInRound(match, h.round, h.victim);
