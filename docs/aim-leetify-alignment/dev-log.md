@@ -808,3 +808,25 @@ Ours / Leetify:
 | Counter-strafing (%) | 86 / 85 | 86 / 83 | 71 / 75 |
 
 Still open: spray accuracy is 6 low on two matches, placement is 3.6 low on 46d1ca7b, and time to damage is 94 to 141 ms short on the last two. A possible cause, not tested: our first sight comes later than Leetify's.
+
+### V-8 follow-up 3: the whole body counts as visible (2026-12-31)
+
+Time to damage was short because our first sight came late. Ruled out as causes: the decimated mesh (a full-resolution Inferno mesh gave the same medians), a wider field of view, no smoke, chained sightings and a higher time cap. The cause that moved the numbers is how much of the body we test. Six points miss a shoulder or an arm past a corner.
+
+Changed: `TARGET_POINTS` adds an estimated outline of the body (9 heights, 5 points each) after the six. `MATCH_DATA_VERSION` 11. Leetify is reported to check hitboxes (a search summary, not a primary source).
+
+Before / after / Leetify:
+
+| Match, player | Time to damage (ms) | Placement (deg) | Spotted (%) | Spray (%) |
+|---|---|---|---|---|
+| 905541ce, user | 563 / 563 / 578 | 9.8 / 10.1 / 9.59 | 44 / 43 / 46 | 48 / 48 / 48 |
+| 79dad0f3, user | 547 / 555 / 641 | 9.4 / 10.4 / 10.56 | 38 / 37 / 39 | 35 / 35 / 41 |
+| 46d1ca7b, user | 422 / 453 / 563 | 7.7 / 8.5 / 11.31 | 33 / 32 / 33 | 32 / 30 / 38 |
+| 46d1ca7b, KTee | 484 / 563 / 586 | 12.0 / 13.0 / 12.97 | 41 / 39 / 42 | |
+| 46d1ca7b, b1 | 531 / 563 / 578 | 5.0 / 4.9 / 6.0 | 32 / 35 / 36 | |
+
+The average time to damage gap over the five rows falls from 80 to 50 ms. Spotted and spray accuracy move slightly further off for the user.
+
+Parse time for the three demos, same script and machine, one run each: 15 s with six points, 53 s with 51 points, 28 s after two changes that leave every sighting identical (the BVH tries the last blocking triangle first, and `visibleAt` returns early for an enemy wholly to one side).
+
+Known limits: the body widths are a guess, not the game hitboxes. A player side-on within about 16 units of a zero-thickness wall can be seen through it. Still open: time to damage is 86 and 110 ms short on two matches.

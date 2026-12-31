@@ -109,9 +109,11 @@ export function segmentHitsSmoke(
   return px * px + py * py + pz * pz <= c.r * c.r;
 }
 
-// Test order: head, chest, gun, pelvis, feet (indexes into TARGET_POINTS).
-const ORDER = [0, 1, 5, 2, 3, 4];
+// Test order: head, chest, gun, pelvis, feet, then the rest of the body (indexes into TARGET_POINTS).
+const ORDER = [0, 1, 5, 2, 3, 4, ...TARGET_POINTS.slice(6).map((_, i) => i + 6)];
 const pt = new Float64Array(3);
+/** No target point is further than this from the target's vertical axis. */
+const REACH = Math.max(...TARGET_POINTS.map((t) => Math.hypot(t.fwd, t.right)));
 
 /** Whether P can see E at tick t: any target point in P's field of view with a clear line. */
 export function visibleAt(
@@ -125,6 +127,12 @@ export function visibleAt(
   const ex = p.x;
   const ey = p.y;
   const ez = eyeZ(p);
+  // Skip an enemy who is wholly to one side of the screen.
+  const dist = Math.hypot(e.x - ex, e.y - ey);
+  if (dist > REACH) {
+    const off = Math.abs(wrap180(Math.atan2(e.y - ey, e.x - ex) * DEG - p.yaw));
+    if (off - Math.asin(REACH / dist) * DEG > FOV_HALF_YAW_DEG) return false;
+  }
   const fx = Math.cos(e.yaw * RAD);
   const fy = Math.sin(e.yaw * RAD);
   const k = isDucked(e) ? 1 : 0;

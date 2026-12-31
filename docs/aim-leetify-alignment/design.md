@@ -152,6 +152,7 @@ flowchart LR
 
     The feet sit at 12 rather than lower because decimation can lift floors by up to 8 units. The table lives in
     `constants.ts` as `TARGET_POINTS`. V-7 compares "body only" (the first 5 points) with "body and gun".
+    Since version 11 an outline of the whole body follows these six (dev-log, V-8 follow-up 3).
   - `inFov(p, point)`: `|wrap180(atan2(dy,dx)° − yaw)| <= FOV_HALF_YAW_DEG` and `|(−atan2(dz, hypot(dx,dy))°) −
     pitch| <= FOV_HALF_PITCH_DEG`. Pitch is positive when looking down, as in `viewAngleDeg`.
   - Smoke (ADR-7): a `SmokeCloud` is `{ x, y, z: detZ + SMOKE_Z_OFFSET, r: SMOKE_RADIUS, from: detonateTick, to:
