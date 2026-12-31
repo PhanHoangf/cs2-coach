@@ -15,6 +15,9 @@ import { CoachChatDto } from '../src/coach/dto/coach-chat.dto';
 import { DemosController } from '../src/demos/demos.controller';
 import { DemosModule } from '../src/demos/demos.module';
 import { DemosService } from '../src/demos/demos.service';
+import { GoalsController } from '../src/goals/goals.controller';
+import { GoalsModule } from '../src/goals/goals.module';
+import { GoalsService } from '../src/goals/goals.service';
 import { DbError, UnreadableRowError } from '../src/db/errors';
 import { schemaFromEnv } from '../src/db/database';
 import { ResolvePlayerPipe } from '../src/settings/resolve-player.pipe';
@@ -52,7 +55,7 @@ test('nest layout: each service and controller is in exactly one module, imports
   assert.equal(typeof byToken(APP_PIPE).useFactory, 'function');
   assert.equal(byToken(APP_FILTER).useClass, AppExceptionFilter);
 
-  const modules = [SettingsModule, DemosModule, SteamModule, CoachModule];
+  const modules = [SettingsModule, DemosModule, SteamModule, CoachModule, GoalsModule];
   const home = new Map<unknown, unknown>();
   const place = (m: unknown, cls: unknown[]) =>
     cls.forEach((c) => {
@@ -69,6 +72,7 @@ test('nest layout: each service and controller is in exactly one module, imports
     [SteamStore, SteamModule], [AuthService, SteamModule], [QrLoginService, SteamModule], [ValveService, SteamModule],
     [AuthController, SteamModule], [ValveController, SteamModule],
     [CoachService, CoachModule], [CoachController, CoachModule],
+    [GoalsService, GoalsModule], [GoalsController, GoalsModule],
   ];
   for (const [c, m] of expected) assert.equal(home.get(c), m, (c as any).name);
 

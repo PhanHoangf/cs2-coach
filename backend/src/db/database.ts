@@ -11,6 +11,7 @@ import { Detonations1766800000000 } from './migrations/1766800000000-detonations
 import { Positions1766900000000 } from './migrations/1766900000000-positions';
 import { Tracks1767000000000 } from './migrations/1767000000000-tracks';
 import { ShotAimOff1767100000000 } from './migrations/1767100000000-shot-aim-off';
+import { PracticeGoals1767200000000 } from './migrations/1767200000000-practice-goals';
 import * as env from '../config/env';
 import { migrate } from './migrate';
 import { importJson } from './json-import';
@@ -131,6 +132,7 @@ function newDataSource(url: string, schema: string, connectTimeoutMS: number): D
       Positions1766900000000,
       Tracks1767000000000,
       ShotAimOff1767100000000,
+      PracticeGoals1767200000000,
     ],
     migrationsTableName: 'schema_migrations',
     migrationsTransactionMode: 'all',

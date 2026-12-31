@@ -9,6 +9,7 @@ import {
   PrimaryColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import type { DeathTag } from '../types';
 import type { DemoColumns } from '../demos/demo-codec';
 import type { BlockColumns, ChatTurn } from '../coach/coach-store';
 import type { SteamColumns, ValveMatchColumns } from '../steam/state/steam-store';
@@ -257,6 +258,21 @@ export class SettingsRow {
   updatedAt: Date;
 }
 
+@Entity({ name: 'practice_goals' })
+export class PracticeGoalRow {
+  @PrimaryColumn({ name: 'steam_id', type: 'text' })
+  steamId: string;
+
+  @Column({ name: 'tag', type: 'text' })
+  tag: DeathTag;
+
+  @Column({ name: 'target_pct', type: 'smallint' })
+  targetPct: number;
+
+  @Column({ name: 'started_at', type: 'timestamptz' })
+  startedAt: Date;
+}
+
 @Entity({ name: 'steam_state' })
 @Check('steam_state_single_row', 'id = 1')
 export class SteamStateRow implements SteamColumns {
@@ -409,6 +425,7 @@ export const CORE_ENTITIES = [
   CoachTurnRow,
   CoachBlockRow,
   SettingsRow,
+  PracticeGoalRow,
   SteamStateRow,
   ValveMatchRow,
   JsonImportRow,

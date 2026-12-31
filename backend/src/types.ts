@@ -211,6 +211,18 @@ export interface PooledAim extends AimBreakdown {
   lobby: AimMetrics;
 }
 
+/** A death tag the player wants to see less often. Progress is worked out from Insights, not stored. */
+export interface PracticeGoal {
+  tag: DeathTag;
+  /** The goal is met when the share of deaths with the tag, in percent, is at most this. */
+  targetPct: number;
+  startedAt: string;
+}
+
+export interface GoalResponse {
+  goal: PracticeGoal | null;
+}
+
 export interface InsightsResponse {
   rules: GameRules;
   steamId: string;
