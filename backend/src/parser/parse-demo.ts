@@ -169,8 +169,10 @@ const DETONATION_EVENTS: Record<string, UtilityType> = {
 const GRENADE_INVENTORY = /smoke|flash|explosive|hegrenade|molotov|incendiary|incgrenade|decoy/i;
 /** Ticks between the two samples used to estimate speed (the parser doesn't expose velocity props). */
 const SPEED_DT = 8;
+/** The same for a shot: short, because players stop just before they fire. */
+const SHOT_SPEED_DT = 2;
 /** Props read in the aim detail pass (one parseTicks call over shot ticks). */
-const DETAIL_PROPS = ['pitch', 'yaw', 'active_weapon_name', 'duck_amount', 'velocity_X', 'velocity_Y'];
+const DETAIL_PROPS = ['pitch', 'yaw', 'active_weapon_name', 'duck_amount', 'X', 'Y'];
 /** Props read on the visibility grid for the line-of-sight test. */
 const POSE_PROPS = ['X', 'Y', 'Z', 'pitch', 'yaw', 'duck_amount', 'is_alive', 'team_num'];
 
@@ -478,7 +480,10 @@ export function parseDemo(source: DemoSource, demoId: string, opts: ParseOptions
     }
   }
 
-  const detailTicks = Array.from(new Set([...rawShots.map((s) => s.tick), ...spans.map((sp) => sp.start)])).sort(
+  const detailTicks = Array.from(new Set([
+      ...rawShots.flatMap((s) => [s.tick - SHOT_SPEED_DT, s.tick]),
+      ...spans.map((sp) => sp.start),
+    ])).sort(
     (a, b) => a - b,
   );
   const detailRows: Row[] = detailTicks.length ? source.ticks(DETAIL_PROPS, detailTicks) : [];
@@ -495,7 +500,7 @@ export function parseDemo(source: DemoSource, demoId: string, opts: ParseOptions
       round: s.round,
       shooter: s.shooter,
       weapon: s.weapon,
-      speed: Math.round(Math.hypot(num(cur?.velocity_X), num(cur?.velocity_Y))),
+      speed: Math.round(horizontalSpeed(cur, detailAt.get(`${s.tick - SHOT_SPEED_DT}:${s.shooter}`), TICK_RATE)),
       pitch: round1(cur?.pitch),
       yaw: round1(cur?.yaw),
       ducked: num(cur?.duck_amount) > DUCK_THRESHOLD,
