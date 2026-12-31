@@ -1,7 +1,7 @@
 import { HttpClient, HttpEventType } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { AimResponse, AuthStatus, CoachView, ConnectStatus, DeathsResponse, DemoMeta, InsightsResponse, MatchOverview, PositionsResponse, ReplayResponse, ValveStatus } from './types';
+import { AimResponse, AuthStatus, CoachView, ConnectStatus, DeathTag, DeathsResponse, DemoMeta, GoalResponse, InsightsResponse, MatchOverview, PositionsResponse, ReplayResponse, ValveStatus } from './types';
 
 export interface StreamEvent {
   type: 'text' | 'done' | 'error';
@@ -58,6 +58,15 @@ export class ApiService {
   }
   insights(steamId: string) {
     return firstValueFrom(this.http.get<InsightsResponse>('/api/insights', { params: { steamId } }));
+  }
+  goal() {
+    return firstValueFrom(this.http.get<GoalResponse>('/api/goal'));
+  }
+  setGoal(tag: DeathTag, targetPct: number) {
+    return firstValueFrom(this.http.put<GoalResponse>('/api/goal', { tag, targetPct }));
+  }
+  dropGoal() {
+    return firstValueFrom(this.http.delete<GoalResponse>('/api/goal'));
   }
   coachStatus() {
     return firstValueFrom(this.http.get<{ configured: boolean }>('/api/coach/status'));

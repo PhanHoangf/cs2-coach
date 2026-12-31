@@ -18,6 +18,7 @@ export class FakeApi {
   private handlers = new Map<string, Handler>([
     ['GET /api/valve/status', { json: valveStatus() }],
     ['GET /api/demos', { json: [] }],
+    ['GET /api/goal', { json: { goal: null } }],
   ]);
   private expectedStatuses = new Set<number>();
 

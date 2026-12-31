@@ -6,10 +6,11 @@ import { prettyMap } from '../../shared/map-format';
 import { TAG_LABELS, tagHelp } from '../../shared/death-tags';
 import { verdict } from '../../shared/verdict';
 import { MapBriefingComponent } from './map-briefing/map-briefing.component';
+import { PracticeGoalComponent } from './practice-goal/practice-goal.component';
 
 @Component({
   selector: 'app-today',
-  imports: [RouterLink, DatePipe, MapBriefingComponent],
+  imports: [RouterLink, DatePipe, MapBriefingComponent, PracticeGoalComponent],
   templateUrl: './today.component.html',
 })
 export class TodayComponent {
