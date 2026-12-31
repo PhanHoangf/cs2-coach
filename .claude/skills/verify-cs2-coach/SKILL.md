@@ -19,7 +19,7 @@ Needs: `npm run setup` done, `TEST_DATABASE_URL` in `backend/.env`, PostgreSQL r
 node $S/scripts/verify.cjs launch --demo data/demos/<file>.dem
 ```
 
-Ready when it prints JSON with `runId`, `url` and `evidence` (about a minute). The demo is parsed once to pick its first player as the signed-in account, and is not preloaded, so the upload is driven through the UI. Copy a real demo path from `ls -S data/demos` (the last one is the smallest). Without `--demo`, the player is in no match, which suits empty states only.
+Ready when it prints JSON with `runId`, `url` and `evidence` (about a minute). The demo is parsed once to pick its first player as the signed-in account, and is not preloaded, so the upload is driven through the UI. Copy a real demo path from `ls -S data/demos` (the last one is the smallest). Repeat `--demo` to seed a player who is in all of them. Without `--demo`, the player is in no match, which suits empty states only.
 
 `--coach` keeps the Anthropic key. Every review then costs real money, so ask the user first.
 

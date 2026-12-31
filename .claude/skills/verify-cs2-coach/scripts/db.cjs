@@ -1,5 +1,5 @@
 // Database side of a verification run. Run with cwd backend/ and `-r ts-node/register/transpile-only`.
-//   db.cjs seed <demo|-> <runId>   migrate the run's schema, sign in one player, print them as JSON
+//   db.cjs seed <runId> [demo...]  migrate the run's schema, sign in a player who is in every demo, print them
 //   db.cjs drop                    drop the run's schema
 const path = require('path');
 const crypto = require('crypto');
@@ -11,14 +11,22 @@ req('reflect-metadata');
 const schema = process.env.DATABASE_SCHEMA ?? '';
 if (!schema.startsWith('cs2coach_verify_')) throw new Error('refusing: not a verification schema');
 
-async function seed(demo, runId) {
-  let steamId = '76561198000000000';
-  if (demo !== '-') {
-    const { startParse } = require(path.join(backend, 'parser', 'parse-runner'));
+/** The first player of the first demo who is in all the others too. */
+async function sharedPlayer(demos) {
+  const { startParse } = require(path.join(backend, 'parser', 'parse-runner'));
+  const mapsDir = path.join(process.env.DATA_DIR, 'maps');
+  let shared;
+  for (const demo of demos) {
     const id = crypto.createHash('sha1').update(fs.readFileSync(demo)).digest('hex').slice(0, 16);
-    const mapsDir = path.join(process.env.DATA_DIR, 'maps');
-    steamId = (await startParse(demo, id, { mapsDir }).result).players[0].steamId;
+    const ids = (await startParse(demo, id, { mapsDir }).result).players.map((p) => p.steamId);
+    shared = shared ? shared.filter((s) => ids.includes(s)) : ids;
   }
+  if (!shared.length) throw new Error('no player is in all of these demos');
+  return shared[0];
+}
+
+async function seed(runId, ...demos) {
+  const steamId = demos.length ? await sharedPlayer(demos) : '76561198000000000';
   const name = `verify-${runId}`; // shown in the sidebar, so doctor and screenshots can identify the run
   const { openDatabase } = require(path.join(backend, 'db', 'database'));
   const { SteamStore } = require(path.join(backend, 'steam', 'state', 'steam-store'));

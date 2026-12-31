@@ -1,5 +1,5 @@
 // Starts, checks and stops an isolated cs2-coach instance. See ../SKILL.md.
-//   verify.cjs launch [--demo <file.dem>] [--coach]
+//   verify.cjs launch [--demo <file.dem>]... [--coach]
 //   verify.cjs doctor [runId]
 //   verify.cjs stop [runId]
 const { spawn, execFileSync } = require('child_process');
@@ -112,15 +112,14 @@ async function waitFor(run) {
 }
 
 async function launch(argv) {
-  const at = argv.indexOf('--demo');
-  const demo = at >= 0 ? path.resolve(argv[at + 1]) : null;
-  if (demo && !fs.existsSync(demo)) throw new Error(`no such demo: ${demo}`);
+  const demos = argv.flatMap((a, i) => (a === '--demo' ? [path.resolve(argv[i + 1])] : []));
+  for (const d of demos) if (!fs.existsSync(d)) throw new Error(`no such demo: ${d}`);
   const id = `${Date.now().toString(36)}_${crypto.randomBytes(2).toString('hex')}`;
   const dir = path.join(RUNS, id);
   const apiPort = await freePort(3190);
   const webPort = await freePort(4390);
   const run = {
-    id, demo, coach: argv.includes('--coach'), apiPort, url: `http://localhost:${webPort}`,
+    id, demo: demos[0] ?? null, demos, coach: argv.includes('--coach'), apiPort, url: `http://localhost:${webPort}`,
     dataDir: path.join(dir, 'data'), schema: `cs2coach_verify_${id}`, secret: crypto.randomBytes(32).toString('base64'),
     evidence: path.join(REPO, 'test-results', 'verify', id), pids: {},
   };
@@ -131,7 +130,7 @@ async function launch(argv) {
     const maps = path.join(REPO, 'data', 'maps');
     if (fs.existsSync(maps)) fs.cpSync(maps, path.join(run.dataDir, 'maps'), { recursive: true });
     else console.warn('no data/maps: aim stats will show as "–"');
-    run.player = JSON.parse(database(run, 'seed', demo ?? '-', id).trim().split('\n').pop());
+    run.player = JSON.parse(database(run, 'seed', id, ...demos).trim().split('\n').pop());
     save(run);
     const proxy = path.join(dir, 'proxy.conf.json');
     fs.writeFileSync(proxy, JSON.stringify({ '/api': { target: `http://127.0.0.1:${apiPort}`, secure: false } }));
@@ -188,7 +187,7 @@ if (require.main === module) {
     stop: async () => stop(loadRun(argv[0])),
   };
   if (!commands[cmd]) {
-    console.error('usage: verify.cjs launch [--demo <file.dem>] [--coach] | doctor [runId] | stop [runId]');
+    console.error('usage: verify.cjs launch [--demo <file.dem>]... [--coach] | doctor [runId] | stop [runId]');
     process.exit(2);
   }
   commands[cmd]().catch((e) => {

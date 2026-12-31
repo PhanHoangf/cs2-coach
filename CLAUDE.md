@@ -60,6 +60,8 @@ Backend tests sit in `backend/test/<area>/`, mirroring `src/`. `test/analysis/an
 
 `frontend/e2e/` tests the UI with every `/api` call faked in the browser, so no backend runs and `data/` is never touched. Import `test` from `e2e/support/fixtures.ts`: it fails on console errors, unexpected HTTP errors and API calls with no fake answer. `FakeApi` answers `GET /api/valve/status` and `GET /api/demos` by default, and a spec can replace it with `api.on`. Sample data is in `e2e/support/data.ts`. Prefer these tests over driving Chrome by hand, which uses far more tokens.
 
+Before opening a PR that changes the backend, the parser or the database, run the `verify-cs2-coach` skill against the real app and say what it proved. Don't pass `--coach` without asking: every review costs money.
+
 ## Writing code
 
 Before writing or changing code, use the `codebase-design` skill (deep modules, small interfaces) and keep the code clean and easy to read. `feature-architect`, `feature-developer`, `feature-bugfixer` and `code-reviewer` preload it through `skills:` in their frontmatter. It never widens the scope of a task or fix.
