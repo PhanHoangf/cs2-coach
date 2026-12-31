@@ -86,7 +86,7 @@ test('insights add up the player and the rest of the lobby apart, without roundi
 test('the pooled aim holds the rest of the lobby apart, per map too', async () => {
   const shots = (shooter: string, hits: number, of: number) =>
     Array.from({ length: of }, (_, i) => i).flatMap((i) => ({
-      shot: shot({ tick: sec(10 + i), shooter }),
+      shot: shot({ tick: sec(10 + i), shooter, aimOff: 0 }),
       hurt: i < hits ? [hurt({ tick: sec(10 + i), attacker: shooter, victim: shooter === E1 ? ME : E1, hitgroup: 'head' })] : [],
     }));
   const fired = (list: ReturnType<typeof shots>, map: string) =>

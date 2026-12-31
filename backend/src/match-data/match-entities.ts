@@ -452,6 +452,9 @@ export class ShotRow extends MatchChildRow implements ShotColumns {
 
   @Column({ name: 'ducked', ...BOOLEAN })
   ducked: boolean;
+
+  @Column({ name: 'aim_off', ...DOUBLE, nullable: true })
+  aimOff: number | null;
 }
 
 export const MATCH_ENTITIES = [

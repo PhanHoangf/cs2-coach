@@ -160,6 +160,7 @@ export interface Shot {
   pitch: number; // shooter's view at the shot, 0.1°
   yaw: number;
   ducked: boolean; // shooter was crouching (duck_amount >= DUCK_THRESHOLD)
+  aimOff: number | null; // degrees from the crosshair to the closest enemy in sight; null = none in sight
 }
 
 export type WeaponClass = 'rifle' | 'sniper' | 'pistol' | 'smg' | 'other'; // 'sniper' = AWP/Scout

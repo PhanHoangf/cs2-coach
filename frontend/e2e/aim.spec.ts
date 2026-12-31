@@ -71,7 +71,7 @@ test('TS-207: Aim tab shows six aim stats', async ({ page, api }) => {
   const tips = [
     /close to but not exactly what the player saw/,
     /Values of 1 s or more are left out/,
-    /while an enemy was in sight/,
+    /crosshair on or very near an enemy in sight/,
     /sprays of 3 or more shots/,
     /AWP hits are left out/,
     /Crouched shots are left out/,

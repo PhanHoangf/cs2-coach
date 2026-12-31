@@ -53,7 +53,7 @@ export function buildDigest(m: MatchData, steamId: string): string {
       `${val(a, fmt)} (${val(b, bracketFmt)})`;
     const plain = (n: number) => String(Math.round(n));
     lines.push(
-      `Aim (approximate; match value in brackets): crosshair placement ${pair(own.placement.deg, all.placement.deg, deg)}, time to damage ${pair(own.ttd.ms, all.ttd.ms, ms, plain)}, accuracy while an enemy was in sight ${pair(own.accuracy.pct, all.accuracy.pct, pct)}, spray accuracy ${pair(own.sprayAccuracy.pct, all.sprayAccuracy.pct, pct)}, headshot accuracy ${pair(own.headAccuracy.pct, all.headAccuracy.pct, pct)}, counter-strafed shots ${pair(own.counterStrafe.pct, all.counterStrafe.pct, pct)}.`,
+      `Aim (approximate; match value in brackets): crosshair placement ${pair(own.placement.deg, all.placement.deg, deg)}, time to damage ${pair(own.ttd.ms, all.ttd.ms, ms, plain)}, accuracy when aimed at a visible enemy ${pair(own.accuracy.pct, all.accuracy.pct, pct)}, spray accuracy ${pair(own.sprayAccuracy.pct, all.sprayAccuracy.pct, pct)}, headshot accuracy ${pair(own.headAccuracy.pct, all.headAccuracy.pct, pct)}, counter-strafed shots ${pair(own.counterStrafe.pct, all.counterStrafe.pct, pct)}.`,
     );
     lines.push('');
   }

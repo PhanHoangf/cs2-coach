@@ -862,7 +862,7 @@ const inTypeOrder = (m: MatchData): MatchData => {
   const sightings = m.sightings.map((v) =>
     ordered(v, 'round player enemy start end pitch yaw weapon'),
   );
-  const shots = m.shots.map((v) => ordered(v, 'tick round shooter weapon speed pitch yaw ducked'));
+  const shots = m.shots.map((v) => ordered(v, 'tick round shooter weapon speed pitch yaw ducked aimOff'));
   return ordered(
     { ...m, rounds, kills, hurts, sightings, shots },
     'version demoId map rankType tickRate geometryId players rounds kills hurts blinds ' +
@@ -1074,7 +1074,7 @@ test('relational: a whole old-format database is upgraded in one start [RDM-TS-2
   const [{ id, imported_at, files_moved_at, ...imported }] = await readTable(schema, 'json_import');
   assert.deepStrictEqual(imported, counts);
   assert.deepEqual(await jsonbColumns(db, schema), ['coach_content_blocks.raw']);
-  assert.equal((await readTable(schema, 'schema_migrations')).length, 7);
+  assert.equal((await readTable(schema, 'schema_migrations')).length, 8);
   await service.whenWritten();
 });
 
@@ -1083,6 +1083,7 @@ test('relational: phase 1 down() removes what phase 1 added [RDM-TS-23]', async 
   const db = await dbForSchema(schema);
 
   const executor = new MigrationExecutor(db.ds);
+  await executor.undoLastMigration(); // shot aim_off
   await executor.undoLastMigration(); // tracks
   await executor.undoLastMigration(); // positions
   await executor.undoLastMigration(); // detonations
@@ -1325,7 +1326,7 @@ test('relational: phase 2 re-parses the library once and keeps the reviews [RDM-
   assert.equal(service.meta(B).error, missingFile(B));
   assert.equal(service.meta(C).error, 'boom');
   assert.deepStrictEqual(await readReview(db.ds.manager, A), REVIEW);
-  assert.equal(MATCH_DATA_VERSION, 9);
+  assert.equal(MATCH_DATA_VERSION, 10);
 });
 
 test('relational: the detonations migration keeps a version 4 match, and the start parses it again', async () => {
@@ -1668,6 +1669,7 @@ test('relational: phase 2 down() removes the match tables, after the tracks and 
   await db.tx((t) => saveMatch(t.em, { ...FULL_MATCH, demoId: META_MIN.id }));
 
   const executor = new MigrationExecutor(db.ds);
+  await executor.undoLastMigration(); // shot aim_off
   for (const { undone, gone } of [
     { undone: 'tracks', gone: ['tracks'] },
     { undone: 'positions', gone: ['tracks'] },
