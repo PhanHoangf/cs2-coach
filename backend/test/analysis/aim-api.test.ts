@@ -18,7 +18,7 @@ function matchA(): MatchData {
       ...ticks.map((t) => sighting({ player: ME, enemy: E1, start: t - 32, end: t })),
       sighting({ player: ME, enemy: E1, start: sec(40), end: miss[miss.length - 1] }),
     ],
-    shots: [...ticks, ...miss].map((t) => shot({ tick: t, shooter: ME })),
+    shots: [...ticks, ...miss].map((t) => shot({ tick: t, shooter: ME, aimOff: 0 })),
     hurts: ticks.map((t) => hurt({ tick: t, attacker: ME, victim: E1 })),
   });
 }

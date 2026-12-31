@@ -935,7 +935,7 @@ test('demos queue: an older library is re-parsed once [TS-129]', async () => {
   await idle(service);
   assert.equal(service.meta('v2').status, 'ready');
   assert.equal((await (await testDb()).repo(ParsedMatchRow).findOneByOrFail({ demoId: 'v2' })).version, MATCH_DATA_VERSION);
-  assert.equal(MATCH_DATA_VERSION, 9);
+  assert.equal(MATCH_DATA_VERSION, 10);
 
   const second = await fake();
   await settled();

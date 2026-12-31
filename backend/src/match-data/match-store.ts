@@ -273,6 +273,7 @@ export function rowsToMatch(r: MatchRows): MatchData {
       pitch: row.pitch,
       yaw: row.yaw,
       ducked: row.ducked,
+      aimOff: row.aimOff,
     })),
     utility: r.utility.map((row) => ({
       tick: row.tick,

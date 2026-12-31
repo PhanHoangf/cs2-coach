@@ -38,7 +38,7 @@ export function blind(p: Partial<Blind> & Pick<Blind, 'tick' | 'attacker' | 'vic
 }
 
 export function shot(p: Partial<Shot> & Pick<Shot, 'tick' | 'shooter'>): Shot {
-  return { round: 1, weapon: 'ak47', speed: 0, pitch: 0, yaw: 0, ducked: false, ...p };
+  return { round: 1, weapon: 'ak47', speed: 0, pitch: 0, yaw: 0, ducked: false, aimOff: null, ...p };
 }
 
 export function sighting(p: Partial<Sighting> & Pick<Sighting, 'start' | 'player' | 'enemy'>): Sighting {

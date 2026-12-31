@@ -31,7 +31,7 @@ export const AIM_STATS: AimStat[] = [
     name: 'Crosshair placement',
     column: 'Placement °',
     columnHelp: 'Approximate',
-    help: "Angle the player's aim moved between first seeing the enemy and the first hit. Lower is better. First sight comes from line of sight on the map, so it is close to but not exactly what the player saw.",
+    help: "Average angle the player's aim moved between first seeing the enemy and the first hit. Lower is better. First sight comes from line of sight on the map, so it is close to but not exactly what the player saw.",
     needsMap: true,
     unit: '°',
     better: 'lower',
@@ -54,7 +54,7 @@ export const AIM_STATS: AimStat[] = [
   {
     name: 'Accuracy (enemy spotted)',
     column: 'Accuracy %',
-    help: 'Hits divided by shots fired while an enemy was in sight. Shots with no enemy in sight (spam, prefires through walls or smoke) are left out.',
+    help: 'Hits divided by shots fired with the crosshair on or very near an enemy in sight. Spam and prefires are left out.',
     needsMap: true,
     unit: '%',
     better: 'higher',
@@ -65,7 +65,7 @@ export const AIM_STATS: AimStat[] = [
   {
     name: 'Spray accuracy',
     column: 'Spray %',
-    help: 'Rifles only. Hits divided by shots in sprays of 3 or more shots, while an enemy was in sight.',
+    help: 'Rifles only. Hits divided by shots in sprays of 3 or more shots, with the crosshair on or very near an enemy in sight.',
     needsMap: true,
     unit: '%',
     better: 'higher',

@@ -14,7 +14,11 @@ import {
   summarizeAim,
   type AimSamples,
 } from "../../src/analysis/aim";
-import { aimMatch, hurt, kill, shot, sighting, sec, ME, MATE, E1, E2 } from "../helpers/match-builders";
+import { aimMatch, hurt, kill, shot as anyShot, sighting, sec, ME, MATE, E1, E2 } from "../helpers/match-builders";
+
+// Every shot here is aimed dead on a visible enemy unless a test says otherwise.
+const shot = (p: Parameters<typeof anyShot>[0]) => anyShot({ aimOff: 0, ...p });
+const unaimed = <T extends { aimOff: number | null }>(shots: T[]) => shots.map((s) => ({ ...s, aimOff: null }));
 
 test("TS-110: weapon class mapping and aliases", () => {
   const firearms = [
@@ -112,8 +116,8 @@ test("TS-114: accuracy and hits", () => {
   assert.deepEqual(s.overall.accuracy, { hits: 5, shots: 7, pct: 71 });
   assert.deepEqual(s.byClass.rifle?.accuracy, { hits: 4, shots: 6, pct: 67 });
   assert.deepEqual(s.byClass.other?.accuracy, { hits: 1, shots: 1, pct: null });
-  // Intended: the same shots with no sighting window are not in sight, so shots is 0.
-  assert.equal(collectAimSamples({ ...m, sightings: [] }, ME).shots.length, 0);
+  // Intended: the same shots with no enemy in sight do not count.
+  assert.equal(collectAimSamples({ ...m, shots: unaimed(m.shots) }, ME).shots.length, 0);
 });
 
 test("TS-115: counter-strafing", () => {
@@ -217,7 +221,8 @@ test("TS-203: metrics, pooling, minimum samples, empty, keys", () => {
     ...emptySamples(),
     placement: xs.map((d) => ({ deg: d, cls: "rifle" as const })),
   });
-  assert.deepEqual(summarizeAim([deg([1.04, 2.06, 3.0])]).overall.placement, { deg: 2.1, n: 3 });
+  // The average, not the middle value.
+  assert.deepEqual(summarizeAim([deg([1, 2, 9])]).overall.placement, { deg: 4, n: 3 });
 
   const empty = {
     overall: {
@@ -284,7 +289,7 @@ test("TS-204: matchAim states and mapData", () => {
     {
       ...m,
       geometryId: null,
-      shots: [...m.shots, ...headShots],
+      shots: unaimed([...m.shots, ...headShots]),
       hurts: [
         ...m.hurts,
         ...[40, 41, 42].map((t) =>
@@ -396,36 +401,16 @@ test("TS-202: skip rules", () => {
 });
 
 
-test("TS-197: enemy-in-sight accuracy", () => {
-  const mkMatch = (geometryId: string | null) =>
-    aimMatch({
-      geometryId,
-      sightings: [
-        sighting({ player: ME, enemy: E1, start: sec(1), end: sec(2) }),
-        sighting({ player: ME, enemy: E2, start: sec(10), end: sec(10) }),
-        sighting({ player: MATE, enemy: E1, start: sec(20), end: sec(21) }),
-      ],
-      shots: [
-        shot({ tick: sec(0.5), shooter: ME }),
-        shot({ tick: sec(1) + 32, shooter: ME }),
-        shot({ tick: sec(2) + 64, shooter: ME }),
-        shot({ tick: sec(2) + 66, shooter: ME }),
-        shot({ tick: sec(10) + 30, shooter: ME }),
-        shot({ tick: sec(20) + 10, shooter: ME }),
-      ],
-      hurts: [
-        hurt({ tick: sec(0.5), attacker: ME, victim: E1 }),
-        hurt({ tick: sec(1) + 32, attacker: ME, victim: E1 }),
-        hurt({ tick: sec(10) + 30, attacker: ME, victim: E2 }),
-      ],
-    });
-  const pass = shotPass(mkMatch("g-test"), ME);
-  assert.deepEqual(pass.samples.shots.map((x) => x.hit), [true, false, true]);
-  assert.deepEqual(summarizeAim([pass.samples]).overall.accuracy, { hits: 2, shots: 3, pct: 67 });
-  // The out-of-sight hurt at sec(0.5) is still linked to its shot.
-  assert.equal(pass.shotHurts.get(0)?.length, 1);
-  const off = summarizeAim([collectAimSamples(mkMatch(null), ME)]).overall.accuracy;
-  assert.deepEqual(off, { hits: 0, shots: 0, pct: null });
+test("TS-197: a shot counts for accuracy when aimed within 3 degrees of a visible enemy", () => {
+  const offs = [null, 0, 3, 3.1];
+  const m = aimMatch({
+    shots: offs.map((aimOff, i) => shot({ tick: sec(1 + i), shooter: ME, aimOff })),
+    hurts: [0, 1, 3].map((i) => hurt({ tick: sec(1 + i), attacker: ME, victim: E1 })),
+  });
+  const pass = shotPass(m, ME);
+  assert.deepEqual(pass.samples.shots.map((x) => x.hit), [true, false]);
+  // A hit that does not count is still linked to its shot.
+  assert.equal(pass.shotHurts.get(3)?.length, 1);
 });
 
 test("TS-198: spray", () => {
@@ -445,10 +430,9 @@ test("TS-198: spray", () => {
     shot({ tick: sec(23) + 6, shooter: ME, weapon: "ak47" }),
     shot({ tick: sec(23) + 12, shooter: ME, weapon: "m4a1_silencer" }),
   ];
-  const mkMatch = (start: number) =>
+  const mkMatch = (from: number) =>
     aimMatch({
-      sightings: [sighting({ player: ME, enemy: E1, start, end: sec(30) })],
-      shots,
+      shots: shots.map((s) => (s.tick < from ? { ...s, aimOff: null } : s)),
       hurts: [
         hurt({ tick: sec(2), attacker: ME, victim: E1 }),
         hurt({ tick: sec(2) + 6, attacker: ME, victim: E1 }),
@@ -457,7 +441,7 @@ test("TS-198: spray", () => {
   const s = collectAimSamples(mkMatch(sec(0)), ME);
   assert.deepEqual(s.spray.map((x) => x.hit), [true, true, false, false, false, false]);
   assert.ok(s.spray.every((x) => x.cls === "rifle"));
-  // Intended: with the window starting after the sec(2) spray, only the sec(11) spray remains.
+  // Intended: with the sec(2) spray not aimed at anyone, only the sec(11) spray remains.
   assert.equal(collectAimSamples(mkMatch(sec(3)), ME).spray.length, 3);
 });
 
