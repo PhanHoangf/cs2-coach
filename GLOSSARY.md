@@ -19,6 +19,10 @@ What Insights says about one map the player has played, to read before queuing i
 The player a match is read for: the signed-in player, or one they pick for a demo they aren't in.
 _Avoid_: Subject, me (when it may be another player)
 
+**Lobby**:
+The other players of a match, teammates and enemies, without the player it is compared with. Over several matches it is all of them pooled.
+_Avoid_: Match average (that includes the player)
+
 ### Coaching
 
 **Coach Review**:
@@ -47,6 +51,10 @@ A teammate's death to an enemy while the player is alive. It is close when the p
 **Opening Death**:
 The first death of a round. Its kill is the opening kill.
 _Avoid_: First blood, entry death
+
+**Opening Duel**:
+The first kill of a round, for the player who got it (won) and the one who died to it (lost).
+_Avoid_: Entry, first fight
 
 ### Rounds
 
