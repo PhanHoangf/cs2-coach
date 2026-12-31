@@ -22,6 +22,7 @@ test('Map briefing: starts on the most played map, below the focus', async ({ pa
   const { briefing, map, tile } = await openBriefing(page, api, richInsights());
   await expect(page.locator('main h2')).toHaveText([
     'Your focus',
+    'Practice goal',
     'Map briefing',
     'Recent matches',
   ]);

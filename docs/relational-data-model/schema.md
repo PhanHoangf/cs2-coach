@@ -76,6 +76,15 @@ Adding a value needs a migration (`ALTER TYPE`).
 ### `settings` (unchanged, single row `id = 1`)
 `id smallint PK`, `steam_id text`, `name text`, `updated_at timestamptz NN`.
 
+### `practice_goals` (one row per Steam account, `PracticeGoal`)
+
+| Column | Type | Null |
+|---|---|---|
+| `steam_id` | text, PK | NN |
+| `tag` | text (a `DeathTag`, checked by the request DTO) | NN |
+| `target_pct` | smallint | NN |
+| `started_at` | timestamptz | NN |
+
 ### `json_import` (single row `id = 1`, the one-time JSON import record)
 | Column | Type | Null | Meaning |
 |---|---|---|---|

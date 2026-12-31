@@ -52,6 +52,7 @@ const TABLES = [
   'coach_turns',
   'coach_content_blocks',
   'settings',
+  'practice_goals',
   'steam_state',
   'valve_matches',
   'json_import',
@@ -188,6 +189,7 @@ test('database: migration v1 creates the schema once [TS-4]', async () => {
   assert.deepEqual(
     executed.map((m) => m.name),
     [
+      'PracticeGoals1767200000000',
       'ShotAimOff1767100000000',
       'Tracks1767000000000',
       'Positions1766900000000',
@@ -230,8 +232,8 @@ test('database: concurrent startup migrates once [TS-6]', async () => {
   const name = freshSchemaEnv().DATABASE_SCHEMA;
   const [a, b] = await Promise.all([dbForSchema(name), dbForSchema(name)]);
   const executed = await new MigrationExecutor(a.ds).getExecutedMigrations();
-  assert.equal(executed.length, 8);
-  assert.equal((await new MigrationExecutor(b.ds).getExecutedMigrations()).length, 8);
+  assert.equal(executed.length, 9);
+  assert.equal((await new MigrationExecutor(b.ds).getExecutedMigrations()).length, 9);
 });
 
 test('database: a schema from a newer app is refused [TS-7]', async () => {

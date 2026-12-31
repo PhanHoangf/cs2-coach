@@ -1074,7 +1074,7 @@ test('relational: a whole old-format database is upgraded in one start [RDM-TS-2
   const [{ id, imported_at, files_moved_at, ...imported }] = await readTable(schema, 'json_import');
   assert.deepStrictEqual(imported, counts);
   assert.deepEqual(await jsonbColumns(db, schema), ['coach_content_blocks.raw']);
-  assert.equal((await readTable(schema, 'schema_migrations')).length, 8);
+  assert.equal((await readTable(schema, 'schema_migrations')).length, 9);
   await service.whenWritten();
 });
 
@@ -1083,6 +1083,7 @@ test('relational: phase 1 down() removes what phase 1 added [RDM-TS-23]', async 
   const db = await dbForSchema(schema);
 
   const executor = new MigrationExecutor(db.ds);
+  await executor.undoLastMigration(); // practice goals
   await executor.undoLastMigration(); // shot aim_off
   await executor.undoLastMigration(); // tracks
   await executor.undoLastMigration(); // positions
@@ -1669,6 +1670,7 @@ test('relational: phase 2 down() removes the match tables, after the tracks and 
   await db.tx((t) => saveMatch(t.em, { ...FULL_MATCH, demoId: META_MIN.id }));
 
   const executor = new MigrationExecutor(db.ds);
+  await executor.undoLastMigration(); // practice goals
   await executor.undoLastMigration(); // shot aim_off
   for (const { undone, gone } of [
     { undone: 'tracks', gone: ['tracks'] },

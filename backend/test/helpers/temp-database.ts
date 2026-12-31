@@ -6,7 +6,7 @@ import * as path from 'path';
 import { parseEnv } from 'util';
 import { DataSource } from 'typeorm';
 import { Database, openDatabase } from '../../src/db/database';
-import { DemoRow, JsonImportRow, SettingsRow, SteamStateRow } from '../../src/db/entities';
+import { DemoRow, JsonImportRow, PracticeGoalRow, SettingsRow, SteamStateRow } from '../../src/db/entities';
 
 export const TEST_STEAM_SECRET_KEY = Buffer.alloc(32, 7).toString('base64');
 
@@ -138,7 +138,7 @@ export function freshSchemaEnv(): {
 /** Empties every table. The children of demos go with them (cascade). */
 export async function resetDb(): Promise<void> {
   const db = await testDb();
-  for (const entity of [DemoRow, SettingsRow, SteamStateRow, JsonImportRow]) {
+  for (const entity of [DemoRow, SettingsRow, PracticeGoalRow, SteamStateRow, JsonImportRow]) {
     await db.ds.createQueryBuilder().delete().from(entity).execute();
   }
 }
