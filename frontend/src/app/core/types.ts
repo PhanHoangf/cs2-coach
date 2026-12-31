@@ -91,6 +91,7 @@ export interface Hurt {
   round: number;
   attacker: string | null;
   victim: string;
+  /** Health the hit took. */
   damage: number;
   weapon: string;
   hitgroup: HitGroup;

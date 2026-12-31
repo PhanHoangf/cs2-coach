@@ -85,26 +85,21 @@ test('a blinded teammate who gets killed does not make a kill flash', () => {
   assert.equal(utility({ blinds }, [kill({ tick: sec(11), victim: MATE, attacker: E1 })]).killFlashes, 0);
 });
 
-test('HE and fire damage are capped at 100 per victim and round, each on its own', () => {
-  const hit = (weapon: string, damage: number, victim = E1, round = 1) =>
-    hurt({ tick: sec(10), attacker: ME, victim, weapon, damage, round });
+test('HE and fire damage are summed apart, and other weapons are left out', () => {
+  const hit = (weapon: string, damage: number, victim = E1) => hurt({ tick: sec(10), attacker: ME, victim, weapon, damage });
   const u = utility({
-    hurts: [
-      hit('hegrenade', 80), hit('hegrenade', 50), hit('hegrenade', 30, E2), hit('hegrenade', 40, E1, 2),
-      hit('inferno', 70), hit('molotov', 60), hit('inferno', 5, E2),
-      hit('ak47', 90),
-    ],
+    hurts: [hit('hegrenade', 40), hit('hegrenade', 30, E2), hit('inferno', 20), hit('molotov', 15), hit('ak47', 25)],
   });
-  assert.equal(u.heDamage, 100 + 30 + 40);
-  assert.equal(u.fireDamage, 100 + 5);
+  assert.equal(u.heDamage, 70);
+  assert.equal(u.fireDamage, 35);
   assert.equal(u.teamDamage, 0);
 });
 
-test('damage to teammates is kept apart, with one cap for all grenades, and own damage is left out', () => {
+test('damage to teammates is kept apart, for all grenades together, and own damage is left out', () => {
   const hit = (weapon: string, damage: number, victim: string, attacker = ME) => hurt({ tick: sec(10), attacker, victim, weapon, damage });
   const u = utility({
     hurts: [
-      hit('hegrenade', 60, MATE), hit('inferno', 30, MATE), hit('molotov', 30, MATE), hit('ak47', 20, MATE),
+      hit('hegrenade', 60, MATE), hit('inferno', 30, MATE), hit('molotov', 10, MATE), hit('ak47', 20, MATE),
       hit('hegrenade', 50, ME), hit('inferno', 50, ME),
       hit('hegrenade', 50, E1, MATE),
     ],

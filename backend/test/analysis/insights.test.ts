@@ -56,7 +56,7 @@ test('insights add up the player and the rest of the lobby apart, without roundi
       ],
       hurts: [
         hurt({ tick: sec(9), attacker: ME, victim: E1, damage: 80 }),
-        hurt({ tick: sec(10), attacker: ME, victim: E1, damage: 80 }), // 100 at most
+        hurt({ tick: sec(10), attacker: ME, victim: E1, damage: 20 }),
         hurt({ tick: sec(20), attacker: ME, victim: E2, damage: 33 }),
         hurt({ round: 2, tick: sec(2000), attacker: E1, victim: ME, damage: 70 }),
         hurt({ round: 2, tick: sec(2005), attacker: E2, victim: MATE, damage: 40 }),

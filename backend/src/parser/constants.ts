@@ -1,4 +1,4 @@
-export const MATCH_DATA_VERSION = 7;
+export const MATCH_DATA_VERSION = 8;
 
 // Every constant in this file changes parser output: changing one needs a MATCH_DATA_VERSION bump.
 /** Tick step of the visibility sampling. */
