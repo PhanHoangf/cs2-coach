@@ -9,7 +9,7 @@ function events(round: number) {
   const t = at(round);
   return {
     sighting: sighting({ round, player: ME, enemy: E1, start: t - 32, end: t - 2, yaw: 0, weapon: 'ak47' }),
-    shot: shot({ round, tick: t, shooter: ME, yaw: 6, speed: 0 }),
+    shot: shot({ round, tick: t, shooter: ME, yaw: 6, speed: 0, aimOff: 0 }),
     hurt: hurt({ round, tick: t, attacker: ME, victim: E1 }),
     kill: kill({ round, tick: t, attacker: ME, victim: E1 }),
   };
@@ -40,7 +40,7 @@ test('TS-206: digest has exactly one aim line with the six values', () => {
   assert.equal(aim.length, 1);
   assert.equal(
     aim[0],
-    'Aim (approximate; match value in brackets): crosshair placement 6.0° (6.0°), time to damage 500 ms (500), accuracy while an enemy was in sight 100% (100%), spray accuracy n/a (n/a), headshot accuracy 0% (0%), counter-strafed shots 100% (100%).',
+    'Aim (approximate; match value in brackets): crosshair placement 6.0° (6.0°), time to damage 500 ms (500), accuracy when aimed at a visible enemy 100% (100%), spray accuracy n/a (n/a), headshot accuracy 0% (0%), counter-strafed shots 100% (100%).',
   );
   assert.ok(lines.indexOf(aim[0]) < lines.findIndex((l) => l.startsWith('## Death patterns')));
   assert.doesNotMatch(out, FORBIDDEN);
@@ -49,12 +49,13 @@ test('TS-206: digest has exactly one aim line with the six values', () => {
 test('TS-206: without geometry the sight-based values are n/a', () => {
   const m = build([1, 2, 3]);
   m.geometryId = null;
+  for (const s of m.shots) s.aimOff = null;
   const out = buildDigest(m, ME);
   const aim = aimLines(out);
   assert.equal(aim.length, 1);
   assert.equal(
     aim[0],
-    'Aim (approximate; match value in brackets): crosshair placement n/a (n/a), time to damage n/a (n/a), accuracy while an enemy was in sight n/a (n/a), spray accuracy n/a (n/a), headshot accuracy 0% (0%), counter-strafed shots n/a (n/a).',
+    'Aim (approximate; match value in brackets): crosshair placement n/a (n/a), time to damage n/a (n/a), accuracy when aimed at a visible enemy n/a (n/a), spray accuracy n/a (n/a), headshot accuracy 0% (0%), counter-strafed shots n/a (n/a).',
   );
   assert.doesNotMatch(out, FORBIDDEN);
 });

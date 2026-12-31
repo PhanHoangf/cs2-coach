@@ -222,7 +222,7 @@ Every child table has `demo_id text` and an FK → `parsed_matches.demo_id`. Tic
 `round integer NN`, `player text NN` (viewer), `enemy text NN`, `start_tick integer NN` (`start`), `end_tick integer NN` (`end`), `pitch double precision NN`, `yaw double precision NN` (0.1°), `weapon text NN`.
 
 ### `shots` (`shots[]`), PK (`demo_id`, `ordinal`)
-`tick integer NN`, `round integer NN`, `shooter text NN`, `weapon text NN`, `speed integer NN`, `pitch double precision NN`, `yaw double precision NN` (0.1°), `ducked boolean NN`.
+`tick integer NN`, `round integer NN`, `shooter text NN`, `weapon text NN`, `speed integer NN`, `pitch double precision NN`, `yaw double precision NN` (0.1°), `ducked boolean NN`, `aim_off double precision` (0.1°, null when no enemy was in sight).
 
 ### `tracks` (`ParsedDemo.tracks[]`), PK (`demo_id`, `ordinal`)
 `round integer NN`, `player text NN`, `start integer NN`, `x integer[] NN`, `y integer[] NN`, `z integer[] NN`, `yaw integer[] NN` (degrees, rounded). One row per player per round, sampled four times a second (`POSITION_STEP_SEC`) from freeze end until they die or the round ends. The four arrays are equally long, and element i is sample `start + i`. A gap, when the player was not alive, starts a new row. About 200 rows for a match of 20 rounds. Not part of `MatchData`: `loadTracks` reads one player (heat map) or one round (replay) on demand. Added by the migration `1767000000000-tracks`, which dropped its predecessor `positions` (one row per sample).

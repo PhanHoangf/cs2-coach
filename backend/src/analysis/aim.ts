@@ -126,6 +126,8 @@ export const AIM = {
   recentSec: 1,
   /** Largest gap between two shots of one spray. */
   sprayGapMs: 200,
+  /** A shot counts for accuracy when an enemy is in sight and the crosshair is this close, in degrees. */
+  aimedDeg: 3,
   ttdMaxMs: 1000,
   minSamples: 3,
 };
@@ -153,9 +155,9 @@ export interface AimSamples {
   placement: { deg: number; cls: WeaponClass }[];
   /** Time from first sight to the first damage, only when under `ttdMaxMs`. */
   ttd: { ms: number; cls: WeaponClass }[];
-  /** Firearm shots with an enemy in sight. */
+  /** Firearm shots aimed at an enemy in sight. */
   shots: { hit: boolean; cls: WeaponClass }[];
-  /** Spray shots (3 or more in a row) with an enemy in sight. */
+  /** Spray shots (3 or more in a row) aimed at an enemy in sight. */
   spray: { hit: boolean; cls: WeaponClass }[];
   /** Every hit shot except AWP, in sight or not. */
   hits: { head: boolean; cls: WeaponClass }[];
@@ -299,9 +301,11 @@ export function shotPass(m: MatchData, steamId: string): ShotPass {
       const head = (shotHurts.get(i) ?? []).some((h) => h.hitgroup === 'head');
       samples.hits.push({ head, cls });
     }
+    if (s.aimOff !== null && s.aimOff <= AIM.aimedDeg) {
+      samples.shots.push({ hit, cls });
+      if (spray[i]) samples.spray.push({ hit, cls });
+    }
     if (!inSight(windows, s.round, s.tick)) return;
-    samples.shots.push({ hit, cls });
-    if (spray[i]) samples.spray.push({ hit, cls });
     const max = MAX_SPEED[s.weapon];
     if (cls !== 'rifle' || s.ducked || max === undefined) return;
     if (s.speed > MAX_PLAUSIBLE_SPEED_FACTOR * max) return;
@@ -450,6 +454,10 @@ export function collectAimSamples(m: MatchData, steamId: string): AimSamples {
   return samples;
 }
 
+function mean(values: number[]): number {
+  return values.reduce((sum, v) => sum + v, 0) / values.length;
+}
+
 function median(values: number[]): number {
   const v = [...values].sort((a, b) => a - b);
   const mid = v.length >> 1;
@@ -479,7 +487,7 @@ function metrics(s: AimSamples): AimMetrics {
   return {
     placement: {
       deg: enough(s.placement.length)
-        ? Math.round(median(s.placement.map((x) => x.deg)) * 10) / 10
+        ? Math.round(mean(s.placement.map((x) => x.deg)) * 10) / 10
         : null,
       n: s.placement.length,
     },
@@ -500,7 +508,7 @@ function metrics(s: AimSamples): AimMetrics {
   };
 }
 
-/** Pools raw samples (never medians of medians) and summarizes overall and per weapon class. */
+/** Pools raw samples (never averages of averages) and summarizes overall and per weapon class. */
 export function summarizeAim(samples: AimSamples[]): AimBreakdown {
   const byClass: Partial<Record<WeaponClass, AimMetrics>> = {};
   for (const cls of Object.keys(WEAPON_CLASSES) as WeaponClass[]) {

@@ -791,3 +791,20 @@ V-8 is no longer pending. Nothing under `backend/` or `frontend/` changed.
 - Leetify sources read: the stats glossary (6 Jan 2021) and "enemy actually spotted" (4 Oct 2020). Neither gives a field-of-view angle or a time limit after losing sight. The glossary says both "average" and "median" for crosshair placement. We keep the median.
 - Fixed: shot speed now comes from the position change over 2 ticks (`MATCH_DATA_VERSION` 9). Counter-strafing on this match is 86% (Leetify 85).
 - Open: spotted and spray accuracy. Counting only shots with the crosshair within 3 deg of an enemy's chest, with no tail after the sighting, gives 45% and 50% (Leetify 46 and 48). Both settings were picked on this match, so it is not implemented. It needs Leetify values from other matches to check.
+
+### V-8 follow-up 2: spotted accuracy and placement (2026-12-31)
+
+Two more matches from the user's Leetify screenshots. Changed, on the user's decision: accuracy and spray accuracy count only shots aimed within 3 deg of an enemy in sight (no tail after the sighting), and crosshair placement is the average, not the median. This replaces those two rules in spec.md. `MATCH_DATA_VERSION` 10, migration `ShotAimOff1767100000000`.
+
+Ours / Leetify:
+
+| Stat | 905541ce (tuned on) | 79dad0f3 | 46d1ca7b |
+|---|---|---|---|
+| Spotted accuracy (%) | 44 / 46 | 38 / 39 | 33 / 33 |
+| Spray accuracy (%) | 48 / 48 | 35 / 41 | 32 / 38 |
+| Crosshair placement (deg) | 9.8 / 9.59 | 9.4 / 10.56 | 7.7 / 11.31 |
+| Time to damage (ms) | 563 / 578 | 547 / 641 | 422 / 563 |
+| Head accuracy (%) | 17 / 17 | 23 / 23 | 19 / 19 |
+| Counter-strafing (%) | 86 / 85 | 86 / 83 | 71 / 75 |
+
+Still open: spray accuracy is 6 low on two matches, placement is 3.6 low on 46d1ca7b, and time to damage is 94 to 141 ms short on the last two. A possible cause, not tested: our first sight comes later than Leetify's.

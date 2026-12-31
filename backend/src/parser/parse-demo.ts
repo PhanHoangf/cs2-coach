@@ -1,3 +1,4 @@
+import { aimOffDeg } from './aim-off';
 import {
   Blind,
   Detonation,
@@ -172,7 +173,7 @@ const SPEED_DT = 8;
 /** The same for a shot: short, because players stop just before they fire. */
 const SHOT_SPEED_DT = 2;
 /** Props read in the aim detail pass (one parseTicks call over shot ticks). */
-const DETAIL_PROPS = ['pitch', 'yaw', 'active_weapon_name', 'duck_amount', 'X', 'Y'];
+const DETAIL_PROPS = ['pitch', 'yaw', 'active_weapon_name', 'duck_amount', 'X', 'Y', 'Z'];
 /** Props read on the visibility grid for the line-of-sight test. */
 const POSE_PROPS = ['X', 'Y', 'Z', 'pitch', 'yaw', 'duck_amount', 'is_alive', 'team_num'];
 
@@ -480,12 +481,9 @@ export function parseDemo(source: DemoSource, demoId: string, opts: ParseOptions
     }
   }
 
-  const detailTicks = Array.from(new Set([
-      ...rawShots.flatMap((s) => [s.tick - SHOT_SPEED_DT, s.tick]),
-      ...spans.map((sp) => sp.start),
-    ])).sort(
-    (a, b) => a - b,
-  );
+  const detailTicks = Array.from(
+    new Set([...rawShots.flatMap((s) => [s.tick - SHOT_SPEED_DT, s.tick]), ...spans.map((sp) => sp.start)]),
+  ).sort((a, b) => a - b);
   const detailRows: Row[] = detailTicks.length ? source.ticks(DETAIL_PROPS, detailTicks) : [];
   const detailAt = new Map<string, Row>();
   for (const r of detailRows) {
@@ -493,6 +491,14 @@ export function parseDemo(source: DemoSource, demoId: string, opts: ParseOptions
     if (id) detailAt.set(`${r.tick}:${id}`, r);
   }
   const round1 = (v: unknown) => Math.round(num(v) * 10) / 10;
+  const roundOrNull = (v: number | null) => (v === null ? null : round1(v));
+  const spansOf = new Map<string, LosSpan[]>();
+  for (const sp of spans) spansOf.set(sp.player, [...(spansOf.get(sp.player) ?? []), sp]);
+  /** The rows of the enemies this shooter has in sight at this tick. */
+  const inSightRows = (shooter: string, tick: number): Row[] =>
+    (spansOf.get(shooter) ?? [])
+      .filter((sp) => sp.start <= tick && tick <= sp.end)
+      .flatMap((sp) => detailAt.get(`${tick}:${sp.enemy}`) ?? []);
   const shots: Shot[] = rawShots.map((s) => {
     const cur = detailAt.get(`${s.tick}:${s.shooter}`);
     return {
@@ -501,6 +507,7 @@ export function parseDemo(source: DemoSource, demoId: string, opts: ParseOptions
       shooter: s.shooter,
       weapon: s.weapon,
       speed: Math.round(horizontalSpeed(cur, detailAt.get(`${s.tick - SHOT_SPEED_DT}:${s.shooter}`), TICK_RATE)),
+      aimOff: cur ? roundOrNull(aimOffDeg(cur, inSightRows(s.shooter, s.tick))) : null,
       pitch: round1(cur?.pitch),
       yaw: round1(cur?.yaw),
       ducked: num(cur?.duck_amount) > DUCK_THRESHOLD,
