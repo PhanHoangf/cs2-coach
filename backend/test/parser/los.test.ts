@@ -353,3 +353,27 @@ test('TS-187: geometry id and loader', () => {
   if (before === undefined) delete process.env.CS2_DIR;
   else process.env.CS2_DIR = before;
 });
+
+// A wall in the plane x = 500 that ends at y = edge. P looks past that edge at E, 1000 units away.
+function cornerWorld(edge: number): World {
+  const verts = new Float32Array([500, -100, 0, 500, edge, 0, 500, edge, 200, 500, -100, 200]);
+  return { bvh: buildBvh({ verts, tris: new Uint32Array([0, 1, 2, 0, 2, 3]) }) };
+}
+
+test('a shoulder showing past a corner is enough to see the enemy', () => {
+  // E faces P, so their shoulder reaches y = 16. The line to it passes x = 500 at y = 8.
+  // Head, chest, pelvis, feet and gun all pass at y = 4.5 or less, behind the wall.
+  assert.equal(visibleAt(P, E, 0, cornerWorld(6), []), true);
+  assert.equal(visibleAt(P, E, 0, cornerWorld(10), []), false);
+});
+
+test('an enemy centred just off screen is seen when a shoulder is on screen', () => {
+  // 100 units away and 54 degrees right of where P looks, past the 53 degree edge. E faces P, so
+  // one shoulder reaches back inside it.
+  const at = (deg: number) => {
+    const rad = (deg * Math.PI) / 180;
+    return pose(100 * Math.cos(rad), 100 * Math.sin(rad), 0, deg + 180);
+  };
+  assert.equal(visibleAt(P, at(54), 0, emptyWorld(), []), true);
+  assert.equal(visibleAt(P, at(70), 0, emptyWorld(), []), false);
+});

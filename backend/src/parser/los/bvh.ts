@@ -11,6 +11,8 @@ export interface Bvh {
   bounds: Float32Array; // 6 floats per node: min xyz, max xyz
   info: Int32Array;
   nodes: number;
+  /** The triangle that blocked the last blocked segment, tried first: neighbouring rays often share it. -1 for none. */
+  lastHit: number;
 }
 
 const LEAF_MAX = 4;
@@ -222,6 +224,7 @@ export function buildBvh(mesh: Mesh): Bvh {
     bounds: bounds.slice(0, nodes * 6),
     info: info.slice(0, nodes * 2),
     nodes,
+    lastHit: -1,
   };
 }
 
@@ -261,6 +264,45 @@ function slab(
   return t0;
 }
 
+/** Whether the segment from a along d passes through triangle i, clear of `eps` at both ends. */
+function crosses(
+  tris: Float32Array,
+  i: number,
+  ax: number,
+  ay: number,
+  az: number,
+  dx: number,
+  dy: number,
+  dz: number,
+  eps: number,
+): boolean {
+  const o = i * 9;
+  const e1x = tris[o + 3] - tris[o];
+  const e1y = tris[o + 4] - tris[o + 1];
+  const e1z = tris[o + 5] - tris[o + 2];
+  const e2x = tris[o + 6] - tris[o];
+  const e2y = tris[o + 7] - tris[o + 1];
+  const e2z = tris[o + 8] - tris[o + 2];
+  const px = dy * e2z - dz * e2y;
+  const py = dz * e2x - dx * e2z;
+  const pz = dx * e2y - dy * e2x;
+  const det = e1x * px + e1y * py + e1z * pz;
+  if (Math.abs(det) < 1e-12) return false;
+  const inv = 1 / det;
+  const tx = ax - tris[o];
+  const ty = ay - tris[o + 1];
+  const tz = az - tris[o + 2];
+  const u = (tx * px + ty * py + tz * pz) * inv;
+  if (u < 0 || u > 1) return false;
+  const qx = ty * e1z - tz * e1y;
+  const qy = tz * e1x - tx * e1z;
+  const qz = tx * e1y - ty * e1x;
+  const v = (dx * qx + dy * qy + dz * qz) * inv;
+  if (v < 0 || u + v > 1) return false;
+  const t = (e2x * qx + e2y * qy + e2z * qz) * inv;
+  return t >= eps && t <= 1 - eps;
+}
+
 /** Any-hit test of the segment a to b against every triangle, both windings, ends kept clear. */
 export function segmentBlocked(
   bvh: Bvh,
@@ -279,6 +321,7 @@ export function segmentBlocked(
   if (len < 1e-6) return false;
   const eps = EPSILON / len;
   const { bounds, info, tris } = bvh;
+  if (bvh.lastHit >= 0 && crosses(tris, bvh.lastHit, ax, ay, az, dx, dy, dz, eps)) return true;
   let sp = 0;
   if (slab(bounds, 0, ax, ay, az, dx, dy, dz) === Infinity) return false;
   stack[sp++] = 0;
@@ -300,31 +343,10 @@ export function segmentBlocked(
       continue;
     }
     for (let i = first; i < first + count; i++) {
-      const o = i * 9;
-      const e1x = tris[o + 3] - tris[o];
-      const e1y = tris[o + 4] - tris[o + 1];
-      const e1z = tris[o + 5] - tris[o + 2];
-      const e2x = tris[o + 6] - tris[o];
-      const e2y = tris[o + 7] - tris[o + 1];
-      const e2z = tris[o + 8] - tris[o + 2];
-      const px = dy * e2z - dz * e2y;
-      const py = dz * e2x - dx * e2z;
-      const pz = dx * e2y - dy * e2x;
-      const det = e1x * px + e1y * py + e1z * pz;
-      if (Math.abs(det) < 1e-12) continue;
-      const inv = 1 / det;
-      const tx = ax - tris[o];
-      const ty = ay - tris[o + 1];
-      const tz = az - tris[o + 2];
-      const u = (tx * px + ty * py + tz * pz) * inv;
-      if (u < 0 || u > 1) continue;
-      const qx = ty * e1z - tz * e1y;
-      const qy = tz * e1x - tx * e1z;
-      const qz = tx * e1y - ty * e1x;
-      const v = (dx * qx + dy * qy + dz * qz) * inv;
-      if (v < 0 || u + v > 1) continue;
-      const t = (e2x * qx + e2y * qy + e2z * qz) * inv;
-      if (t >= eps && t <= 1 - eps) return true;
+      if (crosses(tris, i, ax, ay, az, dx, dy, dz, eps)) {
+        bvh.lastHit = i;
+        return true;
+      }
     }
   }
   return false;
