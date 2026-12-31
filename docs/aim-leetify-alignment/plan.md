@@ -885,7 +885,7 @@ The full steps of these three tasks are in git history and their results are in 
 - Tests: TS-215
 - Verify: the command above.
 - Done when: the dev log has all six rows, or still reads "V-8 pending (P-1)" with the date it was last checked.
-- [ ] Done
+- [x] Done
 
 ## Test scenarios
 TS-150 (the first spike report, done) stays as history. TS-151..TS-175 are dropped: they were never implemented and

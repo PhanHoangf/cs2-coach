@@ -760,3 +760,34 @@ Checked this run: `git status --porcelain` filtered for `.mesh`, `.zip`, `maps.j
 
 T-31 status: DONE (manual pending). Every DoD item is ticked, accepted as a deviation, or listed above as pending with a reason; no geometry file in git status.
 Suggested commit: "docs(aim-leetify-alignment): T-31 spec acceptance checklist"
+
+## T-32: V-8 Leetify comparison (2026-12-31)
+
+Match `905541ce23f72586` (de_dust2, 13-9, played 2026-12-29), the user's own player. Leetify values from the user's screenshot. Ours from `GET /api/demos/:id/aim`.
+
+| Stat | Ours | Leetify | Difference (ours - Leetify) |
+|---|---|---|---|
+| Crosshair placement (deg) | 5.2 | 9.59 | -4.4 |
+| Time to damage (ms) | 563 | 578 | -15 |
+| Spotted accuracy (%) | 27 | 46 | -19 |
+| Spray accuracy (%) | 29 | 48 | -19 |
+| Head accuracy (%) | 17 | 17 | 0 |
+| Counter-strafing (%) | 54 | 85 | -31 |
+
+Also: accuracy over all shots is 20% in both, and HS kill % is 48% in both.
+
+Summary: time to damage and head accuracy agree. The other four do not.
+
+Findings (read-only scripts on a fresh parse, this demo only):
+
+- Counter-strafing is a parser bug. `Shot.speed` comes from demoparser2 `velocity_X/Y`, read only at shot ticks. The value then depends on which other ticks are in the same read: 57 of 355 rifle shots are stored above 1.5x the weapon's top speed. Those are dropped from the stat, and others are too high. Speed from the position change over 1, 2, 4 or 8 ticks gives 88, 86, 84 and 81% on the same shots, with no impossible speed.
+- Crosshair placement: our samples have median 5.4 and mean 9.76 deg. Leetify's 9.59 fits a mean. The spec (FR, "median degrees") asks for a median.
+- Spotted and spray accuracy: not explained. Hit linking is right (all-shots accuracy matches). A 0 to 0.2 s tail after a sighting gives 37-38% spotted accuracy instead of 27%; the radar flag gives 35-39%. Neither reaches 46%.
+
+V-8 is no longer pending. Nothing under `backend/` or `frontend/` changed.
+
+### V-8 follow-up (2026-12-31)
+
+- Leetify sources read: the stats glossary (6 Jan 2021) and "enemy actually spotted" (4 Oct 2020). Neither gives a field-of-view angle or a time limit after losing sight. The glossary says both "average" and "median" for crosshair placement. We keep the median.
+- Fixed: shot speed now comes from the position change over 2 ticks (`MATCH_DATA_VERSION` 9). Counter-strafing on this match is 86% (Leetify 85).
+- Open: spotted and spray accuracy. Counting only shots with the crosshair within 3 deg of an enemy's chest, with no tail after the sighting, gives 45% and 50% (Leetify 46 and 48). Both settings were picked on this match, so it is not implemented. It needs Leetify values from other matches to check.

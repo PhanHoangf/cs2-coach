@@ -142,3 +142,15 @@ test('a hit counts the health it took, not the damage the demo reports', () => {
   const m = parseDemo(source(events, () => 'CT'), 'x');
   assert.deepEqual(m.hurts.map((h) => h.damage), [60, 40, 24]);
 });
+
+test('the speed of a shot comes from how far the shooter moved just before it', () => {
+  const fire = (tick: number): Row => ({ event_name: 'weapon_fire', tick, user_steamid: A, weapon: 'weapon_ak47' });
+  const events = [freezeEnd(1), fire(1100), fire(1300), roundEnd(1, 'CT')];
+  const demo = source(events, () => 'CT');
+  // A runs along X at 2 units a tick (128 units/s). The demo's own velocity is not to be trusted:
+  // it depends on which other ticks are read with it.
+  const ticks: DemoSource['ticks'] = (props, wanted) =>
+    demo.ticks(props, wanted).map((r) => ({ ...r, X: r.tick * 2, velocity_X: 700, velocity_Y: 0 }));
+  const m = parseDemo({ ...demo, ticks }, 'x');
+  assert.deepEqual(m.shots.map((s) => s.speed), [128, 128]);
+});
