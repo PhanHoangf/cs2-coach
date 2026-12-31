@@ -4,7 +4,7 @@ import { NotFoundException } from '@nestjs/common';
 import { DemosController } from '../../src/demos/demos.controller';
 import { DemosService } from '../../src/demos/demos.service';
 import { collectAimSamples, matchAim, summarizeAim } from '../../src/analysis/aim';
-import { MatchData } from '../../src/types';
+import { MatchData, PooledAim } from '../../src/types';
 import { aimMatch, blind, hurt, shot, sighting, sec, ME, E1 } from '../helpers/match-builders';
 
 /** Inferno with geometry: ME hits 3 fresh sights (ttd 500 ms) and misses 7 shots inside one window: shots 3/10. */
@@ -87,8 +87,9 @@ test('TS-205: /aim controller and insights', async () => {
   assert.deepEqual(r.aim?.overall.accuracy, { hits: 3, shots: 10, pct: 30 });
   assert.equal(r.aim?.overall.headAccuracy.hits, 33);
   assert.deepEqual(Object.keys(r.aimByMap), ['de_inferno', 'de_nuke']);
-  assert.deepEqual(r.aimByMap.de_inferno, summarizeAim([collectAimSamples(a, ME)]));
-  assert.deepEqual(r.aimByMap.de_nuke, summarizeAim([collectAimSamples(b, ME)]));
+  const mine = ({ overall, byClass }: PooledAim) => ({ overall, byClass });
+  assert.deepEqual(mine(r.aimByMap.de_inferno), summarizeAim([collectAimSamples(a, ME)]));
+  assert.deepEqual(mine(r.aimByMap.de_nuke), summarizeAim([collectAimSamples(b, ME)]));
   assert.deepEqual(r.reanalysing, [{ id: 'q', map: 'de_inferno' }]);
   assert.ok(r.summary);
 

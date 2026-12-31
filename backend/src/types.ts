@@ -187,28 +187,35 @@ export interface AimResponse {
   match: AimMetrics | null; // pooled raw samples of all players (A-7)
 }
 
+/** One match of the player. It is also their tally of that match. */
+export interface DemoInsight extends PlayerTally {
+  id: string;
+  map: string;
+  playedAt: string;
+  /** The final score from the player's team, or null without a round. */
+  score: { mine: number; theirs: number } | null;
+  summary: DeathSummary;
+  aim: AimMetrics;
+  mapData: boolean;
+  clutches: Clutch[];
+  places: PlaceStats[];
+  rounds: RoundResult[];
+  /** The other players of the match added up, teammates and enemies. */
+  lobby: PlayerTally;
+}
+
+export interface PooledAim extends AimBreakdown {
+  /** The other players of the same matches. */
+  lobby: AimMetrics;
+}
+
 export interface InsightsResponse {
   rules: GameRules;
   steamId: string;
-  demos: {
-    id: string;
-    map: string;
-    playedAt: string;
-    deaths: number;
-    kills: number;
-    adr: number;
-    summary: DeathSummary;
-    aim: AimMetrics;
-    mapData: boolean;
-    utility: UtilityStats;
-    trades: TradeStats;
-    clutches: Clutch[];
-    places: PlaceStats[];
-    rounds: RoundResult[];
-  }[];
+  demos: DemoInsight[];
   summary: DeathSummary;
-  aim: AimBreakdown | null; // pooled raw samples over the listed demos
-  aimByMap: Record<string, AimBreakdown | null>; // the same over the demos of each map
+  aim: PooledAim | null; // pooled raw samples over the listed demos
+  aimByMap: Record<string, PooledAim | null>; // the same over the demos of each map
   reanalysing: { id: string; map: string | null }[];
   noMapData: { id: string; map: string | null }[];
 }
@@ -288,6 +295,8 @@ export interface PlayerStats {
   kills: number;
   deaths: number;
   assists: number;
+  headshotKills: number;
+  damage: number;
   adr: number;
   hsPct: number;
   openingKills: number;
@@ -300,6 +309,23 @@ export interface PlayerStats {
   places: PlaceStats[];
   rounds: RoundResult[];
   landings: UtilityLanding[];
+}
+
+/** Sums over some players in some matches, so they can be added up. Divide only at the end. */
+export interface PlayerTally {
+  /** Counted once per player: 1 for one player's match, 9 for the rest of a full lobby. */
+  matches: number;
+  /** Counted once per player. */
+  roundsPlayed: number;
+  kills: number;
+  deaths: number;
+  headshotKills: number;
+  /** At most 100 per victim per round. */
+  damage: number;
+  openingKills: number;
+  openingDeaths: number;
+  utility: UtilityStats;
+  trades: TradeStats;
 }
 
 /** What one player's grenades did (`analysis/utility.ts`). Every field is a sum, so matches can be added up. */
@@ -455,4 +481,6 @@ export interface GameRules {
   forceBuyMin: number;
   fullBuyMin: number;
   coachTeamFullBuyMin: number;
+  /** A share of fewer than this many things is not shown. */
+  minSamples: number;
 }

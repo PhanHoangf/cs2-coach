@@ -1,7 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { injectInsights, newestFirst } from '../../shared/insights';
+import { damagePerRound, injectInsights, newestFirst } from '../../shared/insights';
 import { prettyMap } from '../../shared/map-format';
 import { TAG_LABELS, tagHelp } from '../../shared/death-tags';
 import { verdict } from '../../shared/verdict';
@@ -40,7 +40,7 @@ export class TodayComponent {
         map: prettyMap(m.map),
         date: m.playedAt,
         kd: `${m.kills} / ${m.deaths}`,
-        adr: Math.round(m.adr),
+        adr: Math.round(damagePerRound(m)),
       })),
   );
 }

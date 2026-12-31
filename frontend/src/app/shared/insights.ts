@@ -1,9 +1,8 @@
 import { computed, inject, linkedSignal, resource } from '@angular/core';
 import { ApiService } from '../core/api.service';
-import { DeathSummary, DeathTag, InsightsResponse, TradeStats, UtilityStats } from '../core/types';
+import { DeathSummary, DeathTag, DemoInsight, InsightsResponse, PlayerTally } from '../core/types';
 import { TAG_LABELS } from './death-tags';
-
-export type DemoInsight = InsightsResponse['demos'][number];
+import { matchResult } from './viewed-player';
 
 /** How many matches count as recent form, and how many before them they are compared with. */
 const FORM_MATCHES = 12;
@@ -37,42 +36,78 @@ export function injectInsights(revision: () => number | null = () => 0) {
   return { data: data.asReadonly(), failed: computed(() => !!response.error()) };
 }
 
-const sum = (demos: DemoInsight[], pick: (d: DemoInsight) => number) =>
-  demos.reduce((n, d) => n + pick(d), 0);
-
-const sumUtility = (demos: DemoInsight[]): UtilityStats => ({
-  flashesThrown: sum(demos, (d) => d.utility.flashesThrown),
-  enemiesFlashed: sum(demos, (d) => d.utility.enemiesFlashed),
-  enemyBlindSec: sum(demos, (d) => d.utility.enemyBlindSec),
-  teammatesFlashed: sum(demos, (d) => d.utility.teammatesFlashed),
-  teammateBlindSec: sum(demos, (d) => d.utility.teammateBlindSec),
-  killFlashes: sum(demos, (d) => d.utility.killFlashes),
-  heDamage: sum(demos, (d) => d.utility.heDamage),
-  fireDamage: sum(demos, (d) => d.utility.fireDamage),
-  teamDamage: sum(demos, (d) => d.utility.teamDamage),
-});
-
-const sumTrades = (demos: DemoInsight[]): TradeStats => ({
-  chances: sum(demos, (d) => d.trades.chances),
-  traded: sum(demos, (d) => d.trades.traded),
-  tradedByMates: sum(demos, (d) => d.trades.tradedByMates),
-  closeChances: sum(demos, (d) => d.trades.closeChances),
-  closeTraded: sum(demos, (d) => d.trades.closeTraded),
-  closeUntraded: sum(demos, (d) => d.trades.closeUntraded),
-});
-
-/** Kills, deaths, K/D, mean ADR, summed utility and trades, and every clutch over some matches. */
-export function totals(demos: DemoInsight[]) {
-  const kills = sum(demos, (d) => d.kills);
-  const deaths = sum(demos, (d) => d.deaths);
+/** The player's matches added up, or the rest of their lobbies. */
+export function sumTallies(tallies: PlayerTally[]): PlayerTally {
+  const sum = (pick: (t: PlayerTally) => number) => tallies.reduce((n, t) => n + pick(t), 0);
   return {
-    matches: demos.length,
-    kills,
-    deaths,
-    kd: kills / Math.max(1, deaths),
-    adr: sum(demos, (d) => d.adr) / Math.max(1, demos.length),
-    utility: sumUtility(demos),
-    trades: sumTrades(demos),
+    matches: sum((t) => t.matches),
+    roundsPlayed: sum((t) => t.roundsPlayed),
+    kills: sum((t) => t.kills),
+    deaths: sum((t) => t.deaths),
+    headshotKills: sum((t) => t.headshotKills),
+    damage: sum((t) => t.damage),
+    openingKills: sum((t) => t.openingKills),
+    openingDeaths: sum((t) => t.openingDeaths),
+    utility: {
+      flashesThrown: sum((t) => t.utility.flashesThrown),
+      enemiesFlashed: sum((t) => t.utility.enemiesFlashed),
+      enemyBlindSec: sum((t) => t.utility.enemyBlindSec),
+      teammatesFlashed: sum((t) => t.utility.teammatesFlashed),
+      teammateBlindSec: sum((t) => t.utility.teammateBlindSec),
+      killFlashes: sum((t) => t.utility.killFlashes),
+      heDamage: sum((t) => t.utility.heDamage),
+      fireDamage: sum((t) => t.utility.fireDamage),
+      teamDamage: sum((t) => t.utility.teamDamage),
+    },
+    trades: {
+      chances: sum((t) => t.trades.chances),
+      traded: sum((t) => t.trades.traded),
+      tradedByMates: sum((t) => t.trades.tradedByMates),
+      closeChances: sum((t) => t.trades.closeChances),
+      closeTraded: sum((t) => t.trades.closeTraded),
+      closeUntraded: sum((t) => t.trades.closeUntraded),
+    },
+  };
+}
+
+export const killsPerDeath = (t: PlayerTally) => t.kills / Math.max(1, t.deaths);
+export const damagePerRound = (t: PlayerTally) => t.damage / Math.max(1, t.roundsPlayed);
+
+/** `part` of `whole` in percent, or null when `whole` is too small to say anything. */
+export const share = (part: number, whole: number, minSamples: number) =>
+  whole >= Math.max(1, minSamples) ? (part / whole) * 100 : null;
+
+/** The first kill of a round, which the player got or died to. */
+export function openingDuels(t: PlayerTally, minSamples: number) {
+  const fought = t.openingKills + t.openingDeaths;
+  return {
+    fought,
+    /** Percent of the rounds with the player in the duel. */
+    takenPct: share(fought, t.roundsPlayed, minSamples),
+    wonPct: share(t.openingKills, fought, minSamples),
+  };
+}
+
+/** The matches won, lost and drawn. A match without a score is in none of them. */
+export function matchRecord(demos: DemoInsight[]) {
+  const results = demos.flatMap((d) => (d.score ? matchResult(d.score.mine, d.score.theirs) : []));
+  const count = { W: 0, L: 0, D: 0 };
+  for (const r of results) count[r]++;
+  return {
+    /** Null without a scored match. A draw counts as a match that wasn't won. */
+    winPct: results.length ? Math.round((count.W / results.length) * 100) : null,
+    text: `${count.W} won, ${count.L} lost${count.D ? `, ${count.D} drawn` : ''}`,
+  };
+}
+
+/** Some matches as one tally, with its K/D and ADR, the match record and every clutch. */
+export function totals(demos: DemoInsight[]) {
+  const tally = sumTallies(demos);
+  return {
+    ...tally,
+    kd: killsPerDeath(tally),
+    adr: damagePerRound(tally),
+    record: matchRecord(demos),
     clutches: demos.flatMap((d) => d.clutches),
   };
 }
@@ -135,16 +170,16 @@ export function form(demos: DemoInsight[]) {
   return { recent: totals(recent), before: before.length ? totals(before) : null };
 }
 
+/** The matches that count as recent form, oldest first. */
+export const latest = (demos: DemoInsight[]) => newestFirst(demos).slice(0, FORM_MATCHES).reverse();
+
 /** The recent matches oldest first, each with its K/D and the share of deaths that had `tag`. */
 export function trend(demos: DemoInsight[], tag: DeathTag | undefined) {
-  return newestFirst(demos)
-    .slice(0, FORM_MATCHES)
-    .reverse()
-    .map((demo) => ({
-      demo,
-      kd: demo.kills / Math.max(1, demo.deaths),
-      tagShare: tag && demo.deaths ? (demo.summary.tagCounts[tag] ?? 0) / demo.deaths : 0,
-    }));
+  return latest(demos).map((demo) => ({
+    demo,
+    kd: killsPerDeath(demo),
+    tagShare: tag && demo.deaths ? (demo.summary.tagCounts[tag] ?? 0) / demo.deaths : 0,
+  }));
 }
 
 /** One entry per map, most deaths first. */
@@ -154,7 +189,7 @@ export function byMap(demos: DemoInsight[]) {
   return [...groups.entries()]
     .map(([map, played]) => {
       const stats = totals(played);
-      const untraded = sum(played, (d) => d.summary.tagCounts.untraded ?? 0);
+      const untraded = played.reduce((n, d) => n + (d.summary.tagCounts.untraded ?? 0), 0);
       return {
         map,
         ...stats,

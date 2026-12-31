@@ -9,13 +9,13 @@ The new UI from this folder is in place except for the pieces below. Each one ne
 - **Match details** keep their own tabs: Overview, Deaths, Heat map, 2D breakdown, Stats, Utility, Team play and Coach. Heat map has no mockup and reuses the look of the utility map. 2D breakdown follows `Film.dc.html`, with these differences: every round can be replayed, the round bars are equally high (the mockup gives their height no meaning), the map is the radar image, the legend also names the grenades, and there is no Coach card (see per-death coach notes below). Stats follows `Stats.dc.html`: five aim tiles (with "match avg"), Aim by weapon, Economy and Duels and trades. The old per-player aim table and the lobby rails were removed from this tab to match the mockup. Their code has since been deleted; Player overview still uses the aim summary.
 - **Matches** (`/matches`) follows `Matches.dc.html`: drop zone, processing queue and match history. The queue shows a real percentage only for Valve downloads. A parse shows a pulsing bar, with no percentage.
 - **Settings** (`/settings`) follows `Settings.dc.html`. The match list with Download and Retry stays below it, because the mockup has no place for those.
-- **Player overview** (`/overview`) has the orange focus card, a KPI strip (K/D and ADR show "was" against the 12 matches before) and death-pattern cards. The map filter is a row of chips instead of the mockup's dropdown, lists only maps with a match, and is hidden for a player with one map. It narrows the whole page, and the two by-map tables disappear while a map is picked. It has no skill scores.
+- **Player overview** (`/overview`) has the orange focus card, a KPI strip (K/D and ADR show "was" against the 12 matches before) and death-pattern cards. The mockup's "Matches" tile is a wider win rate card with the last 12 results, each a link to its match. Its "Headshots" tile is a row of "You vs your lobbies", a section without a mockup that reuses the table look: your stats next to the average of the other players in the same matches. The map filter is a row of chips instead of the mockup's dropdown, lists only maps with a match, and is hidden for a player with one map. It narrows the whole page, and the two by-map tables disappear while a map is picked. It has no skill scores.
 
 ## Needs backend work
 
 | Piece | Mockup | What is missing |
 |---|---|---|
-| Skill scores out of 100 and the six skill cards (Aim, Trading, Utility, Openings, Impact, Economy) | `Card.dc.html` | Needs formulas. Headshot % and opening-duel win % per match are also not in the insights response. |
+| Skill scores out of 100 and the six skill cards (Aim, Trading, Utility, Openings, Impact, Economy) | `Card.dc.html` | Needs formulas. The numbers behind Aim, Trading, Utility, Openings and Impact are in the insights response, with the lobby average to compare them with. |
 | Drills and goals | `Main.dc.html` | Needs storage and a check after each match. |
 | Per-death coach notes | `Film.dc.html`, `Leaks.dc.html` | More Claude usage. |
 | Trade kills and "Duels and trades" table | `Stats.dc.html` | New calculation. Only "deaths traded %" exists today. |

@@ -8,8 +8,9 @@ import { loadWalls } from '../maps/map-walls';
 import { radarPath, radarView } from '../maps/radar';
 import { DemoMeta, DemosService } from './demos.service';
 import { analyzeDeaths } from '../analysis/death-analyzer';
-import { playerStats, summarizeDeaths } from '../analysis/aggregate';
+import { playerStats, summarizeDeaths, tally } from '../analysis/aggregate';
 import { hasAimData, matchAim } from '../analysis/aim';
+import { finalScore } from '../analysis/match-facts';
 import { playerPositions } from '../analysis/positions';
 import { PlayerReport, playerReport, pooledReport } from '../analysis/player-report';
 import { POSITION_STEP_SEC } from '../parser/constants';
@@ -154,10 +155,10 @@ export class DemosController {
       if (!mapData) noMapData.push({ id, map: m.map ?? null });
       perDemo.push({
         mapData,
-        id, map: m.map, playedAt: meta.playedAt ?? meta.uploadedAt, deaths: report.deaths.length,
-        kills: report.stats?.kills ?? 0, adr: report.stats?.adr ?? 0, summary: report.summary, aim: report.aim!.overall,
-        utility: report.stats!.utility, trades: report.stats!.trades, clutches: report.stats!.clutches,
-        places: report.stats!.places, rounds: report.stats!.rounds,
+        id, map: m.map, playedAt: meta.playedAt ?? meta.uploadedAt, score: finalScore(m, sid),
+        ...tally(m, [report.stats!]), lobby: report.lobby,
+        summary: report.summary, aim: report.aim!.overall,
+        clutches: report.stats!.clutches, places: report.stats!.places, rounds: report.stats!.rounds,
       });
     }
     for (const meta of this.demos.list()) {

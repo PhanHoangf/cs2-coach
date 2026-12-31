@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openingKills, sameTeam, sideInRound, tradeOf } from '../../src/analysis/match-facts';
+import { finalScore, openingKills, sameTeam, sideInRound, tradeOf } from '../../src/analysis/match-facts';
 import { ALL_TAGS, DEATH_TAGS } from '../../src/analysis/death-tags';
 import { aimMatch, kill, match, sec, E1, E2, MATE, ME } from '../helpers/match-builders';
 
@@ -32,6 +32,15 @@ test('teams and round sides', () => {
   assert.equal(sameTeam(m, 'ghost', 'other ghost'), false);
   assert.equal(sideInRound(m, 1, ME), 'T');
   assert.equal(sideInRound(m, 2, ME), undefined);
+});
+
+test('the final score puts the team of the player first', () => {
+  const m = aimMatch({}, 2);
+  Object.assign(m.rounds[1], { scoreA: 2, scoreB: 0 });
+  assert.deepEqual(finalScore(m, E1), { mine: 2, theirs: 0 });
+  assert.deepEqual(finalScore(m, ME), { mine: 0, theirs: 2 });
+  assert.equal(finalScore(m, 'ghost'), null);
+  assert.equal(finalScore(aimMatch({ rounds: [] }), ME), null);
 });
 
 test('every tag has a label and a definition', () => {

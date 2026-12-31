@@ -1,4 +1,4 @@
-import { AnalyzedDeath, DeathSummary, DeathTag, MatchData, PlayerStats } from '../types';
+import { AnalyzedDeath, DeathSummary, DeathTag, MatchData, PlayerStats, PlayerTally } from '../types';
 import { placeStats } from './callouts';
 import { clutches } from './clutches';
 import { ALL_TAGS } from './death-tags';
@@ -33,6 +33,40 @@ export function summarizeDeaths(deaths: AnalyzedDeath[]): DeathSummary {
   };
 }
 
+/** Some players of one match added up. */
+export function tally(match: MatchData, players: PlayerStats[]): PlayerTally {
+  const sum = (pick: (p: PlayerStats) => number) => players.reduce((n, p) => n + pick(p), 0);
+  return {
+    matches: players.length,
+    roundsPlayed: players.length * match.rounds.length,
+    kills: sum((p) => p.kills),
+    deaths: sum((p) => p.deaths),
+    headshotKills: sum((p) => p.headshotKills),
+    damage: sum((p) => p.damage),
+    openingKills: sum((p) => p.openingKills),
+    openingDeaths: sum((p) => p.openingDeaths),
+    utility: {
+      flashesThrown: sum((p) => p.utility.flashesThrown),
+      enemiesFlashed: sum((p) => p.utility.enemiesFlashed),
+      enemyBlindSec: sum((p) => p.utility.enemyBlindSec),
+      teammatesFlashed: sum((p) => p.utility.teammatesFlashed),
+      teammateBlindSec: sum((p) => p.utility.teammateBlindSec),
+      killFlashes: sum((p) => p.utility.killFlashes),
+      heDamage: sum((p) => p.utility.heDamage),
+      fireDamage: sum((p) => p.utility.fireDamage),
+      teamDamage: sum((p) => p.utility.teamDamage),
+    },
+    trades: {
+      chances: sum((p) => p.trades.chances),
+      traded: sum((p) => p.trades.traded),
+      tradedByMates: sum((p) => p.trades.tradedByMates),
+      closeChances: sum((p) => p.trades.closeChances),
+      closeTraded: sum((p) => p.trades.closeTraded),
+      closeUntraded: sum((p) => p.trades.closeUntraded),
+    },
+  };
+}
+
 export function playerStats(match: MatchData): PlayerStats[] {
   const rounds = match.rounds.length || 1;
   const opening = [...openingKills(match).values()];
@@ -48,6 +82,7 @@ export function playerStats(match: MatchData): PlayerStats[] {
         return !victimSide || !mySide || victimSide !== mySide;
       }),
     );
+    const headshotKills = kills.filter((k) => k.headshot).length;
     const traded = deaths.filter((d) => tradeOf(match, d)).length;
     return {
       steamId: p.steamId,
@@ -56,8 +91,10 @@ export function playerStats(match: MatchData): PlayerStats[] {
       kills: kills.length,
       deaths: deaths.length,
       assists,
+      headshotKills,
+      damage,
       adr: Math.round(damage / rounds),
-      hsPct: kills.length ? Math.round((kills.filter((k) => k.headshot).length / kills.length) * 100) : 0,
+      hsPct: kills.length ? Math.round((headshotKills / kills.length) * 100) : 0,
       openingKills: opening.filter((k) => k.attacker === p.steamId).length,
       openingDeaths: opening.filter((k) => k.victim === p.steamId).length,
       tradedDeathPct: deaths.length ? Math.round((traded / deaths.length) * 100) : 0,

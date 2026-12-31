@@ -1,5 +1,4 @@
-import { DeathSummary, PlaceStats, RoundResult, Side } from '../../../core/types';
-import { DemoInsight } from '../../../shared/insights';
+import { DeathSummary, DemoInsight, PlaceStats, RoundResult, Side } from '../../../core/types';
 import { mapBriefing } from './briefing';
 
 const rounds = (side: Side, won: number, lost: number): RoundResult[] =>

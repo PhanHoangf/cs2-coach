@@ -1,4 +1,5 @@
 import { GameRules } from '../types';
+import { AIM } from './aim';
 import { THRESHOLDS } from './death-tags';
 
 /**
@@ -14,4 +15,4 @@ export const BUY = {
 };
 
 /** Every rule the frontend words or applies. It is sent with the data that needs it. */
-export const GAME_RULES: GameRules = { ...THRESHOLDS, ...BUY };
+export const GAME_RULES: GameRules = { ...THRESHOLDS, ...BUY, minSamples: AIM.minSamples };

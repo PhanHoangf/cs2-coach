@@ -55,6 +55,46 @@
       @if (playing(); as p) {
         <section>
           <h2 [class]="h2">How you are playing</h2>
+          @if (results(); as r) {
+            <div
+              [class]="
+                tile + ' form mb-4 flex flex-wrap items-end justify-between gap-x-10 gap-y-4'
+              "
+            >
+              <div>
+                <p [class]="eyebrow">Win rate</p>
+                <div [class]="bigNum + ' mt-1 text-4xl leading-[1.1]'">{{ r.winRate }}</div>
+                <div class="mt-1 text-[13px] text-muted">
+                  {{ r.record }}
+                  @if (r.note; as n) {
+                    · <span [class]="n.cls">{{ n.arrow }} {{ n.text }}</span>
+                  }
+                </div>
+              </div>
+              <div>
+                <ol
+                  class="m-0 flex list-none flex-wrap gap-[5px] p-0"
+                  aria-label="Results, oldest to latest"
+                >
+                  @for (m of r.matches; track m.id) {
+                    <li>
+                      <a
+                        class="grid size-11 place-content-center rounded-[5px] border border-t-[3px] font-display text-sm font-bold hover:no-underline hover:brightness-125"
+                        [class]="m.cls"
+                        [routerLink]="['/match', m.id]"
+                        [title]="m.title"
+                        [attr.aria-label]="m.title"
+                        >{{ m.result }}</a
+                      >
+                    </li>
+                  }
+                </ol>
+                @if (r.matches.length > 1) {
+                  <div class="mt-2 text-xs text-muted">Oldest to latest</div>
+                }
+              </div>
+            </div>
+          }
           <div class="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-4">
             <div [class]="tile + ' stat'">
               <p [class]="eyebrow">K / D</p>
@@ -77,9 +117,30 @@
               <div [class]="bigNum + ' mt-1 text-4xl leading-[1.1]'">{{ p.accuracy }}</div>
               <div class="mt-1 text-[13px] text-muted">{{ p.accuracyNote }}</div>
             </div>
+            <div [class]="tile + ' stat'">
+              <p [class]="eyebrow">Opening duels</p>
+              <div [class]="bigNum + ' mt-1 text-4xl leading-[1.1]'">{{ p.opening }}</div>
+              <div class="mt-1 text-[13px] text-muted">{{ p.openingNote }}</div>
+              @if (p.openingTaken) {
+                <div class="text-[13px] text-muted">{{ p.openingTaken }}</div>
+              }
+            </div>
           </div>
         </section>
       }
+
+      <section>
+        <div class="flex flex-wrap items-baseline gap-x-2 max-[640px]:mb-3">
+          <h2 [class]="h2 + ' max-[640px]:mb-0'">You vs your lobbies</h2>
+          <span class="text-[13px] text-muted"
+            >the other players in
+            {{
+              d.demos.length === 1 ? 'the same match' : 'the same ' + d.demos.length + ' matches'
+            }}, on average</span
+          >
+        </div>
+        <app-lobby-comparison [insights]="d" />
+      </section>
 
       @if (d.aim; as a) {
         <section>
@@ -236,6 +297,7 @@
               <tr>
                 <th>Map</th>
                 <th class="num">Matches</th>
+                <th class="num">Win rate</th>
                 <th class="num">K / D</th>
                 <th class="num">ADR</th>
                 <th class="num">Untraded</th>
@@ -246,6 +308,7 @@
                 <tr>
                   <td class="tabular-nums">{{ m.name }}</td>
                   <td class="num">{{ m.matches }}</td>
+                  <td class="num">{{ m.winRate }}</td>
                   <td class="num">
                     @if (m.bad) {
                       <span class="loss">{{ m.kd }}</span>

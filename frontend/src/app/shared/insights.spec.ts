@@ -1,11 +1,13 @@
 import {
-  AimBreakdown,
   DeathSummary,
+  DemoInsight,
   InsightsResponse,
+  PlayerTally,
+  PooledAim,
   TradeStats,
   UtilityStats,
 } from '../core/types';
-import { byMap, DemoInsight, form, onMap, sumDeaths, totals } from './insights';
+import { byMap, form, matchRecord, onMap, openingDuels, sumDeaths, totals } from './insights';
 
 const utility = (over: Partial<UtilityStats> = {}): UtilityStats => ({
   flashesThrown: 0,
@@ -30,17 +32,28 @@ const trades = (over: Partial<TradeStats> = {}): TradeStats => ({
   ...over,
 });
 
+const tally = (over: Partial<PlayerTally> = {}): PlayerTally => ({
+  matches: 1,
+  roundsPlayed: 20,
+  kills: 10,
+  deaths: 5,
+  headshotKills: 4,
+  damage: 1600,
+  openingKills: 2,
+  openingDeaths: 1,
+  utility: utility(),
+  trades: trades(),
+  ...over,
+});
+
 const demo = (map: string, day: number, over: Partial<DemoInsight> = {}) =>
   ({
     id: `${map}-${day}`,
     map,
     playedAt: `2026-12-${String(day).padStart(2, '0')}`,
-    kills: 10,
-    deaths: 5,
-    adr: 80,
+    score: { mine: 13, theirs: 7 },
+    ...tally(),
     summary: { tagCounts: { untraded: 2 }, byPlace: [] },
-    utility: utility(),
-    trades: trades(),
     clutches: [],
     ...over,
   }) as DemoInsight;
@@ -103,7 +116,7 @@ describe('onMap', () => {
           byTime: [],
         },
       });
-    const nukeAim = {} as AimBreakdown;
+    const nukeAim = {} as PooledAim;
     const all = {
       steamId: 'me',
       demos: [died('de_nuke', 1, 4), died('de_mirage', 2, 8), died('de_nuke', 3, 5)],
@@ -132,6 +145,47 @@ describe('byMap', () => {
       ['de_mirage', 2, 10, 0.4],
       ['de_nuke', 1, 5, 0.4],
     ]);
+  });
+});
+
+describe('totals', () => {
+  it('divides the damage by all rounds, so a long match weighs more', () => {
+    const demos = [
+      demo('de_nuke', 1, { roundsPlayed: 30, damage: 3000 }),
+      demo('de_nuke', 2, { roundsPlayed: 10, damage: 200 }),
+    ];
+    expect(totals(demos)).toMatchObject({ matches: 2, roundsPlayed: 40, adr: 80, kd: 2 });
+    expect(totals([])).toMatchObject({ matches: 0, adr: 0, kd: 0 });
+  });
+});
+
+describe('matchRecord', () => {
+  const played = (mine: number, theirs: number) => demo('de_nuke', 1, { score: { mine, theirs } });
+
+  it('counts a draw as played but not won', () => {
+    const demos = [played(13, 7), played(4, 13), played(12, 12), played(13, 11)];
+    expect(matchRecord(demos)).toEqual({ winPct: 50, text: '2 won, 1 lost, 1 drawn' });
+    expect(matchRecord(demos.slice(0, 2)).text).toBe('1 won, 1 lost');
+  });
+
+  it('leaves out a match without a score', () => {
+    const unscored = demo('de_nuke', 2, { score: null });
+    expect(matchRecord([played(13, 7), unscored]).winPct).toBe(100);
+    expect(matchRecord([unscored]).winPct).toBeNull();
+  });
+});
+
+describe('openingDuels', () => {
+  it('says how often the first fight was taken and won', () => {
+    const t = tally({ roundsPlayed: 40, openingKills: 6, openingDeaths: 4 });
+    expect(openingDuels(t, 3)).toEqual({ fought: 10, takenPct: 25, wonPct: 60 });
+  });
+
+  it('gives no win rate for fewer duels than the minimum', () => {
+    const two = tally({ roundsPlayed: 20, openingKills: 2, openingDeaths: 0 });
+    expect(openingDuels(two, 3)).toEqual({ fought: 2, takenPct: 10, wonPct: null });
+    const none = tally({ roundsPlayed: 0, openingKills: 0, openingDeaths: 0 });
+    expect(openingDuels(none, 0)).toEqual({ fought: 0, takenPct: null, wonPct: null });
   });
 });
 

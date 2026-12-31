@@ -13,6 +13,7 @@ import type {
   PlayerInfo,
   PlayerSnapshot,
   PlayerStats,
+  PlayerTally,
   RoundResult,
   Side,
   TradeStats,
@@ -38,6 +39,7 @@ export const rules: GameRules = {
   forceBuyMin: 1500,
   fullBuyMin: 4000,
   coachTeamFullBuyMin: 3500,
+  minSamples: 3,
 };
 
 export const DEMO_ID = '3a064b52e02dbaab';
@@ -129,12 +131,48 @@ export function noTrades(): TradeStats {
   };
 }
 
+/** One player in a match of 20 rounds, ADR 80. */
+export function tally(over: Partial<PlayerTally> = {}): PlayerTally {
+  return {
+    matches: 1,
+    roundsPlayed: 20,
+    kills: 10,
+    deaths: 13,
+    headshotKills: 5,
+    damage: 1600,
+    openingKills: 3,
+    openingDeaths: 2,
+    utility: utility(),
+    trades: trades(),
+    ...over,
+  };
+}
+
+/** The other nine players of that match: K/D 1.00, ADR 75, 40% headshots, 17 of 35 opening duels won. */
+export function lobby(over: Partial<PlayerTally> = {}): PlayerTally {
+  return {
+    matches: 9,
+    roundsPlayed: 180,
+    kills: 120,
+    deaths: 120,
+    headshotKills: 48,
+    damage: 13500,
+    openingKills: 17,
+    openingDeaths: 18,
+    utility: utility({ enemiesFlashed: 90, heDamage: 270, fireDamage: 360 }),
+    trades: trades({ traded: 27 }),
+    ...over,
+  };
+}
+
 const stats = (p: PlayerInfo): PlayerStats => ({
   ...p,
   kills: 10,
   deaths: 1,
   assists: 2,
   adr: 80,
+  headshotKills: 5,
+  damage: 1680,
   hsPct: 50,
   openingKills: 1,
   openingDeaths: 0,
@@ -291,6 +329,15 @@ export function aimMetrics(over: Partial<AimMetrics> = {}): AimMetrics {
   };
 }
 
+/** The rest of the lobby: slower and less accurate than `aimMetrics`, but with a better placement. */
+export function lobbyMetrics(): AimMetrics {
+  return aimMetrics({
+    placement: { deg: 7.4, n: 210 },
+    ttd: { ms: 610, n: 190 },
+    accuracy: { pct: 27, hits: 540, shots: 2000 },
+  });
+}
+
 /** A demo on a map without map data: the five sight-based stats are null, headshot accuracy stays. */
 export function noMapMetrics(): AimMetrics {
   return { ...emptyMetrics(), headAccuracy: { pct: 18, head: 13, hits: 71 } };
@@ -344,14 +391,12 @@ export function insights(matches: number): InsightsResponse {
     id: `demo${i}`,
     map: 'de_mirage',
     playedAt: '2026-12-01T10:00:00.000Z',
-    deaths: 13,
-    kills: 10,
-    adr: 80,
+    score: { mine: 13, theirs: 7 },
+    ...tally(),
+    lobby: lobby(),
     summary: summary(13),
     aim: emptyMetrics(),
     mapData: true,
-    utility: utility(),
-    trades: trades(),
     clutches: [],
     places: [{ place: 'Palace', side: 'T' as const, kills: 10, deaths: 13 }],
     rounds: [],
@@ -380,6 +425,7 @@ export function insightsWithAim(): InsightsResponse {
     aim: {
       overall: aimMetrics(),
       byClass: { rifle: aimMetrics(), pistol: pistolMetrics() },
+      lobby: lobbyMetrics(),
     },
     aimByMap: {},
     reanalysing: [{ id: 'q', map: 'de_nuke' }],
@@ -407,7 +453,7 @@ export function insightsAllNoMapData(): InsightsResponse {
   });
   return {
     ...base,
-    aim: { overall: noMapMetrics(), byClass: { rifle: noMapMetrics() } },
+    aim: { overall: noMapMetrics(), byClass: { rifle: noMapMetrics() }, lobby: noMapMetrics() },
     noMapData: base.demos.map((d) => ({ id: d.id, map: d.map })),
   };
 }
@@ -416,6 +462,7 @@ export function insightsAllNoMapData(): InsightsResponse {
  * 14 matches on three maps, 10 deaths each, one a day (oldest first in the list).
  * Mirage 8 matches (Palace 6 deaths each), Inferno 4 (Banana 6), Nuke 2 (Outside 5).
  * Rounds per match: Mirage 6 (3 won), Inferno 2 (1 won), Nuke 2 (1 won).
+ * Won: Mirage 6 of 8, Inferno 1 of 4, Nuke 1 of 2 (the other one drawn).
  * Untraded is the top tag: 5 per match in the first 7 matches, 3 in the rest.
  */
 export function richInsights(): InsightsResponse {
@@ -468,6 +515,12 @@ export function richInsights(): InsightsResponse {
     de_inferno: [round('T', true, 'full', 'A'), round('CT', false, 'force')],
     de_nuke: [round('CT', true, 'full'), round('T', false, 'eco')],
   };
+  const scores = {
+    W: { mine: 13, theirs: 7 },
+    L: { mine: 9, theirs: 13 },
+    D: { mine: 12, theirs: 12 },
+  };
+  const results = [...'WLWDWLLWLWWWWL'] as (keyof typeof scores)[];
   const demos = Array.from({ length: 14 }, (_, i) => {
     const map = maps[i % maps.length];
     const s = summary(10);
@@ -491,14 +544,12 @@ export function richInsights(): InsightsResponse {
       id: `demo${i}`,
       map,
       playedAt: `2026-12-${String(i + 1).padStart(2, '0')}T10:00:00.000Z`,
-      deaths: 10,
-      kills: 8 + (i % 5),
-      adr: 70 + i,
+      score: scores[results[i]],
+      ...tally({ kills: 8 + (i % 5), deaths: 10, damage: (70 + i) * 20 }),
+      lobby: lobby(),
       summary: s,
       aim: aimMetrics(),
       mapData: true,
-      utility: utility(),
-      trades: trades(),
       clutches: [],
       places: places[map],
       rounds: rounds[map],
@@ -524,12 +575,13 @@ export function richInsights(): InsightsResponse {
     steamId: ME,
     demos,
     summary: total,
-    aim: { overall: aimMetrics(), byClass: { rifle: aimMetrics() } },
+    aim: { overall: aimMetrics(), byClass: { rifle: aimMetrics() }, lobby: lobbyMetrics() },
     aimByMap: {
-      de_mirage: { overall: aimMetrics(), byClass: {} },
+      de_mirage: { overall: aimMetrics(), byClass: {}, lobby: lobbyMetrics() },
       de_inferno: {
         overall: aimMetrics({ accuracy: { pct: 40, hits: 20, shots: 50 } }),
         byClass: {},
+        lobby: lobbyMetrics(),
       },
       de_nuke: null,
     },
