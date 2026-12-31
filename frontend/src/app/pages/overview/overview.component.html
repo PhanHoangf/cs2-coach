@@ -74,7 +74,7 @@
               <div>
                 <ol
                   class="m-0 flex list-none flex-wrap gap-[5px] p-0"
-                  aria-label="Results, oldest to newest"
+                  aria-label="Results, oldest to latest"
                 >
                   @for (m of r.matches; track m.id) {
                     <li>
@@ -90,10 +90,7 @@
                   }
                 </ol>
                 @if (r.matches.length > 1) {
-                  <div class="mt-2 flex justify-between gap-3 text-xs text-muted">
-                    <span>Oldest</span>
-                    <span>Latest</span>
-                  </div>
+                  <div class="mt-2 text-xs text-muted">Oldest to latest</div>
                 }
               </div>
             </div>

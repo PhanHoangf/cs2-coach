@@ -91,21 +91,19 @@ export interface LobbyRow {
   verdict: 'better' | 'worse' | null;
 }
 
-function row(
-  {
-    name,
-    note,
-    help,
-    better,
-  }: Pick<LobbyRow, 'name' | 'note' | 'help'> & Pick<LobbyStat, 'better'>,
+/** The two values as shown, and whether yours is better. Numbers that read the same are equal. */
+function compare(
+  better: LobbyStat['better'],
   text: (v: number | null) => string,
   you: number | null,
   lobby: number | null,
-): LobbyRow {
+): Pick<LobbyRow, 'you' | 'lobby' | 'verdict'> {
   const shown = { you: text(you), lobby: text(lobby) };
-  const differ = better && you !== null && lobby !== null && shown.you !== shown.lobby;
-  const verdict = differ ? (you > lobby === (better === 'higher') ? 'better' : 'worse') : null;
-  return { name, note, help, ...shown, verdict };
+  if (!better || you === null || lobby === null || shown.you === shown.lobby) {
+    return { ...shown, verdict: null };
+  }
+  const ahead = better === 'higher' ? you > lobby : you < lobby;
+  return { ...shown, verdict: ahead ? 'better' : 'worse' };
 }
 
 /** The player next to the average of everyone else in the same matches. `aim` is empty without aim data. */
@@ -114,18 +112,24 @@ export function lobbyRows(insights: InsightsResponse): { play: LobbyRow[]; aim: 
   const you = sumTallies(demos);
   const lobby = sumTallies(demos.map((d) => d.lobby));
   return {
-    play: PLAY_STATS.map((s) =>
-      row(
-        { ...s, help: null },
+    play: PLAY_STATS.map((s) => ({
+      name: s.name,
+      note: s.note,
+      help: null,
+      ...compare(
+        s.better,
         (v) => (v === null ? '–' : s.text(v)),
         s.value(you, rules.minSamples),
         s.value(lobby, rules.minSamples),
       ),
-    ),
+    })),
     aim: aim
-      ? AIM_STATS.map((s) =>
-          row({ ...s, note: '' }, (v) => aimText(s, v), s.value(aim.overall), s.value(aim.lobby)),
-        )
+      ? AIM_STATS.map((s) => ({
+          name: s.name,
+          note: '',
+          help: s.help,
+          ...compare(s.better, (v) => aimText(s, v), s.value(aim.overall), s.value(aim.lobby)),
+        }))
       : [],
   };
 }
