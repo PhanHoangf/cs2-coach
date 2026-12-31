@@ -128,3 +128,17 @@ test('tracks sample living players four times a second from freeze end to round 
 test('a file shorter than a demo header never reaches the native parser', () => {
   assert.throws(() => demoparserSource(Buffer.alloc(8)), /too small/);
 });
+
+test('a hit counts the health it took, not the damage the demo reports', () => {
+  const roundStart = (n: number): Row => ({ event_name: 'round_start', tick: endOf(n) - 1200 });
+  const hit = (tick: number, dmg_health: number, health: number): Row => ({
+    event_name: 'player_hurt', tick, user_steamid: B, attacker_steamid: A, dmg_health, health, weapon: 'ak47',
+  });
+  const events = [
+    roundStart(1), freezeEnd(1), hit(1100, 60, 40), hit(1200, 130, 0), roundEnd(1, 'CT'),
+    // Every round starts at full health. 23 reported, 24 taken.
+    roundStart(2), freezeEnd(2), hit(3100, 23, 76), roundEnd(2, 'CT'),
+  ];
+  const m = parseDemo(source(events, () => 'CT'), 'x');
+  assert.deepEqual(m.hurts.map((h) => h.damage), [60, 40, 24]);
+});
